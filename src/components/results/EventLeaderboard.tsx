@@ -165,7 +165,7 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
                 <th scope="col" className="px-4 py-4">Cự ly</th>
                 <th scope="col" className="px-4 py-4">Xuất phát</th>
                 <th scope="col" className="px-4 py-4">Về đích</th>
-                <th scope="col" className="px-4 py-4">Thành tích</th>
+                <th scope="col" className="px-4 py-4" title="Thời gian tính từ lúc VĐV qua vạch xuất phát đến vạch đích">Chip time</th>
                 <th scope="col" className="px-5 py-4">Pace /km</th>
               </tr>
             </thead>

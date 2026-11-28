@@ -152,6 +152,9 @@ function DetailContent({
           </div>
           <CardDescription>
             {complaint.eventName} · {complaint.distanceName}
+            {complaint.source === "race-staff"
+              ? ` · Race-staff báo lỗi thời gian${complaint.bibNumber ? ` · BIB ${complaint.bibNumber}` : ""}`
+              : ""}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">

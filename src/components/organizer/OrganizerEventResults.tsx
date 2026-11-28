@@ -278,7 +278,7 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
                     <th className="px-4 py-3 font-semibold">BIB</th>
                     <th className="px-4 py-3 font-semibold">VĐV</th>
                     <th className="px-4 py-3 font-semibold">GT</th>
-                    <th className="px-4 py-3 font-semibold">Total</th>
+                    <th className="px-4 py-3 font-semibold" title="Thời gian tính từ lúc VĐV qua vạch xuất phát đến vạch đích">Chip time</th>
                     <th className="px-4 py-3 font-semibold">Pace</th>
                     <th className="px-4 py-3 font-semibold">Start</th>
                     <th className="px-4 py-3 font-semibold">Finish</th>

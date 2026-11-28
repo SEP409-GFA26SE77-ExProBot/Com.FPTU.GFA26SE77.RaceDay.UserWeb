@@ -8,7 +8,7 @@ import { mediaDisplayUrl } from "@/lib/media-url";
 const REASON_PRESETS = [
   { id: "wrong_bib", label: "BIB trên ảnh không phải của tôi" },
   { id: "not_me", label: "Không phải tôi trong ảnh" },
-  { id: "privacy", label: "Muốn gỡ ảnh vì lý do riêng tư" },
+  { id: "privacy", label: "Yêu cầu gỡ ảnh (lý do riêng tư)" },
   { id: "other", label: "Lý do khác" },
 ] as const;
 
@@ -19,8 +19,11 @@ export type PhotoDisputeModalProps = {
   bibHint?: string;
   busy?: boolean;
   onClose: () => void;
-  onSubmit: (reason: string) => void | Promise<void>;
+  /** kind "removal" khi chọn yêu cầu gỡ ảnh: photographer duyệt thì ảnh bị ẩn hoàn toàn. */
+  onSubmit: (reason: string, kind: PhotoDisputeKind) => void | Promise<void>;
 };
+
+export type PhotoDisputeKind = "wrong-tag" | "removal";
 
 export default function PhotoDisputeModal({
   open,
@@ -80,7 +83,7 @@ export default function PhotoDisputeModal({
       return;
     }
     setLocalError(null);
-    await onSubmit(reason);
+    await onSubmit(reason, preset === "privacy" ? "removal" : "wrong-tag");
   };
 
   return (
@@ -197,8 +200,9 @@ export default function PhotoDisputeModal({
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Photographer sẽ nhận khiếu nại và xử lý (duyệt → sửa BIB hoặc
-                  từ chối).
+                  {preset === "privacy"
+                    ? "Ảnh được tạm ẩn trong lúc chờ. Photographer duyệt thì ảnh bị gỡ khỏi thư viện công khai; từ chối thì ảnh hiển thị lại."
+                    : "Photographer sẽ nhận khiếu nại và xử lý (duyệt → sửa BIB hoặc từ chối)."}
                 </p>
               )}
             </div>
@@ -222,6 +226,8 @@ export default function PhotoDisputeModal({
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" /> Đang gửi…
                   </>
+                ) : preset === "privacy" ? (
+                  "Gửi yêu cầu gỡ ảnh"
                 ) : (
                   "Gửi khiếu nại"
                 )}

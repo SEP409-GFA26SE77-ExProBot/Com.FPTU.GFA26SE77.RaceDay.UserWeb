@@ -34,6 +34,7 @@ import { getRaceDetails } from "@/lib/race-details";
 import { resolveDistanceTicketPrice } from "@/lib/ticket-pricing";
 import TicketPriceDisplay from "@/components/events/TicketPriceDisplay";
 import PublicEventCourseMap from "@/components/events/PublicEventCourseMap";
+import EventReportCard from "@/components/events/EventReportCard";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
 
@@ -845,6 +846,11 @@ export default function EventDetailPage() {
                     )}
                 </div>
               )}
+
+              {/* Báo cáo vi phạm: chỉ VĐV có đăng ký đã xác nhận, chỉ Manager xem */}
+              {myReg && (myReg.status === "confirmed" || myReg.status === "finished") ? (
+                <EventReportCard eventId={event.id} />
+              ) : null}
             </div>
           </div>
         </div>

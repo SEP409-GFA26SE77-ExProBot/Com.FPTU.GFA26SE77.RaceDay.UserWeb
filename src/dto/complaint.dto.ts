@@ -16,6 +16,10 @@ export interface ComplaintDto {
   responseContent: string | null;
   createdAtUtc: string;
   repliedAtUtc: string | null;
+  /** "runner" = khiếu nại VĐV; "race-staff" = Race-staff của giải báo lỗi thời gian / kết quả. */
+  source?: "runner" | "race-staff";
+  /** Race-staff báo lỗi: BIB liên quan (nếu có). */
+  bibNumber?: string | null;
 }
 
 export interface ComplaintsPageDto {

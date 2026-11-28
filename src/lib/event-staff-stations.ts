@@ -15,7 +15,7 @@ const DUTY_STATIONS: Record<EventStaffRole, StaffStationDto[]> = {
   "race-staff": [
     {
       id: "duty:broom",
-      label: "Xe khóa đuôi",
+      label: "Xe chốt đoàn",
       kind: "other",
       source: "duty",
     },

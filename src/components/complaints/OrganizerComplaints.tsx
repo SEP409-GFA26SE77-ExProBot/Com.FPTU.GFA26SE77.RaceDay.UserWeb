@@ -301,6 +301,12 @@ export default function OrganizerComplaints({
                           <p className="mt-1 font-mono text-[10px] text-muted-foreground">
                             #{complaint.id.slice(0, 8)}
                           </p>
+                          {complaint.source === "race-staff" ? (
+                            <span className="mt-1 inline-flex rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
+                              Race-staff báo lỗi thời gian
+                              {complaint.bibNumber ? ` · BIB ${complaint.bibNumber}` : ""}
+                            </span>
+                          ) : null}
                         </TableCell>
                         <TableCell className="max-w-64 whitespace-normal">
                           <Badge
