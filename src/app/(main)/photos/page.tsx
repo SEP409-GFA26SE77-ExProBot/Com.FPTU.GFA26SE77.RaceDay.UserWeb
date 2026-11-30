@@ -232,12 +232,16 @@ function PhotosInner() {
     }
   };
 
-  const submitDispute = async (reason: string) => {
+  const submitDispute = async (reason: string, kind: "wrong-tag" | "removal") => {
     if (!disputePhoto) return;
     setReporting(true);
     try {
-      await createPhotoDispute(disputePhoto.id, reason);
-      toastSuccess("Đã gửi khiếu nại — photographer sẽ xem lại.");
+      await createPhotoDispute(disputePhoto.id, reason, kind);
+      toastSuccess(
+        kind === "removal"
+          ? "Đã gửi yêu cầu gỡ ảnh — ảnh tạm ẩn trong lúc photographer xem xét."
+          : "Đã gửi khiếu nại — photographer sẽ xem lại.",
+      );
       setDisputePhoto(null);
       // Reload trang hiện tại (nếu trống sẽ tự lùi trang trong runSearch).
       await runSearch(eventId, bib, page, true);

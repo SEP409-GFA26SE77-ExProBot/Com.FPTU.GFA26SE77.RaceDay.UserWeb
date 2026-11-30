@@ -48,4 +48,6 @@ export interface PhotoDisputeDto {
   reviewNote?: string | null;
   createdAtUtc: string;
   reviewedAtUtc?: string | null;
+  /** "wrong-tag" | "removal" (yêu cầu gỡ ảnh) */
+  kind?: string;
 }

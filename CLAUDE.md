@@ -34,6 +34,14 @@ Registration, payment and approval are separate state machines — keep event, r
 - Auth is cookie-based through the BFF (HttpOnly session cookie, tokens never in JS). See `docs/authentication.md`. Organizer dashboard: `docs/dashboard.md`.
 - Real-time features use SignalR (`src/hooks/useSimulationHub.ts`, `usePositionAlerts.ts`); `/api/auth/hub-token` supplies the hub token.
 
+## Suspension, reports, broom wagon (added 2026-11-29)
+
+- Suspended events: `OrganizerShell` shows `SuspensionBanner` (red, top of every organizer page of that event) → `organizer/events/[id]/appeal` (`OrganizerSuspensionAppeal`): reason, appeal form (message + ≤ 5 links), appeal history with the Manager's decision. One pending appeal at a time; a declined appeal can be followed by a new one. Package-expiry locks show the banner without an appeal link. API `src/api/suspension.ts`. Only Manager lifts a suspension (admin-fe).
+- Runner reports: `EventReportCard` on the public event page, only for a runner with a confirmed/finished registration; reports go to Manager only (organizers never see them). API `src/api/event-reports.ts`.
+- "Thông báo" feed also shows broom wagon arrivals (`type = BroomArrived`, filter "Xe chốt đoàn"): checkpoint label, then "N VĐV chuyển DNF" + BIB list once the server sweep has run (~2 min after arrival).
+- Organizer complaints list/detail mark Race-staff timing reports (`source = "race-staff"`, optional BIB).
+- Photo dispute modal: "Yêu cầu gỡ ảnh (lý do riêng tư)" sends `kind: "removal"`; the photographer's approval hides the photo.
+
 ## Commands
 
 ```bash

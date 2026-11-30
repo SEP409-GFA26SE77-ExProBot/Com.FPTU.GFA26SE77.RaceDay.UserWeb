@@ -14,6 +14,7 @@ import {
 import { getEventById } from "@/api/events";
 import { replaceEventBibConfigs } from "@/api/event-packages";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
+import KitPickupSettings from "@/components/organizer/KitPickupSettings";
 import type { EventDistanceDto, RaceEventDto } from "@/dto/event.dto";
 import {
   formatBibPreview,
@@ -513,6 +514,11 @@ export default function ProfileBibClient() {
           </section>
         </>
       )}
+
+      <KitPickupSettings
+        eventId={eventId}
+        editable={!["completed", "cancelled", "suspended"].includes(statusKey(event.status))}
+      />
     </div>
   );
 }

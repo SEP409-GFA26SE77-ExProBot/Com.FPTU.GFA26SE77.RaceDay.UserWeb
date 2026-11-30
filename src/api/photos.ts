@@ -49,13 +49,15 @@ export async function getPhotoDetail(photoId: string): Promise<PhotoDetailDto> {
   return withResolvedUrl(raw);
 }
 
-/** Runner báo sai BIB / ảnh → RunnerReported */
+/** Runner báo sai BIB (kind "wrong-tag") hoặc yêu cầu gỡ ảnh ("removal") → RunnerReported */
 export async function createPhotoDispute(
   photoId: string,
-  reason: string
+  reason: string,
+  kind: "wrong-tag" | "removal" = "wrong-tag"
 ): Promise<PhotoDisputeDto> {
   return api.post(`${PHOTO_API}/photos/${photoId}/disputes`, {
     reason: reason.trim(),
+    kind,
   });
 }
 

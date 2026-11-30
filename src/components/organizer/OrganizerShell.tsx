@@ -10,6 +10,7 @@ import { getPackagePurchase } from "@/api/event-packages";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { isComplaintId } from "@/lib/complaints";
 import { usePositionAlerts } from "@/hooks/usePositionAlerts";
+import SuspensionBanner from "@/components/organizer/SuspensionBanner";
 import {
   ArrowLeft,
   ChevronDown,
@@ -35,6 +36,7 @@ import {
   Boxes,
   Hash,
   MessageSquareText,
+  Bell,
   Trophy,
 } from "lucide-react";
 
@@ -105,6 +107,12 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           href: `${base}/staff`,
           icon: Users,
           matchPath: `${base}/staff`,
+        },
+        {
+          label: "Thông báo",
+          href: `${base}/notifications`,
+          icon: Bell,
+          matchPath: `${base}/notifications`,
         },
       ],
     },
@@ -239,6 +247,7 @@ export default function OrganizerShell({
     null,
   );
   const [packageTitle, setPackageTitle] = useState<string | null>(null);
+  const [eventStatus, setEventStatus] = useState<string | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     "Vận hành": true,
     "Tài chính": true,
@@ -315,9 +324,11 @@ export default function OrganizerShell({
       setEventName(null);
       setPackageExpiresAtUtc(null);
       setPackageTitle(null);
+      setEventStatus(null);
       return;
     }
     let cancelled = false;
+    setEventStatus(null);
     setEventName(null);
     setPackageExpiresAtUtc(null);
     setPackageTitle(null);
@@ -326,6 +337,7 @@ export default function OrganizerShell({
         const event = await getEventById(eventId);
         if (cancelled) return;
         setEventName(event.name || null);
+        setEventStatus(event.status || null);
         setPackageExpiresAtUtc(event.packageExpiresAtUtc || null);
 
         if (event.packagePurchaseId) {
@@ -692,6 +704,9 @@ export default function OrganizerShell({
               : "p-5 sm:p-8"
           }`}
         >
+          {eventId && eventStatus === "suspended" && !pathname.startsWith(`/organizer/events/${eventId}/appeal`) ? (
+            <SuspensionBanner eventId={eventId} />
+          ) : null}
           {children}
         </main>
       </div>
