@@ -12,6 +12,7 @@ import { DateFilter, Metric, Panel, RefreshButton, ResourceState, Updated } from
 import RevenuePanel from "./RevenuePanel";
 import DashboardExport from "./DashboardExport";
 import PendingTasks from "./PendingTasks";
+import TransactionHistory from "./TransactionHistory";
 
 const detailLink = "inline-flex min-h-11 items-center text-sm font-semibold text-orange-700 hover:underline focus-visible:outline-2 focus-visible:outline-orange-600";
 const statusColors = ["bg-orange-500", "bg-amber-500", "bg-sky-600", "bg-violet-500", "bg-emerald-600", "bg-rose-600"];
@@ -79,6 +80,7 @@ export default function OrganizerDashboard() {
           </> : <p className="text-sm text-muted-foreground">{data ? "Chưa có giải nào." : "Chưa tải được trạng thái."}</p>}
         </Panel>
       </div>
+      <TransactionHistory key={`${range.from}-${range.to}-${refresh}`} range={range} />
       {data && <Updated at={data.generatedAtUtc} />}
     </div>
   );

@@ -78,3 +78,27 @@ export interface RevenueTrendDto {
     }[];
   }[];
 }
+export interface OrganizerTransactionDto {
+  id: string;
+  paymentId: string;
+  registrationId: string;
+  userId: string;
+  type: "charge" | "refund";
+  amount: number;
+  currency: string;
+  occurredAtUtc: string;
+  reference: string | null;
+  eventId: string;
+  eventName: string;
+  distanceName: string;
+  registrantName: string;
+  registrantEmail: string;
+  description: string;
+}
+
+export interface OrganizerTransactionsDto {
+  items: OrganizerTransactionDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+}

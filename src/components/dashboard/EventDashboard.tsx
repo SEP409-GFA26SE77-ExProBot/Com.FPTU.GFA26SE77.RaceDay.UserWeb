@@ -11,6 +11,7 @@ import { documentLabel, groupedDashboardStatuses } from "@/lib/dashboard-labels"
 import { DateFilter, Metric, Panel, RefreshButton, ResourceState, TrendChart, Updated } from "./DashboardUI";
 import CashFlowBreakdown from "./CashFlowBreakdown";
 import DashboardExport from "./DashboardExport";
+import TransactionHistory from "./TransactionHistory";
 
 const detailLink = "inline-flex min-h-11 items-center text-sm font-semibold text-orange-700 hover:underline focus-visible:outline-2 focus-visible:outline-orange-600";
 
@@ -23,6 +24,7 @@ export default function EventDashboard({ eventId, distanceAction }: {
   const [range, setRange] = useState(() => recentRange());
   const [distanceId, setDistanceId] = useState("");
   const [currency, setCurrency] = useState("");
+  const [refresh, setRefresh] = useState(0);
   const load = useCallback(() => getEventDashboard(eventId), [eventId]);
   const loadTrend = useCallback(() => getRegistrationTrend(eventId, range), [eventId, range]);
   const loadRevenue = useCallback(() => getRevenueTrend(range, eventId), [eventId, range]);
@@ -49,7 +51,7 @@ export default function EventDashboard({ eventId, distanceAction }: {
       <div className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-border bg-card p-3">
         <DateFilter compact value={range} onChange={setRange} />
         <div className="flex flex-wrap items-start gap-2">
-          <RefreshButton onClick={() => { dashboard.reload(); trend.reload(); revenue.reload(); }} />
+          <RefreshButton onClick={() => { dashboard.reload(); trend.reload(); revenue.reload(); setRefresh((value) => value + 1); }} />
           <DashboardExport compact key={eventId + range.from + range.to + (selectedDistance?.distanceId ?? "")} range={range}
             download={(format) => exportOrganizerDashboard(range, format, eventId, selectedDistance?.distanceId)}
             disabled={!data || dashboard.loading || !trend.data || trend.loading || FINANCE_USE_MOCK} />
@@ -144,6 +146,7 @@ export default function EventDashboard({ eventId, distanceAction }: {
           </Panel>
         </>}
       </div>
+      <TransactionHistory key={`${eventId}-${range.from}-${range.to}-${refresh}`} range={range} eventId={eventId} />
       {data && <Updated at={data.generatedAtUtc} />}
     </div>
   );
