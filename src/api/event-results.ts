@@ -66,6 +66,7 @@ export async function getOrganizerDistanceLeaderboard(
     gender?: LeaderboardGender;
     page?: number;
     pageSize?: number;
+    signal?: AbortSignal;
   }
 ): Promise<OrganizerLeaderboardPageDto> {
   const page = opts?.page ?? 1;
@@ -74,6 +75,7 @@ export async function getOrganizerDistanceLeaderboard(
     const raw = await api.get(
       `${EVENT_API}/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/leaderboard`,
       {
+        signal: opts?.signal,
         params: {
           gender: opts?.gender && opts.gender !== "All" ? opts.gender : undefined,
           page,
