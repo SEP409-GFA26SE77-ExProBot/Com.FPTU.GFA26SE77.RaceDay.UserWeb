@@ -64,3 +64,16 @@ npx playwright test  # tests/*.spec.ts (needs dev server; chromium/firefox/webki
 - Keep changes scoped; reuse existing components (`EventCard`, `FilterChip`, `RunnerPageHeader`, `Pagination`, `OrganizerShell`) rather than adding new ones. Use `*.mock.ts` files only as a reference, not as production paths.
 - Keep sessions/tokens out of localStorage and readable cookies; navigation visibility is not authorization.
 - Report only checks you actually ran; no browser/backend may be available, so say so when visual or live checks were skipped.
+
+## Open work (as of 2026-11-29)
+
+The full gap list (vs the registration document) and pending proposals are in the WebAPI `CLAUDE.md`, section "Open work & gaps". Items that need UI here:
+
+- Late payment (paid after the hold expired): no message for the runner yet; waits for the backend decision (reinstate if a slot is free, else refund).
+- Registration form asks for liability and payment terms only; photo-use consent is missing.
+- Photos: a runner cannot report a photo where their BIB is missing (disputes need a matched photo); runner_mobile lacks the removal request and event report.
+- Event feedback (`/disputes`) is stored but nobody handles it.
+- `SuspensionBanner` relies on the event status from `getEventById` (cached); after a Manager approves an appeal the banner disappears on the next fetch.
+- `npx tsc --noEmit` reports `LayoutProps` missing until Next type generation has run (`next build` / `next typegen`); not caused by app code.
+- Pre-existing lint errors (`react-hooks/set-state-in-effect`) in `OrganizerShell.tsx`, `(main)/events/[id]/page.tsx`, `(main)/photos/page.tsx`, `PhotoDisputeModal.tsx`; new 2026-11-29 files lint clean.
+- 2026-11-29 screens (banner, appeal page, broom feed, report card, photo removal) were checked with a mock backend only.
