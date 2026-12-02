@@ -146,6 +146,16 @@ export async function cancelRegistration(registrationId: string): Promise<void> 
   return api.post(`${EVENT_API}/registrations/${registrationId}/cancel`);
 }
 
+/** VĐV báo chưa nhận kit (sau khi staff xác nhận phát kit, trước giờ xuất phát). */
+export async function reportKitNotReceived(
+  registrationId: string,
+  note?: string
+): Promise<{ registrationId: string; reportedAtUtc: string }> {
+  return api.post(`${EVENT_API}/registrations/${encodeURIComponent(registrationId)}/kit-not-received`, {
+    note: note ?? null,
+  });
+}
+
 /**
  * Rejected + đã paid → sửa hồ sơ & nộp lại pending_approval (không thanh toán lại).
  * Body giống CreateRegistrationDto (không cần distanceId).
