@@ -30,6 +30,8 @@ import Pagination from "@/components/ui/Pagination";
 import { usePagedList } from "@/hooks/usePagedList";
 import RunnerPageHeader from "@/components/runner/RunnerPageHeader";
 import FilterChip from "@/components/events/FilterChip";
+import RegistrationProgress from "@/components/runner/RegistrationProgress";
+import { hasRaceProgress } from "@/lib/race-progress";
 import { Button } from "@/components/ui/button";
 
 const PAGE_SIZE = 4;
@@ -211,9 +213,15 @@ export default function MyRegistrationsPage() {
                     Number.isFinite(reg.distancePrice)
                       ? reg.distancePrice
                       : null);
-                  const statusLine = reg.bibNumber
-                    ? `BIB ${reg.bibNumber} · ${getRegistrationStatusLabel(reg.status, reg.raceStatus)}`
-                    : getRegistrationStatusLabel(reg.status, reg.raceStatus);
+                  const isDns = reg.raceStatus === "dns";
+                  const statusLine = isDns
+                    ? `${reg.bibNumber ? `BIB ${reg.bibNumber} - ` : ""}DNS`
+                    : reg.bibNumber
+                      ? `BIB ${reg.bibNumber} · ${getRegistrationStatusLabel(reg.status, reg.raceStatus)}`
+                      : getRegistrationStatusLabel(reg.status, reg.raceStatus);
+                  const statusColor = isDns
+                    ? "border-red-300 bg-red-50 text-red-700"
+                    : getRegistrationStatusColor(reg.status, reg.raceStatus);
                   return (
                     <article
                       key={reg.id}
@@ -242,7 +250,7 @@ export default function MyRegistrationsPage() {
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                               <span
-                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${getRegistrationStatusColor(reg.status, reg.raceStatus)}`}
+                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${statusColor}`}
                               >
                                 {statusLine}
                               </span>
@@ -270,6 +278,14 @@ export default function MyRegistrationsPage() {
                               {price == null ? "Chưa có giá" : formatPrice(price)}
                             </p>
                           </div>
+                          {hasRaceProgress(reg) ? (
+                            <RegistrationProgress
+                              reg={reg}
+                              onChanged={(patch) =>
+                                setList((prev) => prev.map((x) => (x.id === reg.id ? { ...x, ...patch } : x)))
+                              }
+                            />
+                          ) : null}
                           <div className="flex flex-wrap gap-2">
                             {reg.status === "pending_payment" && (
                               <>

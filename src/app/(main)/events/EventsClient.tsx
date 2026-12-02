@@ -29,11 +29,8 @@ import {
   matchesDistanceBucket,
   type DistanceBucketKey,
 } from "@/lib/distance-buckets";
-import {
-  isEventEnded,
-  isEventStarted,
-  isPublicRegistrationLive,
-} from "@/lib/event-lifecycle";
+import { isPublicRegistrationLive } from "@/lib/event-lifecycle";
+import { useAuthStore } from "@/stores/auth-store";
 import {
   eventMatchesProvince,
   matchVnProvince,
@@ -42,17 +39,6 @@ import {
 
 const PAGE_SIZE = 6;
 
-/**
- * Trang public khám phá: không có “đã kết thúc”.
- * “Đang diễn ra” giữ lại vì RaceDay có race-day / live (giống finder có live race).
- */
-const STATUS_FILTERS = [
-  { key: "all", label: "Tất cả" },
-  { key: "registration-open", label: "Đang mở" },
-  { key: "upcoming", label: "Sắp mở" },
-  { key: "in-progress", label: "Đang diễn ra" },
-] as const;
-
 const PRICE_FILTERS = [
   { key: "all", label: "Mọi giá", min: 0, max: Infinity },
   { key: "under500", label: "Dưới 500k", min: 0, max: 499_999 },
@@ -60,50 +46,25 @@ const PRICE_FILTERS = [
   { key: "over1m", label: "Trên 1 triệu", min: 1_000_001, max: Infinity },
 ] as const;
 
-type StatusKey = (typeof STATUS_FILTERS)[number]["key"];
 type PriceKey = (typeof PRICE_FILTERS)[number]["key"];
 
-function normalizeEventStatus(status: string): string {
-  return (status || "").toLowerCase().replace(/_/g, "-");
-}
-
-/** Giải còn hiện trên trang khám phá (bỏ completed / quá ngày / hủy). */
-function isDiscoverablePublicEvent(event: RaceEventListItemDto): boolean {
-  const sk = normalizeEventStatus(event.status);
+/**
+ * Trang «Sự kiện»: chỉ giải đang mở đăng ký thật sự (status + cửa sổ giờ)
+ * và không phải giải do chính người xem tổ chức.
+ */
+function isOpenForViewer(
+  event: RaceEventListItemDto,
+  viewerId: string | null
+): boolean {
+  if (!isPublicRegistrationLive(event)) return false;
   if (
-    sk === "completed" ||
-    sk === "cancelled" ||
-    sk === "rejected" ||
-    sk === "draft" ||
-    sk === "pending" ||
-    sk === "pending-approval"
+    viewerId &&
+    event.organizerUserId &&
+    event.organizerUserId.toLowerCase() === viewerId.toLowerCase()
   ) {
     return false;
   }
-  if (isEventEnded(event)) return false;
   return true;
-}
-
-function matchesEventStatus(
-  event: RaceEventListItemDto,
-  filter: StatusKey
-): boolean {
-  if (filter === "all") return true;
-  if (filter === "registration-open") return isPublicRegistrationLive(event);
-  if (filter === "in-progress") {
-    const sk = normalizeEventStatus(event.status);
-    return isEventStarted(event) || sk === "in-progress";
-  }
-  // upcoming: chưa mở ĐK live, chưa tới race day
-  if (isPublicRegistrationLive(event) || isEventStarted(event)) return false;
-  const sk = normalizeEventStatus(event.status);
-  return (
-    sk === "upcoming" ||
-    sk === "approved" ||
-    sk === "published" ||
-    sk === "registration-open" ||
-    sk === "closed"
-  );
 }
 
 function minEventPrice(event: RaceEventListItemDto): number | null {
@@ -123,12 +84,12 @@ function minEventPrice(event: RaceEventListItemDto): number | null {
 function EventsClientInner() {
   const searchParams = useSearchParams();
   const tagFromUrl = searchParams.get("tag") || "";
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
 
   const [boot, setBoot] = useState(true);
   const [catalog, setCatalog] = useState<RaceEventListItemDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusKey>("all");
   const [distanceFilter, setDistanceFilter] = useState<DistanceBucketKey>("all");
   const [provinceFilter, setProvinceFilter] = useState<string>("all");
   const [priceFilter, setPriceFilter] = useState<PriceKey>("all");
@@ -160,20 +121,16 @@ function EventsClientInner() {
 
   useEffect(() => {
     if (!tagFromUrl) return;
-    const isStatus = STATUS_FILTERS.some((f) => f.key === tagFromUrl);
     const isDistance = DISTANCE_BUCKETS.some((f) => f.key === tagFromUrl);
-    if (isStatus) setStatusFilter(tagFromUrl as StatusKey);
-    else if (isDistance) setDistanceFilter(tagFromUrl as DistanceBucketKey);
-    else if (tagFromUrl === "registered" || tagFromUrl === "ended") {
-      /* legacy — trang public không filter ĐK / đã kết thúc */
-    }
+    if (!isDistance) return;
+    setDistanceFilter(tagFromUrl as DistanceBucketKey);
     setFiltersOpen(true);
   }, [tagFromUrl]);
 
-  /** Catalog public: bỏ giải đã kết thúc / hủy */
+  /** Chỉ giải đang mở đăng ký, bỏ giải của chính người xem */
   const discoverable = useMemo(
-    () => catalog.filter(isDiscoverablePublicEvent),
-    [catalog]
+    () => catalog.filter((event) => isOpenForViewer(event, viewerId)),
+    [catalog, viewerId]
   );
 
   /** 34 tỉnh/thành (sau sáp nhập) + số giải đang khám phá được */
@@ -200,7 +157,6 @@ function EventsClientInner() {
         event.name.toLowerCase().includes(q) ||
         (event.location || "").toLowerCase().includes(q);
 
-      const matchesStatus = matchesEventStatus(event, statusFilter);
       const matchesDistance = matchesDistanceBucket(
         eventDistanceKms(event),
         distanceFilter
@@ -219,7 +175,6 @@ function EventsClientInner() {
 
       return (
         matchesSearch &&
-        matchesStatus &&
         matchesDistance &&
         matchesProvince &&
         matchesPrice
@@ -230,17 +185,15 @@ function EventsClientInner() {
   }, [
     discoverable,
     searchQuery,
-    statusFilter,
     distanceFilter,
     provinceFilter,
     priceFilter,
   ]);
 
-  const resetKey = `${searchQuery}|${statusFilter}|${distanceFilter}|${provinceFilter}|${priceFilter}`;
+  const resetKey = `${searchQuery}|${distanceFilter}|${provinceFilter}|${priceFilter}`;
   const pager = usePagedList(filtered, PAGE_SIZE, resetKey);
 
   const activeFilterCount = [
-    statusFilter !== "all",
     distanceFilter !== "all",
     provinceFilter !== "all",
     priceFilter !== "all",
@@ -248,7 +201,6 @@ function EventsClientInner() {
 
   const clearFilters = () => {
     setSearchQuery("");
-    setStatusFilter("all");
     setDistanceFilter("all");
     setProvinceFilter("all");
     setPriceFilter("all");
@@ -370,23 +322,6 @@ function EventsClientInner() {
           </div>
 
           <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:w-24 sm:pt-2 shrink-0">
-                Trạng thái
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {STATUS_FILTERS.map((f) => (
-                  <FilterChip
-                    key={f.key}
-                    active={statusFilter === f.key}
-                    onClick={() => setStatusFilter(f.key)}
-                  >
-                    {f.label}
-                  </FilterChip>
-                ))}
-              </div>
-            </div>
-
             <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
               <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:w-24 sm:pt-2 shrink-0">
                 Cự ly
