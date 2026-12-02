@@ -2,7 +2,7 @@
 import { getAuthUser } from "@/stores/auth-store";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Receipt,
   ExternalLink,
@@ -40,9 +40,12 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import FilterChip from "@/components/events/FilterChip";
 import { isRefundReasonReady } from "@/lib/refund-reasons";
 
 const PAGE_SIZE = 5;
+
+type PaymentFilter = "all" | "pending" | "paid" | "refund";
 
 function statusClass(status: string) {
   switch (status) {
@@ -84,8 +87,20 @@ function refundStatusClass(status: string) {
   }
 }
 
-function parseRefundReason(reason: string) {
-  const raw = reason || "";
+function parseRefundReason(reason: string): {
+  category: "late_payment" | "system_error" | null;
+  text: string;
+  urls: string[];
+} {
+  let raw = (reason || "").trim();
+  let category: "late_payment" | "system_error" | null = null;
+  if (/^\[Thanh toán muộn\]\s*/i.test(raw)) {
+    category = "late_payment";
+    raw = raw.replace(/^\[Thanh toán muộn\]\s*/i, "");
+  } else if (/^\[Lỗi hệ thống\]\s*/i.test(raw)) {
+    category = "system_error";
+    raw = raw.replace(/^\[Lỗi hệ thống\]\s*/i, "");
+  }
   const marker = "\n\nĐính kèm:\n";
   const idx = raw.indexOf(marker);
   if (idx >= 0) {
@@ -95,13 +110,13 @@ function parseRefundReason(reason: string) {
       .split("\n")
       .map((line) => line.replace(/^-\s*/, "").trim())
       .filter(Boolean);
-    return { text: text || "—", urls };
+    return { category, text: text || "—", urls };
   }
   const urls = Array.from(
     raw.matchAll(/https?:\/\/\S+/g),
     (m) => m[0].replace(/[),.;]+$/, "")
   );
-  return { text: raw.trim() || "—", urls };
+  return { category, text: raw.trim() || "—", urls };
 }
 
 function isImageUrl(url: string) {
@@ -110,6 +125,7 @@ function isImageUrl(url: string) {
 
 type Row = Omit<PaymentDto, "bibNumber"> & {
   bibNumber?: string | null;
+  registrationStatus?: string | null;
 };
 
 type RefundDetailView = {
@@ -129,6 +145,7 @@ export default function PaymentsHistoryPage() {
   const [refundReasonDetail, setRefundReasonDetail] = useState("");
   const [refundFiles, setRefundFiles] = useState<File[]>([]);
   const [refundError, setRefundError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<PaymentFilter>("all");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const refundTriggerRef = useRef<HTMLButtonElement | null>(null);
   const refundDetailTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -138,15 +155,17 @@ export default function PaymentsHistoryPage() {
   );
 
   useEffect(() => {
-    const authenticatedUser = getAuthUser();
-    setLoggedIn(Boolean(authenticatedUser));
-    if (!authenticatedUser) {
-      setBoot(false);
-      return;
-    }
-
     let cancelled = false;
     (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      const authenticatedUser = getAuthUser();
+      setLoggedIn(Boolean(authenticatedUser));
+      if (!authenticatedUser) {
+        setBoot(false);
+        return;
+      }
+
       try {
         const [payments, regs, refundList, payStatus] = await Promise.all([
           getMyPayments(),
@@ -180,6 +199,7 @@ export default function PaymentsHistoryPage() {
                 (isPackage ? "Gói sự kiện" : "—"),
               eventId: p.eventId || reg?.eventId,
               bibNumber: reg?.bibNumber ?? null,
+              registrationStatus: reg?.status ?? null,
             };
           })
           .sort((a, b) => {
@@ -206,9 +226,45 @@ export default function PaymentsHistoryPage() {
     };
   }, [loadAttempt]);
 
-  const refundByPayment = new Map(
-    refunds.map((r) => [r.paymentId, r] as const)
+  const refundByPayment = useMemo(
+    () => new Map(refunds.map((r) => [r.paymentId, r] as const)),
+    [refunds]
   );
+
+  const filterCounts = useMemo(() => {
+    let pending = 0;
+    let paid = 0;
+    let refund = 0;
+    for (const p of items) {
+      if (["pending", "cancelled", "failed", "expired"].includes(p.status)) {
+        pending += 1;
+      }
+      if (p.status === "paid") {
+        paid += 1;
+      }
+      if (p.status === "refunded" || refundByPayment.has(p.id)) {
+        refund += 1;
+      }
+    }
+    return { all: items.length, pending, paid, refund };
+  }, [items, refundByPayment]);
+
+  const filteredItems = useMemo(() => {
+    switch (filter) {
+      case "pending":
+        return items.filter((p) =>
+          ["pending", "cancelled", "failed", "expired"].includes(p.status)
+        );
+      case "paid":
+        return items.filter((p) => p.status === "paid");
+      case "refund":
+        return items.filter(
+          (p) => p.status === "refunded" || refundByPayment.has(p.id)
+        );
+      default:
+        return items;
+    }
+  }, [items, filter, refundByPayment]);
 
   const openRefund = (row: Row) => {
     setRefundTarget(row);
@@ -271,7 +327,11 @@ export default function PaymentsHistoryPage() {
     }
   };
 
-  const pager = usePagedList(items, PAGE_SIZE, String(items.length));
+  const pager = usePagedList(
+    filteredItems,
+    PAGE_SIZE,
+    `${items.length}:${filter}`
+  );
 
   if (boot) {
     return (
@@ -326,6 +386,27 @@ export default function PaymentsHistoryPage() {
         </div>
       ) : (
         <>
+          <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Lọc lịch sử thanh toán">
+            <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
+              Tất cả ({filterCounts.all})
+            </FilterChip>
+            <FilterChip active={filter === "pending"} onClick={() => setFilter("pending")}>
+              Chờ / chưa hoàn tất ({filterCounts.pending})
+            </FilterChip>
+            <FilterChip active={filter === "paid"} onClick={() => setFilter("paid")}>
+              Đã thanh toán ({filterCounts.paid})
+            </FilterChip>
+            <FilterChip active={filter === "refund"} onClick={() => setFilter("refund")}>
+              Có hoàn tiền ({filterCounts.refund})
+            </FilterChip>
+          </div>
+
+          {filteredItems.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+              Không có giao dịch nào trong nhóm đã chọn.
+            </div>
+          ) : (
+            <>
           <ul
             className={`list-fade ${pager.visible ? "list-fade-in" : "list-fade-out"} space-y-3 list-stagger min-h-[200px]`}
           >
@@ -404,13 +485,21 @@ export default function PaymentsHistoryPage() {
                           {/* Registration: paid → view ticket */}
                           {p.status === "paid" &&
                             !isPackage &&
-                            p.registrationId && (
+                            p.registrationId &&
+                            p.registrationStatus !== "cancelled" && (
                               <Link
                                 href={`/my-registrations/${p.registrationId}`}
                                 className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
                               >
                                 Xem vé <ExternalLink className="h-3 w-3" />
                               </Link>
+                            )}
+                          {p.status === "paid" &&
+                            !isPackage &&
+                            p.registrationStatus === "cancelled" && (
+                              <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                                Thanh toán muộn · Đơn đã hủy giữ chỗ
+                              </span>
                             )}
                           {/* Package: paid → organizer dashboard */}
                           {p.status === "paid" && isPackage && (
@@ -494,6 +583,8 @@ export default function PaymentsHistoryPage() {
               disabled={pager.turning}
             />
           </div>
+            </>
+          )}
         </>
       ))}
 
@@ -645,9 +736,20 @@ export default function PaymentsHistoryPage() {
                       </dl>
 
                       <div>
-                        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Lý do hoàn
-                        </p>
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                            Lý do hoàn
+                          </p>
+                          {parsed.category === "late_payment" ? (
+                            <span className="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                              Thanh toán muộn
+                            </span>
+                          ) : parsed.category === "system_error" ? (
+                            <span className="inline-flex rounded-full border border-sky-300 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-sky-900">
+                              Lỗi hệ thống
+                            </span>
+                          ) : null}
+                        </div>
                         <p className="whitespace-pre-wrap rounded-xl border border-border bg-card px-3 py-2.5 text-sm leading-relaxed">
                           {parsed.text}
                         </p>
@@ -777,12 +879,17 @@ export default function PaymentsHistoryPage() {
           <div className="max-h-[min(60dvh,28rem)] space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
             <div className="flex gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50 px-3.5 py-3 text-sm text-amber-950">
               <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-              <p className="leading-relaxed">
-                Chỉ dùng khi nghi{" "}
-                <span className="font-semibold">lỗi hệ thống</span>. Lý do cá nhân
-                không được hoàn. Chúng tôi sẽ xem xét yêu cầu của bạn trong vòng tối
-                đa 7 ngày làm việc.
-              </p>
+              <div className="space-y-1 leading-relaxed">
+                <p>
+                  Chỉ dùng khi nghi{" "}
+                  <span className="font-semibold">lỗi hệ thống</span>. Lý do cá nhân
+                  không được hoàn. Chúng tôi sẽ xem xét yêu cầu của bạn trong vòng tối
+                  đa 7 ngày làm việc.
+                </p>
+                <p className="text-xs text-amber-900/90">
+                  Lưu ý: Khi yêu cầu hoàn tiền được duyệt, vé đăng ký và số BIB liên quan sẽ bị hủy vĩnh viễn.
+                </p>
+              </div>
             </div>
 
             <div className="space-y-1.5">

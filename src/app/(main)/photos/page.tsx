@@ -17,9 +17,13 @@ import {
   Ticket,
 } from "lucide-react";
 import { getMyRegistrations } from "@/api/events";
-import { createPhotoDispute, searchPhotos } from "@/api/photos";
+import {
+  createPhotoDispute,
+  listMyPhotoDisputes,
+  searchPhotos,
+} from "@/api/photos";
 import type { RegistrationDto } from "@/dto/event.dto";
-import type { PhotoListItemDto } from "@/dto/photo.dto";
+import type { PhotoDisputeDto, PhotoListItemDto } from "@/dto/photo.dto";
 import { downloadPhotoById } from "@/lib/download-photo";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
@@ -66,6 +70,7 @@ function PhotosInner() {
   );
   const [viewPhoto, setViewPhoto] = useState<PhotoListItemDto | null>(null);
   const [reporting, setReporting] = useState(false);
+  const [myDisputes, setMyDisputes] = useState<PhotoDisputeDto[]>([]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -100,11 +105,15 @@ function PhotosInner() {
     let cancelled = false;
     (async () => {
       try {
-        const list = await getMyRegistrations();
+        const [list, disputes] = await Promise.all([
+          getMyRegistrations(),
+          listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[]),
+        ]);
         if (cancelled) return;
         setRegs(
           (Array.isArray(list) ? list : []).filter((r) => Boolean(r.bibNumber))
         );
+        setMyDisputes(Array.isArray(disputes) ? disputes : []);
         setError(null);
       } catch (e) {
         if (!cancelled) {
@@ -243,6 +252,8 @@ function PhotosInner() {
           : "Đã gửi khiếu nại — photographer sẽ xem lại.",
       );
       setDisputePhoto(null);
+      const updatedDisputes = await listMyPhotoDisputes().catch(() => []);
+      if (Array.isArray(updatedDisputes)) setMyDisputes(updatedDisputes);
       // Reload trang hiện tại (nếu trống sẽ tự lùi trang trong runSearch).
       await runSearch(eventId, bib, page, true);
     } catch (e) {
@@ -475,6 +486,75 @@ function PhotosInner() {
             onChange={goToPage}
             disabled={searching}
           />
+        </section>
+      )}
+
+      {myDisputes.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold">
+              <Flag className="h-4 w-4 text-orange-500" />
+              Phản hồi khiếu nại ảnh của bạn ({myDisputes.length})
+            </h2>
+          </div>
+          <ul className="space-y-2.5">
+            {myDisputes.slice(0, 10).map((d) => {
+              const st = (d.status || "").toLowerCase();
+              const statusLabel =
+                st === "approved"
+                  ? "Đã chấp nhận"
+                  : st === "rejected"
+                    ? "Từ chối"
+                    : "Đang chờ xử lý";
+              const statusBadgeClass =
+                st === "approved"
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : st === "rejected"
+                    ? "border-red-300 bg-red-50 text-red-800"
+                    : "border-amber-300 bg-amber-50 text-amber-800";
+              const kindLabel =
+                d.kind === "removal" ? "Yêu cầu gỡ ảnh" : "Sai BIB / nhầm ảnh";
+              return (
+                <li
+                  key={d.id}
+                  className="rounded-xl border border-border/60 bg-background p-3.5 text-sm space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-semibold">
+                        {kindLabel}
+                      </span>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        #{d.photoId.slice(0, 8)}
+                      </span>
+                    </div>
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusBadgeClass}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <p className="text-foreground">
+                    <span className="font-semibold">Lý do gửi:</span>{" "}
+                    {d.reason || "—"}
+                  </p>
+                  {d.reviewNote ? (
+                    <p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-foreground">
+                      <span className="font-bold">Phản hồi từ Photographer:</span>{" "}
+                      {d.reviewNote}
+                    </p>
+                  ) : null}
+                  <p className="text-[11px] text-muted-foreground">
+                    Gửi lúc{" "}
+                    {new Date(d.createdAtUtc).toLocaleString("vi-VN")}
+                    {d.reviewedAtUtc
+                      ? ` · Xử lý lúc ${new Date(d.reviewedAtUtc).toLocaleString("vi-VN")}`
+                      : ""}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 

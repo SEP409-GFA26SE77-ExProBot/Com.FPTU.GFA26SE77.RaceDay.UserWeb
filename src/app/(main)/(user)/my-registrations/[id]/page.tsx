@@ -16,11 +16,14 @@ import {
   CreditCard,
 } from "lucide-react";
 import { getRegistrationById, getEventById } from "@/api/events";
+import { listMyRefundRequests } from "@/api/finance";
 import { RegistrationDto, RaceEventDto } from "@/dto/event.dto";
+import type { RefundRequestDto } from "@/dto/finance.dto";
 import {
   formatPrice,
   formatDate,
   formatDateTime,
+  getRefundStatusLabel,
   getRegistrationStatusLabel,
 } from "@/lib/format";
 import {
@@ -43,21 +46,29 @@ export default function RegistrationDetailPage() {
   const [showQrFullscreen, setShowQrFullscreen] = useState(false);
   const [reg, setReg] = useState<RegistrationDto | null | undefined>(undefined);
   const [event, setEvent] = useState<RaceEventDto | undefined>(undefined);
+  const [refunds, setRefunds] = useState<RefundRequestDto[]>([]);
+  const [nowMs, setNowMs] = useState<number>(0);
 
   useEffect(() => {
     let cancelled = false;
-    let timer: number | undefined;
 
     const load = async () => {
       try {
         const api = await getRegistrationById(id);
         if (cancelled) return;
         setReg(api);
-        try {
-          const ev = await getEventById(api.eventId);
-          if (!cancelled) setEvent(ev);
-        } catch {
-          /* optional */
+        setNowMs(Date.now());
+        const [ev, myRefunds] = await Promise.all([
+          getEventById(api.eventId).catch(() => undefined),
+          api.status === "rejected" || api.status === "cancelled"
+            ? listMyRefundRequests().catch(() => [] as RefundRequestDto[])
+            : Promise.resolve([] as RefundRequestDto[]),
+        ]);
+        if (!cancelled) {
+          if (ev) setEvent(ev);
+          if (api.status === "rejected" || api.status === "cancelled") {
+            setRefunds(Array.isArray(myRefunds) ? myRefunds : []);
+          }
         }
       } catch {
         if (!cancelled) setReg(null);
@@ -65,13 +76,13 @@ export default function RegistrationDetailPage() {
     };
 
     void load();
-    timer = window.setInterval(() => {
+    const timer = window.setInterval(() => {
       void load();
     }, 4000);
 
     return () => {
       cancelled = true;
-      if (timer) window.clearInterval(timer);
+      window.clearInterval(timer);
     };
   }, [id]);
 
@@ -116,10 +127,12 @@ export default function RegistrationDetailPage() {
   });
   const distanceLabel =
     distance.name || (distance.km != null ? `${distance.km} km` : "—");
+  const matchingRefund = refunds.find((r) => r.registrationId === reg.id);
 
   if (reg.status === "pending_payment") {
     const holdUntil = reg.slotHeldUntilUtc ? new Date(reg.slotHeldUntilUtc) : null;
-    const holdExpired = holdUntil != null && holdUntil.getTime() <= Date.now();
+    const holdExpired =
+      holdUntil != null && nowMs > 0 && holdUntil.getTime() <= nowMs;
     return (
       <div className={`${PAGE_SHELL_FORM} max-w-lg py-10 space-y-5`}>
         <Link
@@ -322,13 +335,103 @@ export default function RegistrationDetailPage() {
           Đã thanh toán — sửa hồ sơ theo lý do BTC rồi nộp lại, không cần trả tiền
           lại. Hoàn tiền chỉ khi BTC/bạn yêu cầu riêng.
         </p>
+        {matchingRefund ? (
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-4 text-sm space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-sky-950">Trạng thái hoàn tiền</span>
+              <span className="rounded-full border border-sky-300 bg-white px-2.5 py-0.5 text-xs font-bold text-sky-800">
+                {getRefundStatusLabel(matchingRefund.status)}
+              </span>
+            </div>
+            <p className="text-xs text-sky-900/90">
+              Số tiền đề xuất hoàn:{" "}
+              <span className="font-bold">
+                {formatPrice(Number(matchingRefund.amount || 0))}
+              </span>
+            </p>
+          </div>
+        ) : null}
         {/* keep payments link below for edge cases */}
         <div className="flex flex-col sm:flex-row gap-2">
           <Link
             href="/payments"
-            className="flex-1 inline-flex items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold"
+            className="flex-1 inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold"
           >
-            Lịch sử thanh toán
+            {matchingRefund ? "Xem chi tiết hoàn tiền" : "Lịch sử thanh toán"}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (reg.status === "cancelled") {
+    return (
+      <div className={`${PAGE_SHELL_FORM} max-w-lg py-10 space-y-5`}>
+        <Link
+          href="/my-registrations"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Về danh sách vé
+        </Link>
+        <div className="text-center space-y-3">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-500/10">
+            <XCircle className="h-10 w-10 text-slate-600" />
+          </div>
+          <h1 className="text-2xl font-extrabold">Đăng ký đã hủy</h1>
+          <p className="text-sm text-muted-foreground">
+            {matchingRefund
+              ? "Đơn đăng ký đã hủy. Theo dõi tiến trình hoàn tiền bên dưới."
+              : "Đơn đăng ký đã hết hạn giữ chỗ hoặc đã bị hủy."}
+          </p>
+        </div>
+        <div className="rounded-2xl border bg-card p-5 space-y-3 text-sm">
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Tên giải</span>
+            <span className="font-semibold text-right">
+              {reg.eventName || event?.name || "—"}
+            </span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Hạng mục</span>
+            <span className="font-semibold">{distanceLabel}</span>
+          </div>
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Trạng thái</span>
+            <span className="font-semibold text-slate-700">
+              {getRegistrationStatusLabel(reg.status, reg.raceStatus)}
+            </span>
+          </div>
+        </div>
+        {matchingRefund ? (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-amber-950">Yêu cầu hoàn tiền</span>
+              <span className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-xs font-bold text-amber-900">
+                {getRefundStatusLabel(matchingRefund.status)}
+              </span>
+            </div>
+            <p className="text-xs text-amber-900/90">
+              Số tiền:{" "}
+              <span className="font-bold">
+                {formatPrice(Number(matchingRefund.amount || 0))}
+              </span>
+              {matchingRefund.rejectReason ? ` · ${matchingRefund.rejectReason}` : ""}
+            </p>
+          </div>
+        ) : null}
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Link
+            href="/payments"
+            className="flex-1 inline-flex min-h-11 items-center justify-center rounded-full bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
+          >
+            Xem lịch sử thanh toán
+          </Link>
+          <Link
+            href={`/events/${reg.eventId}`}
+            className="flex-1 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-4 py-2.5 text-sm font-semibold"
+          >
+            Chi tiết giải <ExternalLink className="h-3.5 w-3.5" />
           </Link>
         </div>
       </div>
