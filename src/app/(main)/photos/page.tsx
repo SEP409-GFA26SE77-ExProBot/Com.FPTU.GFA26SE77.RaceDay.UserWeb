@@ -11,20 +11,22 @@ import {
   Download,
   Eye,
   Flag,
+  FolderArchive,
   Loader2,
   LogIn,
   Search,
   Ticket,
 } from "lucide-react";
-import { getMyRegistrations } from "@/api/events";
+import { getEvents, getMyRegistrations } from "@/api/events";
 import {
   createPhotoDispute,
+  getPhotoDetail,
   listMyPhotoDisputes,
   searchPhotos,
 } from "@/api/photos";
-import type { RegistrationDto } from "@/dto/event.dto";
+import type { RaceEventListItemDto, RegistrationDto } from "@/dto/event.dto";
 import type { PhotoDisputeDto, PhotoListItemDto } from "@/dto/photo.dto";
-import { downloadPhotoById } from "@/lib/download-photo";
+import { downloadPhotoById, downloadPhotosAsZip } from "@/lib/download-photo";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
@@ -48,6 +50,7 @@ function PhotosInner() {
   const searchParams = useSearchParams();
   const bibFromUrl = (searchParams.get("bib") || "").trim();
   const eventFromUrl = (searchParams.get("eventId") || "").trim();
+  const photoIdFromUrl = (searchParams.get("photoId") || "").trim();
   const pageFromUrl = Math.max(
     1,
     Number.parseInt(searchParams.get("page") || "1", 10) || 1
@@ -55,7 +58,8 @@ function PhotosInner() {
 
   const loggedIn = Boolean(getAuthUser());
   const [regs, setRegs] = useState<RegistrationDto[]>([]);
-  const [loadingRegs, setLoadingRegs] = useState(true);
+  const [allEvents, setAllEvents] = useState<RaceEventListItemDto[]>([]);
+  const [loadingRegs, setLoadingRegs] = useState(loggedIn);
 
   const [eventId, setEventId] = useState(eventFromUrl);
   const [bib, setBib] = useState(bibFromUrl);
@@ -65,6 +69,10 @@ function PhotosInner() {
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [zoneFilter, setZoneFilter] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [zipBusy, setZipBusy] = useState(false);
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null);
   const [disputePhoto, setDisputePhoto] = useState<PhotoListItemDto | null>(
     null
   );
@@ -92,54 +100,102 @@ function PhotosInner() {
     return Array.from(map.values());
   }, [regs]);
 
+  const myEventOptions = useMemo(() => {
+    const map = new Map<string, { eventId: string; eventName: string }>();
+    for (const o of bibOptions) {
+      if (!map.has(o.eventId)) {
+        map.set(o.eventId, { eventId: o.eventId, eventName: o.eventName });
+      }
+    }
+    return Array.from(map.values());
+  }, [bibOptions]);
+
+  const otherEventOptions = useMemo(() => {
+    const mySet = new Set(myEventOptions.map((o) => o.eventId));
+    return allEvents
+      .filter((ev) => ev?.id && !mySet.has(ev.id))
+      .map((ev) => ({ eventId: ev.id, eventName: ev.name || "Giải chạy" }));
+  }, [allEvents, myEventOptions]);
+
   const selectedEventName = useMemo(() => {
-    const hit = bibOptions.find((o) => o.eventId === eventId);
+    const hit =
+      myEventOptions.find((o) => o.eventId === eventId) ??
+      otherEventOptions.find((o) => o.eventId === eventId);
     return hit?.eventName || "";
-  }, [bibOptions, eventId]);
+  }, [myEventOptions, otherEventOptions, eventId]);
+
+  const availableZones = useMemo(() => {
+    return Array.from(
+      new Set(photos.map((p) => (p.zone || "").trim()).filter(Boolean))
+    );
+  }, [photos]);
+
+  const visiblePhotos = useMemo(() => {
+    if (!zoneFilter) return photos;
+    return photos.filter((p) => (p.zone || "").trim() === zoneFilter);
+  }, [photos, zoneFilter]);
 
   useEffect(() => {
-    if (!loggedIn) {
-      setLoadingRegs(false);
-      return;
-    }
+    if (!loggedIn) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const [list, disputes] = await Promise.all([
-          getMyRegistrations(),
-          listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[]),
-        ]);
+    Promise.all([
+      getMyRegistrations(),
+      listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[]),
+      getEvents().catch(() => [] as RaceEventListItemDto[]),
+    ])
+      .then(([list, disputes, events]) => {
         if (cancelled) return;
-        setRegs(
-          (Array.isArray(list) ? list : []).filter((r) => Boolean(r.bibNumber))
+        const withBib = (Array.isArray(list) ? list : []).filter((r) =>
+          Boolean(r.bibNumber)
         );
+        setRegs(withBib);
         setMyDisputes(Array.isArray(disputes) ? disputes : []);
+        setAllEvents(Array.isArray(events) ? events : []);
         setError(null);
-      } catch (e) {
+        // URL chỉ có bib → map event từ đăng ký
+        if (bibFromUrl && !eventFromUrl) {
+          const hit = withBib.find(
+            (r) =>
+              (r.bibNumber || "").trim().toUpperCase() ===
+              bibFromUrl.toUpperCase()
+          );
+          if (hit?.eventId) {
+            setEventId(hit.eventId);
+            if (hit.bibNumber) setBib(hit.bibNumber);
+          }
+        }
+      })
+      .catch((e) => {
         if (!cancelled) {
           setError(getApiErrorMessage(e, "Không tải được đăng ký."));
           setRegs([]);
         }
-      } finally {
+      })
+      .finally(() => {
         if (!cancelled) setLoadingRegs(false);
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
-  }, [loggedIn]);
+  }, [loggedIn, bibFromUrl, eventFromUrl]);
 
-  // URL chỉ có bib → map event từ đăng ký
+  // Hỗ trợ deep-link ?photoId=... khi mở từ link chia sẻ
   useEffect(() => {
-    if (!bibFromUrl || eventFromUrl || bibOptions.length === 0) return;
-    const hit = bibOptions.find(
-      (o) => o.bibNumber.toUpperCase() === bibFromUrl.toUpperCase()
-    );
-    if (hit) {
-      setEventId(hit.eventId);
-      setBib(hit.bibNumber);
-    }
-  }, [bibFromUrl, eventFromUrl, bibOptions]);
+    if (!loggedIn || !photoIdFromUrl) return;
+    let cancelled = false;
+    getPhotoDetail(photoIdFromUrl)
+      .then((detail) => {
+        if (cancelled) return;
+        setViewPhoto(detail);
+        if (detail.eventId) setEventId((cur) => cur || detail.eventId);
+        const firstBib = detail.tags?.[0]?.bib;
+        if (firstBib) setBib((cur) => cur || firstBib);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn, photoIdFromUrl]);
 
   const runSearch = useCallback(
     async (
@@ -179,6 +235,8 @@ function PhotosInner() {
         setPage(safePage);
         setPhotos(result.items);
         setTotal(result.total);
+        setZoneFilter("");
+        setSelectedIds(new Set());
         if (syncUrl) {
           const qs = new URLSearchParams({
             eventId: eId,
@@ -204,7 +262,10 @@ function PhotosInner() {
     const eId = eventId.trim();
     const b = bib.trim();
     if (!eId || !b) return;
-    void runSearch(eId, b, pageFromUrl);
+    const id = window.setTimeout(() => {
+      void runSearch(eId, b, pageFromUrl);
+    }, 0);
+    return () => window.clearTimeout(id);
   }, [
     loggedIn,
     loadingRegs,
@@ -238,6 +299,59 @@ function PhotosInner() {
       toastSuccess("Đã tải ảnh.");
     } catch (e) {
       toastError(getApiErrorMessage(e, "Tải ảnh thất bại."));
+    }
+  };
+
+  const toggleSelectPhoto = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllVisible = () => {
+    const allSelected =
+      visiblePhotos.length > 0 && visiblePhotos.every((p) => selectedIds.has(p.id));
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visiblePhotos.map((p) => p.id)));
+    }
+  };
+
+  const handleBatchDownload = async () => {
+    const targets = visiblePhotos.filter((p) => selectedIds.has(p.id));
+    if (!targets.length) return;
+    setZipBusy(true);
+    setZipProgress({ done: 0, total: targets.length });
+    try {
+      const zipName = `raceday-bib-${(bib || "photos").trim().replace(/\s+/g, "-")}.zip`;
+      const res = await downloadPhotosAsZip(
+        targets.map((p, idx) => {
+          const bibPart =
+            p.tags?.map((t) => t.bib).filter(Boolean).join("-") ||
+            bib ||
+            "photo";
+          return {
+            id: p.id,
+            fileName: `raceday-bib-${bibPart}-${idx + 1}.jpg`,
+          };
+        }),
+        zipName,
+        (done, totalCount) => setZipProgress({ done, total: totalCount })
+      );
+      if (res.failed > 0) {
+        toastSuccess(`Đã tạo file ZIP (${res.downloaded} ảnh, lỗi ${res.failed}).`);
+      } else {
+        toastSuccess(`Đã tải ${res.downloaded} ảnh dưới dạng file ZIP.`);
+      }
+    } catch (e) {
+      toastError(getApiErrorMessage(e, "Tải file ZIP thất bại."));
+    } finally {
+      setZipBusy(false);
+      setZipProgress(null);
     }
   };
 
@@ -320,14 +434,25 @@ function PhotosInner() {
             onChange={(e) => setEventId(e.target.value)}
             className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-orange-400"
           >
-            <option value="">— Chọn giải có BIB —</option>
-            {[...new Map(bibOptions.map((o) => [o.eventId, o])).values()].map(
-              (o) => (
-                <option key={o.eventId} value={o.eventId}>
-                  {o.eventName}
-                </option>
-              )
-            )}
+            <option value="">— Chọn giải —</option>
+            {myEventOptions.length > 0 ? (
+              <optgroup label="Giải của bạn">
+                {myEventOptions.map((o) => (
+                  <option key={o.eventId} value={o.eventId}>
+                    {o.eventName}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {otherEventOptions.length > 0 ? (
+              <optgroup label="Tất cả giải công khai">
+                {otherEventOptions.map((o) => (
+                  <option key={o.eventId} value={o.eventId}>
+                    {o.eventName}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         </label>
         <label className="w-full space-y-1.5 text-sm sm:w-40">
@@ -410,24 +535,84 @@ function PhotosInner() {
 
       {!searching && photos.length > 0 && (
         <section className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            <Flag className="mr-1 inline h-3.5 w-3.5 text-orange-500" />
-            {total} ảnh · BIB <span className="font-semibold">{bib}</span>
-            {totalPages > 1 ? (
-              <span>
-                {" "}
-                · trang {page}/{totalPages}
-              </span>
-            ) : null}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              <Flag className="mr-1 inline h-3.5 w-3.5 text-orange-500" />
+              {total} ảnh · BIB <span className="font-semibold">{bib}</span>
+              {totalPages > 1 ? (
+                <span>
+                  {" "}
+                  · trang {page}/{totalPages}
+                </span>
+              ) : null}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {availableZones.length > 0 ? (
+                <select
+                  value={zoneFilter}
+                  onChange={(e) => setZoneFilter(e.target.value)}
+                  aria-label="Lọc theo khu vực chụp"
+                  className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-orange-400"
+                >
+                  <option value="">Tất cả khu vực ({photos.length})</option>
+                  {availableZones.map((z) => (
+                    <option key={z} value={z}>
+                      {z}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              <button
+                type="button"
+                onClick={toggleSelectAllVisible}
+                disabled={zipBusy}
+                className="rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold hover:border-orange-400"
+              >
+                {visiblePhotos.length > 0 &&
+                visiblePhotos.every((p) => selectedIds.has(p.id))
+                  ? "Bỏ chọn trang"
+                  : `Chọn tất cả (${visiblePhotos.length})`}
+              </button>
+              {selectedIds.size > 0 ? (
+                <button
+                  type="button"
+                  disabled={zipBusy}
+                  onClick={() => void handleBatchDownload()}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-red-600 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-60"
+                >
+                  {zipBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <FolderArchive className="h-3.5 w-3.5" />
+                  )}
+                  {zipProgress
+                    ? `Đang nén (${zipProgress.done}/${zipProgress.total})…`
+                    : `Tải ${selectedIds.size} ảnh (.zip)`}
+                </button>
+              ) : null}
+            </div>
+          </div>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {photos.map((p) => {
+            {visiblePhotos.map((p) => {
               const src = mediaDisplayUrl(p.url);
+              const isChecked = selectedIds.has(p.id);
               return (
                 <li
                   key={p.id}
-                  className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm"
+                  className={`relative overflow-hidden rounded-2xl border bg-card shadow-sm transition ${
+                    isChecked ? "border-orange-500 ring-2 ring-orange-500/20" : "border-border/60"
+                  }`}
                 >
+                  <label className="absolute left-2.5 top-2.5 z-10 inline-flex cursor-pointer items-center rounded-md border border-border bg-card/90 px-1.5 py-1 shadow backdrop-blur-sm">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={zipBusy}
+                      onChange={() => toggleSelectPhoto(p.id)}
+                      aria-label={`Chọn ảnh ${p.id.slice(0, 6)}`}
+                      className="h-4 w-4 accent-orange-500"
+                    />
+                  </label>
                   <button
                     type="button"
                     onClick={() => setViewPhoto(p)}
@@ -563,7 +748,15 @@ function PhotosInner() {
         photo={viewPhoto}
         bibHint={bib}
         eventName={selectedEventName}
-        onClose={() => setViewPhoto(null)}
+        onClose={() => {
+          setViewPhoto(null);
+          if (photoIdFromUrl) {
+            const qs = new URLSearchParams(searchParams.toString());
+            qs.delete("photoId");
+            const next = qs.toString();
+            router.replace(next ? `/photos?${next}` : "/photos", { scroll: false });
+          }
+        }}
         onReport={() => {
           if (!viewPhoto) return;
           setDisputePhoto(viewPhoto);
