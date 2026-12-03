@@ -50,6 +50,7 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
   const [board, setBoard] = useState<OrganizerLeaderboardPageDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
 
   const selected = useMemo(
     () => distances.find((d) => d.id === distanceId) ?? null,
@@ -65,29 +66,11 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
     }));
     setDistances(rows);
     setDistanceId((prev) => prev || rows[0]?.id || "");
+    if (rows.length === 0) {
+      setBoard(null);
+      setLoading(false);
+    }
   }, [eventId]);
-
-  const loadBoard = useCallback(async () => {
-    if (!distanceId) {
-      setBoard(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const data = await getOrganizerDistanceLeaderboard(eventId, distanceId, {
-        gender,
-        page,
-        pageSize: PAGE_SIZE,
-      });
-      setBoard(data);
-    } catch (e) {
-      setBoard(null);
-      toastError(e, "Không tải kết quả.");
-    } finally {
-      setLoading(false);
-    }
-  }, [eventId, distanceId, gender, page]);
 
   useEffect(() => {
     void (async () => {
@@ -101,8 +84,44 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
   }, [loadDistances]);
 
   useEffect(() => {
-    void loadBoard();
-  }, [loadBoard]);
+    if (!distanceId || busy) return;
+    const controller = new AbortController();
+    let fetching = false;
+
+    const load = async (background: boolean) => {
+      if (fetching || controller.signal.aborted || (background && document.hidden)) return;
+      fetching = true;
+      if (!background) setLoading(true);
+      try {
+        const data = await getOrganizerDistanceLeaderboard(eventId, distanceId, {
+          gender,
+          page,
+          pageSize: PAGE_SIZE,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setBoard(data);
+      } catch (e) {
+        if (!controller.signal.aborted && !background) {
+          setBoard(null);
+          toastError(e, "Không tải kết quả.");
+        }
+      } finally {
+        fetching = false;
+        if (!controller.signal.aborted && !background) setLoading(false);
+      }
+    };
+
+    void load(false);
+    // Poll the existing organizer endpoint so newly recorded RFID results appear without a reload.
+    const timer = window.setInterval(() => void load(true), 5000);
+    const onVisible = () => { if (!document.hidden) void load(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [eventId, distanceId, gender, page, refreshVersion, busy]);
 
   const onPublishToggle = async () => {
     if (!distanceId || !board) return;
@@ -199,7 +218,7 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
           <button
             type="button"
             disabled={loading || busy || !distanceId}
-            onClick={() => void loadBoard()}
+            onClick={() => setRefreshVersion((value) => value + 1)}
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2.5 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
