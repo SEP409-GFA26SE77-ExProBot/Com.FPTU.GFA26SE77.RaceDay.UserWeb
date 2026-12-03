@@ -28,6 +28,7 @@ import { formatPrice } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import OrganizerReconciliationSettlement from "./OrganizerReconciliationSettlement";
 
 export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
   const [wallet, setWallet] = useState<OrganizerWalletDto | null>(null);
@@ -176,7 +177,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </li>
           <li>
             <strong className="text-foreground">Hoa hồng / phí nền tảng:</strong>{" "}
-            đang chờ Business Rule — chưa cấu hình trên UI này.
+            {ledger ? `${ledger.platformFeePercent}%` : "5%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
           </li>
           <li>
             <strong className="text-foreground">Rút tiền BTC:</strong> chỉ từ túi
@@ -356,6 +357,11 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </button>
         </section>
       </div>
+
+      <OrganizerReconciliationSettlement
+        eventId={eventId}
+        onLedgerUpdated={() => void load()}
+      />
     </div>
   );
 }
