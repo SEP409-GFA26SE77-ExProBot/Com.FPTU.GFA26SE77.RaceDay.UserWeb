@@ -324,7 +324,7 @@ function PaymentContent() {
         </div>
         <h2 className="text-xl font-bold text-foreground mb-1">Đang mở thanh toán…</h2>
         <p className="text-sm text-muted-foreground max-w-sm">
-          Chuẩn bị mã VietQR và thông tin chuyển khoản trong cùng một khung.
+          Chuẩn bị mã QR và thông tin chuyển khoản trong cùng một khung.
         </p>
         <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
           <Lock className="h-3.5 w-3.5" />
@@ -388,7 +388,7 @@ function PaymentContent() {
           Thanh toán đơn đăng ký
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Quét VietQR hoặc chuyển khoản — cùng một khung bên dưới.
+          Quét mã QR hoặc chuyển khoản — cùng một khung bên dưới.
         </p>
       </div>
 
