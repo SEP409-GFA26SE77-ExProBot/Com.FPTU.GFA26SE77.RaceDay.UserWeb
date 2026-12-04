@@ -211,6 +211,29 @@ async function postRun(
   }
 }
 
+export type SimulationStartNowDto = {
+  eventId: string;
+  distanceId: string;
+  /** yyyy-MM-dd, giờ Việt Nam */
+  eventDate: string;
+  /** HH:mm, giờ Việt Nam */
+  startAt: string;
+};
+
+/** Đặt ngày giải = hôm nay và giờ xuất phát cự ly = bây giờ (Asia/Ho_Chi_Minh). */
+export async function setSimulationStartNow(
+  eventId: string,
+  distanceId: string
+): Promise<SimulationStartNowDto> {
+  try {
+    return (await api.post(
+      `api/v1/event/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/simulation/start-now`
+    )) as SimulationStartNowDto;
+  } catch (e) {
+    throw simError(e, "Không đặt được giờ xuất phát.");
+  }
+}
+
 export const startSimulationRun = (runId: string) => postRun(runId, "start");
 export const pauseSimulationRun = (runId: string) => postRun(runId, "pause");
 export const resumeSimulationRun = (runId: string) => postRun(runId, "resume");

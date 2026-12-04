@@ -1348,7 +1348,7 @@ function RegisterPageContent() {
                     Quét mã QR ngân hàng (PayOS)
                   </label>
                   <p className="text-[11px] text-muted-foreground">
-                    RaceDay thanh toán qua PayOS VietQR. Sau khi bấm Thanh toán,
+                    RaceDay thanh toán qua PayOS. Sau khi bấm Thanh toán,
                     hệ thống tạo đơn và mở mã QR.
                   </p>
                 </section>
