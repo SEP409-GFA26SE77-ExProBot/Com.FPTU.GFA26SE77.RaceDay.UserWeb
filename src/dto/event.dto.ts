@@ -1,5 +1,6 @@
 // DTOs matching the RaceDay Event API response shapes
 import type { RaceStatus } from "@/dto/race-status.dto";
+import type { EventPrizeDto, RegistrationPrizeDto } from "@/dto/prize.dto";
 
 export interface CoordinatesDto {
   lat: number;
@@ -115,7 +116,8 @@ export interface RaceEventDto {
   ticketPricing?: Record<string, unknown>;
   merchandise?: Record<string, unknown>;
   rules?: Record<string, unknown>;
-  rewards?: Record<string, unknown>;
+  /** Giải thưởng (bảng event_prizes). Chỉ có ở GET /event/{id}. */
+  prizes?: EventPrizeDto[] | null;
   documents?: EventDocumentDto[];
   distances: EventDistanceDto[];
   organizerUserId?: string;
@@ -255,6 +257,8 @@ export interface RegistrationDto {
   resultsPublished?: boolean;
   /** Các mốc đã qua, cũ → mới. */
   timeline?: RegistrationTimelineItemDto[] | null;
+  /** Giải thưởng / trạng thái trao thưởng — chỉ có ở API của chính VĐV; null khi cự ly chưa công bố. */
+  prize?: RegistrationPrizeDto | null;
   // Populated by BE join
   eventName?: string;
   distanceName?: string;

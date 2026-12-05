@@ -31,7 +31,7 @@ import { usePagedList } from "@/hooks/usePagedList";
 import RunnerPageHeader from "@/components/runner/RunnerPageHeader";
 import FilterChip from "@/components/events/FilterChip";
 import RegistrationProgress from "@/components/runner/RegistrationProgress";
-import { hasRaceProgress } from "@/lib/race-progress";
+import { hasRaceProgress, isResultPublished } from "@/lib/race-progress";
 import { Button } from "@/components/ui/button";
 
 const PAGE_SIZE = 4;
@@ -354,24 +354,22 @@ export default function MyRegistrationsPage() {
                               </>
                             )}
                             {reg.status === "confirmed" && (
-                              <>
-                                <Link
-                                  href={`/my-registrations/${reg.id}`}
-                                  className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
-                                >
-                                  <QrCode className="h-3.5 w-3.5" />
-                                  Xem vé & QR
-                                </Link>
-                                {reg.bibNumber && (
-                                  <Link
-                                    href={`/photos?eventId=${reg.eventId}&bib=${encodeURIComponent(reg.bibNumber)}`}
-                                    className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
-                                  >
-                                    <Camera className="h-3.5 w-3.5" />
-                                    Tìm ảnh
-                                  </Link>
-                                )}
-                              </>
+                              <Link
+                                href={`/my-registrations/${reg.id}`}
+                                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                              >
+                                <QrCode className="h-3.5 w-3.5" />
+                                Xem vé & QR
+                              </Link>
+                            )}
+                            {reg.bibNumber && isResultPublished(reg) && (
+                              <Link
+                                href={`/photos?eventId=${reg.eventId}&bib=${encodeURIComponent(reg.bibNumber)}`}
+                                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold hover:bg-muted"
+                              >
+                                <Camera className="h-3.5 w-3.5" />
+                                Tìm ảnh
+                              </Link>
                             )}
                             <Link
                               href={`/events/${reg.eventId}`}

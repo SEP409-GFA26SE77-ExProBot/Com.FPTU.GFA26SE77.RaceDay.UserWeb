@@ -441,7 +441,6 @@ function buildPayload(
       settlementNote:
         "Phí VĐV thu qua PayOS về tài khoản hệ thống RaceDay; BTC nhận giải ngân sau theo TK khai báo.",
     },
-    rewards: null,
     distances: distanceInputs,
     documents: documents.length ? documents : null,
     submitForApproval,

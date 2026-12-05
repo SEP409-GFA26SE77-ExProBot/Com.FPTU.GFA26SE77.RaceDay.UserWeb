@@ -42,6 +42,15 @@ Registration, payment and approval are separate state machines — keep event, r
 - Organizer complaints list/detail mark Race-staff timing reports (`source = "race-staff"`, optional BIB).
 - Photo dispute modal: "Yêu cầu gỡ ảnh (lý do riêng tư)" sends `kind: "removal"`; the photographer's approval hides the photo.
 
+## Prizes and prize payouts (added 2026-12-05, branch `feature/event-prizes`)
+
+- Prizes come from `event.prizes` (`GET /event/{id}`), not `rules`/`rewards` (removed). Types in `src/dto/prize.dto.ts`, API in `src/api/prizes.ts`, helpers (drafts, validation, grouping, status labels) in `src/lib/prizes.ts`, tests in `tests/prizes.test.mjs`.
+- Organizer "Quản lý nội dung" (`profile/content`): `components/organizer/PrizeEditor.tsx` — dropdowns for cự ly and giới tính (Nam/Nữ only), "Tạo Top 1–3", "Thêm Top N", fields Tên hạng (default "Top N"), Tiền thưởng (VNĐ), Phần thưởng khác. Saved with the page's "Lưu nội dung" (`PUT /organizer/{id}/prizes` after the profile save); editable only when the event is draft/rejected.
+- Public event page and the organizer preview use `components/events/EventPrizeBoard.tsx` (distance chips → Nam / Nữ cards).
+- Runner ticket card: `components/runner/PrizeAwardPanel.tsx` inside `RegistrationProgress` replaces the old "Chưa nhận thưởng?" button. notified → "Nhập TK nhận tiền" / "Sửa STK"; paid → "Đã nhận được tiền" or "Chưa nhận được tiền" (server creates the Manager report + organizer complaint); not_received → sửa STK; not_eligible → nothing shown.
+- Organizer "Trao giải" (`organizer/events/[id]/prize-awards`, nav item under Vận hành): `components/organizer/OrganizerPrizeAwards.tsx` — filters (cự ly, giới tính, trạng thái, search), bank account with copy, "Xác nhận đã chuyển" dialog.
+- Not checked in a browser yet (no backend with the new endpoints was running); `tsc` and ESLint on the new files pass.
+
 ## Commands
 
 ```bash

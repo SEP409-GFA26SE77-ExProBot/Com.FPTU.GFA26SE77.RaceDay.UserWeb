@@ -112,7 +112,6 @@ export interface CreateRaceEventRequest {
   ticketPricing?: unknown | null;
   merchandise?: unknown | null;
   rules?: unknown | null;
-  rewards?: unknown | null;
   distances: CreateRaceEventDistanceInput[];
   documents?: CreateRaceEventDocumentInput[] | null;
   submitForApproval: boolean;
