@@ -39,6 +39,7 @@ import { useComplaintResource } from "./use-complaint-resource";
 import {
   formatComplaintDate,
   isComplaintId,
+  complaintCategoryLabel,
   safeEvidenceUrl,
 } from "@/lib/complaints";
 import { getApiErrorMessage } from "@/lib/error";
@@ -159,6 +160,10 @@ function DetailContent({
         </CardHeader>
         <CardContent className="space-y-6">
           <dl className="grid gap-4 rounded-xl bg-muted/50 p-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted-foreground">Danh mục</dt>
+              <dd className="mt-1">{complaintCategoryLabel(complaint.category)}</dd>
+            </div>
             <div>
               <dt className="text-xs text-muted-foreground">Ngày gửi</dt>
               <dd className="mt-1">

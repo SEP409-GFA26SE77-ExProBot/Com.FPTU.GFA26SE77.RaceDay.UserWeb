@@ -75,7 +75,6 @@ export default function Footer() {
               {[
                 { label: "Câu hỏi thường gặp (FAQ)", href: "/#how-it-works" },
                 { label: "Liên hệ chúng tôi", href: "mailto:support@raceday.vn" },
-                { label: "Chính sách bảo mật", href: "/privacy" },
                 { label: "Điều khoản dịch vụ", href: "/terms" },
               ].map((link) => (
                 <li key={link.label}>

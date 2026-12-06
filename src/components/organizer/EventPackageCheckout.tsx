@@ -138,7 +138,7 @@ export default function EventPackageCheckout() {
     !selectedDuration ? "Vui lòng chọn thời hạn gói." : null,
     !selectedCapacity ? "Vui lòng chọn quy mô VĐV." : null,
     !termsAccepted
-      ? "Vui lòng đồng ý với điều khoản dịch vụ và chính sách bảo mật."
+      ? "Vui lòng đồng ý với điều khoản dịch vụ."
       : null,
   ].filter((message): message is string => message !== null);
 
@@ -507,8 +507,7 @@ export default function EventPackageCheckout() {
               />
               <span className="text-xs leading-relaxed text-muted-foreground">
                 Tôi đồng ý với{" "}
-                <span className="font-semibold text-foreground">điều khoản dịch vụ</span> và{" "}
-                <span className="font-semibold text-foreground">chính sách bảo mật</span> của RaceDay.
+                <span className="font-semibold text-foreground">điều khoản dịch vụ</span> của RaceDay.
               </span>
             </label>
 

@@ -45,6 +45,7 @@ import { useComplaintResource } from "./use-complaint-resource";
 import {
   complaintDetailHref,
   formatComplaintDate,
+  complaintCategoryLabel,
   isComplaintId,
 } from "@/lib/complaints";
 
@@ -301,6 +302,9 @@ export default function OrganizerComplaints({
                           <p className="mt-1 font-mono text-[10px] text-muted-foreground">
                             #{complaint.id.slice(0, 8)}
                           </p>
+                          <span className="inline-flex rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                            {complaintCategoryLabel(complaint.category)}
+                          </span>
                           {complaint.source === "race-staff" ? (
                             <span className="mt-1 inline-flex rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
                               Race-staff báo lỗi thời gian

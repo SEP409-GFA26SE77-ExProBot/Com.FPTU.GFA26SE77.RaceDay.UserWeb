@@ -35,7 +35,7 @@ import {
   ComplaintLoading,
 } from "@/components/complaints/ComplaintFeedback";
 import { useComplaintResource } from "@/components/complaints/use-complaint-resource";
-import { complaintDetailHref } from "@/lib/complaints";
+import { complaintCategoryLabel, complaintDetailHref } from "@/lib/complaints";
 import { PAGE_SHELL_NARROW } from "@/lib/page-shell";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -136,6 +136,9 @@ function RunnerComplaints() {
                           {complaint.title}
                           <ArrowUpRight className="size-3.5 shrink-0" />
                         </Link>
+                        <p className="mt-1 text-xs font-normal text-muted-foreground">
+                          {complaintCategoryLabel(complaint.category)}
+                        </p>
                       </TableCell>
                       <TableCell className="pr-6 text-right">
                         <ComplaintStatusBadge status={complaint.status} />

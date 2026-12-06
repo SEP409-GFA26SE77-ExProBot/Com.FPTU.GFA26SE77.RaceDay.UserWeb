@@ -81,7 +81,7 @@ The full gap list (vs the registration document) and pending proposals are in th
 - Late payment (paid after the hold expired): no message for the runner yet; waits for the backend decision (reinstate if a slot is free, else refund).
 - Registration form asks for liability and payment terms only; photo-use consent is missing.
 - Photos: a runner cannot report a photo where their BIB is missing (disputes need a matched photo); runner_mobile lacks the removal request and event report.
-- Event feedback (`/disputes`) is stored but nobody handles it.
+- Complaints (`/disputes`, `event_complaints`) carry a `category` (BTC categories only: result-time, ranking, missing-checkpoint, disqualification, certificate, registration-info, checkin-kit, organization, other). Safety/fraud/misinformation go to the Manager event report; system-error payment issues go to the refund request on `/payments`. The old `event_disputes` table and `/event/disputes` API were removed (2026-12-07).
 - `SuspensionBanner` relies on the event status from `getEventById` (cached); after a Manager approves an appeal the banner disappears on the next fetch.
 - `npx tsc --noEmit` reports `LayoutProps` missing until Next type generation has run (`next build` / `next typegen`); not caused by app code.
 - Pre-existing lint errors (`react-hooks/set-state-in-effect`) in `OrganizerShell.tsx`, `(main)/events/[id]/page.tsx`, `(main)/photos/page.tsx`, `PhotoDisputeModal.tsx`; new 2026-11-29 files lint clean.
