@@ -13,19 +13,3 @@ export interface RecentJoinedEventDto {
   endDate: string | null;
   location: string;
 }
-
-export interface EventDisputeDto {
-  id: string;
-  eventId: string;
-  eventName: string;
-  title: string;
-  description: string;
-  status: "open" | "resolved" | "rejected";
-  createdAtUtc: string;
-}
-
-export interface CreateEventDisputeDto {
-  eventId: string;
-  title: string;
-  description: string;
-}

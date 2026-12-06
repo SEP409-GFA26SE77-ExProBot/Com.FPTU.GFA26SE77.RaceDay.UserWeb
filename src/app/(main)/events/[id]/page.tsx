@@ -826,7 +826,9 @@ export default function EventDetailPage() {
 
               {/* Báo cáo vi phạm: chỉ VĐV có đăng ký đã xác nhận, chỉ Manager xem */}
               {myReg && (myReg.status === "confirmed" || myReg.status === "finished") ? (
-                <EventReportCard eventId={event.id} />
+                <div id="bao-cao-vi-pham" className="scroll-mt-24">
+                  <EventReportCard eventId={event.id} />
+                </div>
               ) : null}
             </div>
           </div>

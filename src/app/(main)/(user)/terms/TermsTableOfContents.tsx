@@ -66,7 +66,7 @@ export default function TermsTableOfContents({
           Mục lục
         </h2>
         <nav
-          aria-label="Mục lục điều khoản sử dụng"
+          aria-label="Mục lục điều khoản"
           className="max-h-[calc(100dvh-12rem)] overflow-y-auto overscroll-contain p-1"
         >
           {links}
@@ -78,7 +78,7 @@ export default function TermsTableOfContents({
           <List aria-hidden="true" className="h-4 w-4 text-orange-700" />
           Mục lục
           <span className="ml-auto text-xs font-normal text-muted-foreground">
-            16 mục
+            {sections.length} mục
           </span>
           <ChevronDown
             aria-hidden="true"
@@ -86,7 +86,7 @@ export default function TermsTableOfContents({
           />
         </summary>
         <nav
-          aria-label="Mục lục điều khoản sử dụng"
+          aria-label="Mục lục điều khoản"
           className="border-t border-border px-3 py-3"
         >
           {links}
