@@ -124,7 +124,7 @@ export default function PackageReturnClient() {
         </div>
         <h2 className="text-xl font-bold text-foreground">Đang xác nhận thanh toán…</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Hệ thống đang tạo giải nháp cho bạn. Vui lòng chờ vài giây.
+          Hệ thống đang tạo giải cho bạn. Vui lòng chờ vài giây.
         </p>
       </div>
     );
@@ -138,7 +138,7 @@ export default function PackageReturnClient() {
         </div>
         <h2 className="mt-5 text-xl font-bold text-foreground">Thanh toán thành công!</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Giải nháp đã được tạo. Đang chuyển tới trang hồ sơ giải…
+          Giải đã được tạo. Đang chuyển tới trang hồ sơ giải…
         </p>
         <Loader2 className="mt-3 h-5 w-5 animate-spin text-muted-foreground" />
       </div>

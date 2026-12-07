@@ -3,7 +3,8 @@ import Link from "next/link";
 import { PAGE_SHELL } from "@/lib/page-shell";
 import TermsTableOfContents from "./TermsTableOfContents";
 
-export type LegalDocKey = "terms" | "ticket" | "photos";
+/** "organizer" không nằm trong LEGAL_DOCS: trang BTC chỉ mở từ link ở /events/create. */
+export type LegalDocKey = "terms" | "ticket" | "photos" | "organizer";
 
 export const LEGAL_DOCS: readonly { key: LegalDocKey; href: string; label: string }[] = [
   { key: "terms", href: "/terms", label: "Điều khoản sử dụng" },
