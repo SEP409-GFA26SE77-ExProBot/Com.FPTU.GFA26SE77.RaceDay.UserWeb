@@ -12,8 +12,10 @@ import {
   Eye,
 } from "lucide-react";
 import { getEventById, getRegistrationById } from "@/api/events";
+import { listMyRefundRequests } from "@/api/finance";
 import { syncPayment } from "@/api/payments";
 import { RaceEventDto, RegistrationDto } from "@/dto/event.dto";
+import type { RefundRequestDto } from "@/dto/finance.dto";
 import { formatPrice, formatDate, formatDateTime } from "@/lib/format";
 import {
   readConfirmationSession,
@@ -70,6 +72,7 @@ function PendingInner() {
   const [regId, setRegId] = useState(searchParams.get("regId") || "");
   const [reg, setReg] = useState<RegistrationDto | null | undefined>(undefined);
   const [paidMeta, setPaidMeta] = useState<PaidMeta>({ amount: null });
+  const [lateRefund, setLateRefund] = useState<RefundRequestDto | null>(null);
   const paymentId = searchParams.get("paymentId");
   /** Nộp lại sau reject — không phải vừa thanh toán xong. */
   const fromResubmit = searchParams.get("resubmitted") === "1";
@@ -135,6 +138,18 @@ function PendingInner() {
         const api = await getRegistrationById(regId);
         if (cancelled) return;
         setReg(api);
+        if (api.status === "cancelled") {
+          const refunds = await listMyRefundRequests().catch(() => [] as RefundRequestDto[]);
+          if (!cancelled) {
+            const matched =
+              refunds.find(
+                (r) =>
+                  (paymentId && r.paymentId === paymentId) ||
+                  r.registrationId === api.id
+              ) ?? null;
+            setLateRefund(matched);
+          }
+        }
         if (api.status === "confirmed" && api.bibNumber) {
           router.replace(`/events/${eventId}/confirmation?regId=${api.id}`);
         }
@@ -225,6 +240,47 @@ function PendingInner() {
         >
           Thanh toán ngay
         </Link>
+      </div>
+    );
+  }
+
+  if (reg.status === "cancelled") {
+    const isRefunded = lateRefund?.status === "refunded";
+    const hasPendingRefund =
+      lateRefund?.status === "requested" || lateRefund?.status === "processing";
+    return (
+      <div className={`${PAGE_SHELL_FORM} max-w-2xl py-10 space-y-5 text-center`}>
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/10">
+          <Clock className="h-10 w-10 text-amber-600" />
+        </div>
+        <h1 className="text-2xl font-extrabold">
+          {isRefunded
+            ? "Đã hoàn tiền thanh toán muộn"
+            : hasPendingRefund
+              ? "Thanh toán muộn — đang chờ hoàn tiền"
+              : "Đơn đăng ký đã bị hủy"}
+        </h1>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          {isRefunded
+            ? "Thanh toán được ghi nhận sau khi hết thời gian giữ chỗ và cự ly đã hết slot. Hệ thống đã hoàn lại 100% số tiền cho bạn."
+            : hasPendingRefund
+              ? "Thanh toán được ghi nhận sau khi hết thời gian giữ chỗ và hiện không còn slot trống. Hệ thống đã tự động tạo yêu cầu hoàn tiền 100% để Manager duyệt."
+              : "Đơn đăng ký đã hủy do quá thời hạn giữ chỗ. Nếu bạn đã chuyển khoản, vui lòng kiểm tra trạng thái hoàn tiền tại Lịch sử thanh toán."}
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+          <Link
+            href="/payments"
+            className="inline-flex items-center justify-center rounded-full bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
+          >
+            Xem lịch sử thanh toán
+          </Link>
+          <Link
+            href={`/events/${eventId}`}
+            className="inline-flex items-center justify-center rounded-full border border-border px-5 py-2.5 text-sm font-semibold hover:bg-muted"
+          >
+            Về trang giải chạy
+          </Link>
+        </div>
       </div>
     );
   }

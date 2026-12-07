@@ -1,5 +1,6 @@
 // DTOs matching the RaceDay Event API response shapes
 import type { RaceStatus } from "@/dto/race-status.dto";
+import type { EventPrizeDto, RegistrationPrizeDto } from "@/dto/prize.dto";
 
 export interface CoordinatesDto {
   lat: number;
@@ -115,7 +116,8 @@ export interface RaceEventDto {
   ticketPricing?: Record<string, unknown>;
   merchandise?: Record<string, unknown>;
   rules?: Record<string, unknown>;
-  rewards?: Record<string, unknown>;
+  /** Giải thưởng (bảng event_prizes). Chỉ có ở GET /event/{id}. */
+  prizes?: EventPrizeDto[] | null;
   documents?: EventDocumentDto[];
   distances: EventDistanceDto[];
   organizerUserId?: string;
@@ -148,6 +150,9 @@ export interface RaceEventListItemDto {
   endDate?: string | null;
   status: string;
   registrationOpensAtUtc?: string | null;
+  registrationClosesAtUtc?: string | null;
+  /** Chủ giải — trang «Sự kiện» ẩn giải của chính người xem */
+  organizerUserId?: string | null;
   totalRunners?: number;
   activeRunners?: number;
   /** Chip labels (tên cự ly) — trước đây từng là type mặt đường "road" */
@@ -159,6 +164,13 @@ export interface RaceEventListItemDto {
   organizerName?: string;
   distances?: EventDistanceDto[];
   organizer?: OrganizerInfoDto;
+}
+
+export interface RegistrationTimelineItemDto {
+  /** Registered | Paid | Confirmed | CheckedIn | KitCollected | KitNotReceivedReported | Running | StartChip | Finished | DNS | DNF | DQ … */
+  step: string;
+  occurredAtUtc: string;
+  note?: string | null;
 }
 
 export interface CreateRegistrationDto {
@@ -229,6 +241,24 @@ export interface RegistrationDto {
   checkedInByUserId?: string | null;
   /** UTC hết hạn giữ chỗ capacity khi pending_payment */
   slotHeldUntilUtc?: string | null;
+  /** Giờ súng — mốc VĐV bắt đầu tham gia (chỉ hiển thị, không dùng tính giờ). */
+  startedAtUtc?: string | null;
+  /** Lần đọc đầu tiên ở thảm xuất phát — chip time tính từ đây. */
+  startChipAtUtc?: string | null;
+  finishedAtUtc?: string | null;
+  resultSeconds?: number | null;
+  /** Staff bấm «Xác nhận đã nhận kit». */
+  kitCollectedAtUtc?: string | null;
+  /** VĐV đã bấm «Chưa nhận kit». */
+  kitNotReceivedReportedAtUtc?: string | null;
+  /** BE: được báo chưa nhận kit (đã nhận kit, chưa báo, chưa Running). */
+  canReportKitNotReceived?: boolean;
+  /** BTC đã công bố kết quả cự ly này. */
+  resultsPublished?: boolean;
+  /** Các mốc đã qua, cũ → mới. */
+  timeline?: RegistrationTimelineItemDto[] | null;
+  /** Giải thưởng / trạng thái trao thưởng — chỉ có ở API của chính VĐV; null khi cự ly chưa công bố. */
+  prize?: RegistrationPrizeDto | null;
   // Populated by BE join
   eventName?: string;
   distanceName?: string;

@@ -35,6 +35,7 @@ import { resolveDistanceTicketPrice } from "@/lib/ticket-pricing";
 import TicketPriceDisplay from "@/components/events/TicketPriceDisplay";
 import PublicEventCourseMap from "@/components/events/PublicEventCourseMap";
 import EventReportCard from "@/components/events/EventReportCard";
+import EventPrizeBoard from "@/components/events/EventPrizeBoard";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
 
@@ -218,6 +219,7 @@ export default function EventDetailPage() {
             : "Đã đăng ký";
 
   const details = getRaceDetails(event);
+  const hasPrizes = (event.prizes ?? []).length > 0;
 
   const sectionNav: { id: string; label: string }[] = [];
   if (event.description?.trim() || details.tags.length > 0) {
@@ -239,7 +241,7 @@ export default function EventDetailPage() {
   if (details.guidelines.length > 0) {
     sectionNav.push({ id: "huong-dan", label: "Hướng dẫn" });
   }
-  if (details.prizes.length > 0) {
+  if (hasPrizes) {
     sectionNav.push({ id: "giai-thuong", label: "Giải thưởng" });
   }
   if (details.penalties.length > 0) {
@@ -661,44 +663,19 @@ export default function EventDetailPage() {
               </section>
             )}
 
-            {details.prizes.length > 0 && (
+            {hasPrizes && (
               <section
                 id="giai-thuong"
                 data-event-section
                 className={SECTION_CARD}
               >
-                <div className="mb-3 flex items-center gap-2">
-                  <Gift className="h-5 w-5 text-orange-500" />
+                <div className="mb-4 flex items-center gap-2">
+                  <Gift className="h-5 w-5 text-orange-500" aria-hidden />
                   <h2 className="text-xl font-bold text-foreground">
-                    Giải thưởng chi tiết
+                    Giải thưởng
                   </h2>
                 </div>
-                <div className="overflow-hidden rounded-xl border border-border">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="bg-muted/50">
-                        <th className="px-4 py-3 text-left font-semibold">
-                          Hạng mục
-                        </th>
-                        <th className="px-4 py-3 text-left font-semibold">
-                          Phần thưởng
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {details.prizes.map((p) => (
-                        <tr key={p.category}>
-                          <td className="whitespace-nowrap px-4 py-3 align-top font-medium text-foreground">
-                            {p.category}
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">
-                            {p.reward}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <EventPrizeBoard prizes={event.prizes} distances={distances} />
               </section>
             )}
 
@@ -849,7 +826,9 @@ export default function EventDetailPage() {
 
               {/* Báo cáo vi phạm: chỉ VĐV có đăng ký đã xác nhận, chỉ Manager xem */}
               {myReg && (myReg.status === "confirmed" || myReg.status === "finished") ? (
-                <EventReportCard eventId={event.id} />
+                <div id="bao-cao-vi-pham" className="scroll-mt-24">
+                  <EventReportCard eventId={event.id} />
+                </div>
               ) : null}
             </div>
           </div>

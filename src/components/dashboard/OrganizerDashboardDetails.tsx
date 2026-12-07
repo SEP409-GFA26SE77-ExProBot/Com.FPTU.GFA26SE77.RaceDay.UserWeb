@@ -12,6 +12,7 @@ import { DateFilter, Panel, RefreshButton, ResourceState, Updated } from "./Dash
 import DashboardExport from "./DashboardExport";
 import PendingTasks from "./PendingTasks";
 import RevenuePanel from "./RevenuePanel";
+import TransactionHistory from "./TransactionHistory";
 
 function DetailHeader({ title, back = "/my-events" }: { title: string; back?: string }) {
   return <header className="space-y-3">
@@ -41,6 +42,7 @@ export function OrganizerRevenueDetails() {
     </div>
     {FINANCE_USE_MOCK && <p className="text-sm text-muted-foreground">Tài chính đang dùng dữ liệu mô phỏng; chưa hỗ trợ xuất báo cáo.</p>}
     <RevenuePanel range={range} refresh={refresh} />
+    <TransactionHistory key={`${query}-${refresh}`} range={range} />
   </div>;
 }
 

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Flag,
   Loader2,
   Pause,
@@ -29,6 +30,7 @@ import {
   resumeSimulationRun,
   setAthleteSpeed,
   setSimulationPlayback,
+  setSimulationStartNow,
   startSimulationRun,
   type SimulationAthleteDto,
   type SimulationPreviewDto,
@@ -372,6 +374,28 @@ export default function RaceSimulator() {
     );
   };
 
+  const onStartNow = async () => {
+    if (!eventId || !distanceId) return;
+    if (
+      !window.confirm(
+        "Đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ (giờ Việt Nam)?"
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await setSimulationStartNow(eventId, distanceId);
+      toastSuccess(
+        `Đã đặt giờ xuất phát ${res.startAt} ngày ${res.eventDate.split("-").reverse().join("/")} (giờ Việt Nam).`
+      );
+    } catch (e) {
+      toastError(e, "Không đặt được giờ xuất phát.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onCommit = async () => {
     if (!snapshot || snapshot.phase !== "Finished" || pendingDqCount > 0 || !realtimeReady) return;
     setBusy(true);
@@ -489,6 +513,15 @@ export default function RaceSimulator() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            disabled={busy || false}
+            onClick={() => void onStartNow()}
+            title="Đặt giờ xuất phát của cự ly = bây giờ (giờ Việt Nam)"
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
+          >
+            <Clock className="h-3.5 w-3.5" /> Xuất phát = bây giờ
+          </button>
           <button
             type="button"
             disabled={
@@ -653,6 +686,15 @@ export default function RaceSimulator() {
                 className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Reset
+              </button>
+              <button
+                type="button"
+                disabled={busy || phase === "Running"}
+                onClick={() => void onStartNow()}
+                title="Đặt giờ xuất phát của cự ly = bây giờ (giờ Việt Nam)"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
+              >
+                <Clock className="h-3.5 w-3.5" /> Xuất phát = bây giờ
               </button>
               <button
                 type="button"

@@ -1,5 +1,14 @@
 # Dashboard Organizer
 
+## Lịch sử giao dịch tiền vé
+
+- Có tại dashboard `/my-events`, trang `/my-events/revenue` và Tổng quan từng giải. Dùng chung bộ lọc ngày UTC+7; đổi kỳ hoặc bấm làm mới sẽ về trang 1.
+- API `GET /api/v1/finance/organizer/transactions` nhận `from`, `to`, `page`, `pageSize` (giao diện dùng 10), `eventId` khi xem một giải. Backend giới hạn theo chủ giải.
+- Hiển thị từng khoản thu `+`/hoàn `−` thành công, số tiền/tiền tệ, nội dung, thời gian, mã giao dịch, giải/cự ly, tên và email người đăng ký vé. Tên lấy từ đăng ký, không phải tên chủ tài khoản ngân hàng đã xác minh.
+- Nội dung ưu tiên `description` PayOS đã lưu từ webhook/đồng bộ thanh toán hoặc phản hồi hoàn tiền. Nếu không có thì hiển thị “Thanh toán vé”/“Hoàn tiền vé”; không gọi PayOS trực tiếp từ giao diện.
+- Danh sách mới nhất trước, có phân trang, trạng thái tải, lỗi/thử lại và không có giao dịch. Mobile xếp dọc; màn hình rộng chia cột nội dung, người đăng ký, số tiền.
+- Tiền thu chưa trừ phí; không gồm rút ví hoặc mua gói tổ chức giải. File Excel/PDF vẫn xuất số liệu tổng hợp hiện có, không xuất các dòng lịch sử này.
+
 ## Nhóm trạng thái và xuất báo cáo
 
 - Trạng thái giải gom 6 nhóm: đang chuẩn bị, chờ duyệt, đang mở đăng ký, đã đóng đăng ký, đã hoàn thành và cần chú ý.

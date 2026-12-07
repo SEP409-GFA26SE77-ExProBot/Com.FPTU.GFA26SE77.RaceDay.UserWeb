@@ -83,6 +83,12 @@ export default function ProfileBasicClient() {
   const minimumClosesAt = opensIso
     ? new Date(Date.parse(`${opensAt}Z`) + 60_000).toISOString().slice(0, 16)
     : undefined;
+  // Không cho chọn ngày trước hôm nay trong lịch mở / đóng đăng ký.
+  const minimumWindowAt = `${todayYmdLocal()}T00:00`;
+  const minimumClosesPickerAt =
+    minimumClosesAt && minimumClosesAt > minimumWindowAt
+      ? minimumClosesAt
+      : minimumWindowAt;
 
   useEffect(() => {
     if (!eventId) return;
@@ -627,6 +633,7 @@ export default function ProfileBasicClient() {
               <input
                 id="registration-opens-at"
                 type="datetime-local"
+                min={minimumWindowAt}
                 value={opensAt}
                 onChange={(e) => setOpensAt(e.target.value)}
                 disabled={!canEditWindow}
@@ -637,7 +644,7 @@ export default function ProfileBasicClient() {
               <input
                 id="registration-closes-at"
                 type="datetime-local"
-                min={minimumClosesAt}
+                min={minimumClosesPickerAt}
                 value={closesAt}
                 onChange={(e) => setClosesAt(e.target.value)}
                 disabled={!canEditWindow}

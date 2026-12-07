@@ -38,6 +38,7 @@ import {
   MessageSquareText,
   Bell,
   Trophy,
+  Award,
 } from "lucide-react";
 
 function eventIdFromPath(pathname: string): string | null {
@@ -101,6 +102,12 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           href: `${base}/results`,
           icon: Trophy,
           matchPath: `${base}/results`,
+        },
+        {
+          label: "Trao giải",
+          href: `${base}/prize-awards`,
+          icon: Award,
+          matchPath: `${base}/prize-awards`,
         },
         {
           label: "Quản lý nhân sự",

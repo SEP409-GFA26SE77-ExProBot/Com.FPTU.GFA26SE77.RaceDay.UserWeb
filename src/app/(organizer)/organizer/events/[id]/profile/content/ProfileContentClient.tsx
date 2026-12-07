@@ -18,12 +18,21 @@ import {
   Trash2 } from "lucide-react";
 import { getEventById } from "@/api/events";
 import { updateEventProfile } from "@/api/event-packages";
+import { replaceEventPrizes } from "@/api/prizes";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
+import PrizeEditor from "@/components/organizer/PrizeEditor";
+import EventPrizeBoard from "@/components/events/EventPrizeBoard";
 import type { RaceEventDto } from "@/dto/event.dto";
+import type { EventPrizeDto } from "@/dto/prize.dto";
 import {
   getRaceDetails,
-  type RacePrize,
   type RaceScheduleItem } from "@/lib/race-details";
+import {
+  draftsFromPrizes,
+  hasPrizeRowErrors,
+  prizesFromDrafts,
+  validatePrizeRow,
+  type PrizeDrafts } from "@/lib/prizes";
 import { getApiErrorMessage } from "@/lib/error";
 import { isPlanRelatedDocument } from "@/lib/event-profile-docs";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -53,7 +62,9 @@ export default function ProfileContentClient() {
   const [rulesText, setRulesText] = useState("");
   const [guidelinesText, setGuidelinesText] = useState("");
   const [penaltiesText, setPenaltiesText] = useState("");
-  const [prizes, setPrizes] = useState<RacePrize[]>([]);
+  const [prizeDrafts, setPrizeDrafts] = useState<PrizeDrafts>({});
+  const [prizeGroup, setPrizeGroup] = useState<string | null>(null);
+  const [showPrizeErrors, setShowPrizeErrors] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -71,9 +82,7 @@ export default function ProfileContentClient() {
         setRulesText(asLines(details.rules));
         setGuidelinesText(asLines(details.guidelines));
         setPenaltiesText(asLines(details.penalties));
-        setPrizes(
-          details.prizes.length ? details.prizes : [{ category: "", reward: "" }]
-        );
+        setPrizeDrafts(draftsFromPrizes(data.prizes));
       } catch (e) {
         if (!cancelled)
           setError(getApiErrorMessage(e, "Không tải được nội dung."));
@@ -94,29 +103,48 @@ export default function ProfileContentClient() {
         schedule,
         items: linesToList(rulesText),
         guidelines: linesToList(guidelinesText),
-        penalties: linesToList(penaltiesText) },
-      rewards: {
-        prizes: prizes.filter((p) => p.category.trim() && p.reward.trim()) } } as RaceEventDto;
-  }, [event, schedule, rulesText, guidelinesText, penaltiesText, prizes]);
+        penalties: linesToList(penaltiesText) } } as RaceEventDto;
+  }, [event, schedule, rulesText, guidelinesText, penaltiesText]);
+
+  /** Xem trước giải thưởng từ bản nháp (chỉ các dòng đã có tên hạng). */
+  const previewPrizes = useMemo<EventPrizeDto[]>(
+    () =>
+      prizesFromDrafts(prizeDrafts)
+        .filter((p) => p.title)
+        .map((p) => ({ ...p, id: `${p.distanceId}-${p.gender}-${p.rank}` })),
+    [prizeDrafts]
+  );
 
   const preview = previewEvent ? getRaceDetails(previewEvent) : null;
 
   const handleSave = async () => {
     if (!event || saving) return;
-    setSaving(true);
 
+    // Giải thưởng chưa hợp lệ: mở nhóm có lỗi đầu tiên, hiện lỗi cạnh từng ô, không gửi.
+    const invalidGroup = Object.entries(prizeDrafts).find(([, rows]) =>
+      rows.some((row) => hasPrizeRowErrors(validatePrizeRow(row)))
+    );
+    if (invalidGroup) {
+      setShowPrizeErrors(true);
+      setPrizeGroup(invalidGroup[0]);
+      toastError("Giải thưởng còn ô chưa hợp lệ. Kiểm tra các ô được đánh dấu đỏ.");
+      return;
+    }
+
+    setSaving(true);
     try {
       await updateEventProfile(eventId, {
         rules: {
           schedule: schedule.filter((s) => s.time.trim() && s.activity.trim()),
           items: linesToList(rulesText),
           guidelines: linesToList(guidelinesText),
-          penalties: linesToList(penaltiesText) },
-        rewards: {
-          prizes: prizes.filter((p) => p.category.trim() && p.reward.trim()) } });
+          penalties: linesToList(penaltiesText) } });
+      await replaceEventPrizes(eventId, prizesFromDrafts(prizeDrafts));
       const refreshed = await getEventById(eventId);
       setEvent(refreshed);
-      toastSuccess("Đã lưu nội dung giải.");
+      setPrizeDrafts(draftsFromPrizes(refreshed.prizes));
+      setShowPrizeErrors(false);
+      toastSuccess("Đã lưu nội dung và giải thưởng.");
     } catch (e) {
       toastError(e, "Lưu thất bại.");
     } finally {
@@ -318,73 +346,16 @@ export default function ProfileContentClient() {
             />
           </section>
 
-          <section className={cardClass}>
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">Giải thưởng</h2>
-              {editable && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPrizes((p) => [...p, { category: "", reward: "" }])
-                  }
-                  className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-orange-600"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Thêm
-                </button>
-              )}
-            </div>
-            <div className="space-y-2">
-              {prizes.map((row, i) => (
-                <div
-                  key={i}
-                  className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto]"
-                >
-                  <input
-                    placeholder="Hạng mục"
-                    value={row.category}
-                    disabled={!editable}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setPrizes((prev) =>
-                        prev.map((x, idx) =>
-                          idx === i ? { ...x, category: v } : x
-                        )
-                      );
-                    }}
-                    className={inputClass}
-                  />
-                  <input
-                    placeholder="Phần thưởng"
-                    value={row.reward}
-                    disabled={!editable}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setPrizes((prev) =>
-                        prev.map((x, idx) =>
-                          idx === i ? { ...x, reward: v } : x
-                        )
-                      );
-                    }}
-                    className={inputClass}
-                  />
-                  {editable ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPrizes((prev) => prev.filter((_, idx) => idx !== i))
-                      }
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center justify-self-end rounded-lg border border-border text-red-600 hover:bg-red-50 sm:justify-self-auto"
-                      aria-label="Xóa giải thưởng"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <span className="hidden sm:block" />
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
+          <PrizeEditor
+            eventId={eventId}
+            distances={event.distances ?? []}
+            drafts={prizeDrafts}
+            onChange={setPrizeDrafts}
+            editable={editable}
+            showErrors={showPrizeErrors}
+            selectedKey={prizeGroup}
+            onSelectKey={setPrizeGroup}
+          />
         </div>
 
         <aside className="min-w-0 overflow-hidden rounded-2xl border border-border bg-[#f7f5f1] p-4 shadow-sm xl:sticky xl:top-24 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto sm:p-5">
@@ -399,7 +370,7 @@ export default function ProfileContentClient() {
               {preview.schedule.length === 0 &&
               preview.rules.length === 0 &&
               preview.guidelines.length === 0 &&
-              preview.prizes.length === 0 &&
+              previewPrizes.length === 0 &&
               preview.penalties.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border/80 bg-card/60 px-4 py-8 text-center">
                   <p className="text-sm font-semibold text-foreground">
@@ -475,38 +446,13 @@ export default function ProfileContentClient() {
                 </section>
               ) : null}
 
-              {preview.prizes.length > 0 ? (
+              {previewPrizes.length > 0 ? (
                 <section>
                   <div className="mb-2 flex items-center gap-2">
-                    <Gift className="h-4 w-4 text-orange-500" />
-                    <h3 className="text-sm font-bold">Giải thưởng chi tiết</h3>
+                    <Gift className="h-4 w-4 text-orange-500" aria-hidden />
+                    <h3 className="text-sm font-bold">Giải thưởng</h3>
                   </div>
-                  <div className="overflow-hidden rounded-xl border border-border bg-card">
-                    <table className="w-full text-xs sm:text-sm">
-                      <thead>
-                        <tr className="bg-muted/50">
-                          <th className="px-3 py-2 text-left font-semibold">
-                            Hạng mục
-                          </th>
-                          <th className="px-3 py-2 text-left font-semibold">
-                            Phần thưởng
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {preview.prizes.map((p) => (
-                          <tr key={p.category}>
-                            <td className="px-3 py-2 align-top font-medium text-foreground">
-                              {p.category}
-                            </td>
-                            <td className="px-3 py-2 break-words text-muted-foreground">
-                              {p.reward}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <EventPrizeBoard prizes={previewPrizes} distances={event.distances ?? []} compact />
                 </section>
               ) : null}
 

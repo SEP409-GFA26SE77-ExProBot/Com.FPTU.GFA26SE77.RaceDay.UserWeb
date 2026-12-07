@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  Copy,
   KeyRound,
   Loader2,
   Lock,
@@ -495,6 +496,13 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
   const [resetTarget, setResetTarget] = useState<EventStaffMemberDto | null>(
     null
   );
+  const [credentialsModal, setCredentialsModal] = useState<{
+    mode: "created" | "reset";
+    fullName: string;
+    username: string;
+    password: string;
+    emailSent: boolean;
+  } | null>(null);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -605,7 +613,7 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
     setError(null);
     try {
       const st = stationPayload(stationIds);
-      await inviteEventStaff(eventId, {
+      const res = await inviteEventStaff(eventId, {
         role,
         email: mail || undefined,
         fullName: name,
@@ -618,6 +626,15 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
       setInviteOpen(false);
       resetForm();
       await load();
+      if (res?.username) {
+        setCredentialsModal({
+          mode: "created",
+          fullName: name,
+          username: res.username,
+          password: res.password || pwd,
+          emailSent: Boolean(res.passwordSentByEmail),
+        });
+      }
       setToast("Đã thêm nhân sự vào giải.");
     } catch (e) {
       const message = getApiErrorMessage(e, "Tạo tài khoản thất bại.");
@@ -696,16 +713,33 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
     setBusy(true);
     try {
       const result = await resetEventStaffPassword(eventId, resetTarget.id);
+      const staffName = resetTarget.fullName;
       setResetTarget(null);
+      setCredentialsModal({
+        mode: "reset",
+        fullName: staffName,
+        username: result.username || resetTarget.username || "",
+        password: result.password,
+        emailSent: Boolean(result.passwordSentByEmail),
+      });
       setToast(
         result.passwordSentByEmail
-          ? `Đã khôi phục MK gốc và gửi email (${result.password}).`
-          : `Đã khôi phục MK gốc: ${result.password}`
+          ? `Đã khôi phục MK gốc cho ${result.username || staffName} (${result.password}).`
+          : `Đã khôi phục MK gốc: ${result.username || ""} / ${result.password}`
       );
     } catch (e) {
       toastError(e, "Khôi phục mật khẩu thất bại.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const copyText = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toastSuccess(`Đã sao chép ${label}.`);
+    } catch {
+      toastError(null, "Không sao chép được — hãy bôi đen copy thủ công.");
     }
   };
 
@@ -733,6 +767,7 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
     return members.filter(
       (m) =>
         m.fullName.toLowerCase().includes(q) ||
+        (m.username || "").toLowerCase().includes(q) ||
         m.email.toLowerCase().includes(q) ||
         (m.stationLabel || "").toLowerCase().includes(q) ||
         (m.phone || "").includes(q)
@@ -889,7 +924,25 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold">{m.fullName}</p>
-                        <p className="truncate text-xs text-muted-foreground">
+                        {m.username ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center rounded-md border border-orange-200 bg-orange-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-orange-800">
+                              @{m.username}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void copyText(m.username!, "tên đăng nhập")
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+                              title="Sao chép tên đăng nhập"
+                            >
+                              <Copy className="h-2.5 w-2.5" />
+                              Copy
+                            </button>
+                          </div>
+                        ) : null}
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
                           {[
                             m.email &&
                             !m.email.endsWith("@staff.raceday.local")
@@ -1335,6 +1388,119 @@ export default function OrganizerEventStaff({ eventId }: { eventId: string }) {
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : null}
                 Lưu
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {credentialsModal ? (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center bg-zinc-950/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="staff-cred-title"
+          onClick={() => setCredentialsModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-600">
+                  {credentialsModal.mode === "created"
+                    ? "Tài khoản nhân sự đã tạo"
+                    : "Đã khôi phục mật khẩu"}
+                </p>
+                <h2
+                  id="staff-cred-title"
+                  className="mt-1 text-lg font-extrabold tracking-tight"
+                >
+                  Thông tin đăng nhập — {credentialsModal.fullName}
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {credentialsModal.emailSent
+                    ? "Hệ thống đã gửi thông tin này qua email và hiển thị lại bên dưới để bạn bàn giao."
+                    : "Sao chép tên đăng nhập & mật khẩu bên dưới để gửi cho nhân sự đăng nhập trang vận hành."}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCredentialsModal(null)}
+                className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5 rounded-xl border border-border bg-muted/40 p-4 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Tên đăng nhập (Username)
+                  </p>
+                  <p className="font-mono text-base font-extrabold text-foreground">
+                    {credentialsModal.username || "—"}
+                  </p>
+                </div>
+                {credentialsModal.username ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(credentialsModal.username, "username")
+                    }
+                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold hover:bg-muted"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2.5">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    Mật khẩu
+                  </p>
+                  <p className="font-mono text-base font-extrabold text-orange-700">
+                    {credentialsModal.password}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyText(credentialsModal.password, "mật khẩu")
+                  }
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-bold hover:bg-muted"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void copyText(
+                    `Username: ${credentialsModal.username}\nPassword: ${credentialsModal.password}`,
+                    "tài khoản & mật khẩu"
+                  )
+                }
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-orange-300 bg-orange-50 px-4 py-2 text-xs font-bold text-orange-800 hover:bg-orange-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy tất cả
+              </button>
+              <button
+                type="button"
+                onClick={() => setCredentialsModal(null)}
+                className="min-h-10 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2 text-xs font-bold text-white"
+              >
+                Đã ghi nhận
               </button>
             </div>
           </div>

@@ -19,6 +19,7 @@ import { courseLengthLabel } from "@/lib/race-map/course";
 import { checkpointDotClass } from "@/lib/race-map/map-colors";
 import PlaceSearch, { type PlaceHit } from "@/components/organizer/race-map/PlaceSearch";
 import type { MapFocusTarget } from "@/components/organizer/race-map/SetupMapCanvas";
+import { provinceCenterOf } from "@/lib/vn-provinces";
 
 const SetupMapCanvas = dynamic(
   () => import("@/components/organizer/race-map/SetupMapCanvas"),
@@ -92,7 +93,10 @@ export default function OrganizerSetupMap() {
     snapping,
     applyCourse,
     startEndPhase,
+    eventLocation,
   } = useCourse();
+
+  const defaultCenter = provinceCenterOf(eventLocation);
 
   const [focusTarget, setFocusTarget] = useState<MapFocusTarget | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -218,6 +222,7 @@ export default function OrganizerSetupMap() {
           polyline={draft.polyline}
           checkpoints={draft.checkpoints}
           focusTarget={focusTarget}
+          defaultCenter={defaultCenter}
           onMapClick={(p) => void handleMapClick(p)}
           onMoveWaypoint={(i, p) => void moveWaypoint(i, p)}
           onRemoveVia={(i) => void removeViaAt(i)}

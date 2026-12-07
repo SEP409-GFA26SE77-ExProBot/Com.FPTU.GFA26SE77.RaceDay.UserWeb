@@ -94,7 +94,7 @@ test("status normalization supports the API's mixed casing", () => {
 });
 
 test("creation requires one to five valid evidence links", () => {
-  const input = { title: "Title", content: "Content", evidenceLinks: ["https://example.com/proof"] };
+  const input = { category: "result-time", title: "Title", content: "Content", evidenceLinks: ["https://example.com/proof"] };
   assert.equal(helpers.complaintFormError(input), null);
   assert.equal(helpers.complaintFormError({ ...input, evidenceLinks: ["https://example.com/proof", "", "", "", ""] }), null);
   assert(helpers.complaintFormError({ ...input, evidenceLinks: ["", " ", "", "", ""] }));
@@ -103,11 +103,24 @@ test("creation requires one to five valid evidence links", () => {
 });
 
 test("title and content reject empty whitespace and oversized values", () => {
-  const input = { title: "Title", content: "Content", evidenceLinks: ["https://example.com/proof"] };
+  const input = { category: "other", title: "Title", content: "Content", evidenceLinks: ["https://example.com/proof"] };
   assert(helpers.complaintFormError({ ...input, title: " " }));
   assert(helpers.complaintFormError({ ...input, title: "x".repeat(201) }));
   assert(helpers.complaintFormError({ ...input, content: " " }));
   assert(helpers.complaintFormError({ ...input, content: "x".repeat(2001) }));
+});
+
+test("creation requires a known complaint category", () => {
+  const input = { category: "ranking", title: "Title", content: "Content", evidenceLinks: ["https://example.com/proof"] };
+  assert.equal(helpers.complaintFormError(input), null);
+  assert(helpers.complaintFormError({ ...input, category: "" }));
+  assert(helpers.complaintFormError({ ...input, category: undefined }));
+  assert(helpers.complaintFormError({ ...input, category: "age-group" }));
+  assert.equal(helpers.complaintCategoryLabel("ranking"), "Sai thứ hạng / giới tính");
+  assert.equal(helpers.complaintCategoryLabel(undefined), "Khác");
+  assert(helpers.complaintFormError({ ...input, category: "photo" }));
+  assert.equal(helpers.complaintCategoryLabel("photo"), "Ảnh sự kiện");
+  assert.equal(helpers.COMPLAINT_CATEGORY_OPTIONS.length, 10);
 });
 
 test("evidence links allow HTTP(S) and block executable or local URLs", () => {

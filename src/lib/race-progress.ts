@@ -1,0 +1,71 @@
+import type { RegistrationDto } from "@/dto/event.dto";
+
+/** Bước trên thanh tiến trình của thẻ đăng ký: Xác nhận → Check-in → Running → Hoàn thành → Công bố. */
+export type RaceProgressStep = {
+  key: "confirmed" | "checkin" | "running" | "finished" | "result";
+  label: string;
+  done: boolean;
+  /** UTC khi bước hoàn thành (nếu biết). */
+  atUtc: string | null;
+};
+
+export type RaceProgress = {
+  steps: RaceProgressStep[];
+  /** Index bước hiện tại (bước đầu chưa xong), = steps.length khi xong hết. */
+  current: number;
+  /** DNS / DNF / DQ: thanh dừng lại. */
+  stopped: "dns" | "dnf" | "dq" | null;
+};
+
+function stepTime(reg: RegistrationDto, ...steps: string[]): string | null {
+  const hit = (reg.timeline ?? []).find((t) => steps.includes(t.step));
+  return hit?.occurredAtUtc ?? null;
+}
+
+/** Chỉ có ý nghĩa cho đăng ký confirmed / finished. */
+export function hasRaceProgress(reg: Pick<RegistrationDto, "status">): boolean {
+  return reg.status === "confirmed" || reg.status === "finished";
+}
+
+export function buildRaceProgress(reg: RegistrationDto): RaceProgress {
+  const race = reg.raceStatus ?? "not_started";
+  const finished = reg.status === "finished" || race === "finished" || Boolean(reg.finishedAtUtc);
+  const running = finished || race === "running" || race === "dnf" || race === "dq" || Boolean(reg.startedAtUtc);
+  const checkedIn = running || Boolean(reg.checkedInAtUtc);
+
+  const steps: RaceProgressStep[] = [
+    { key: "confirmed", label: "Xác nhận", done: true, atUtc: stepTime(reg, "Confirmed") },
+    { key: "checkin", label: "Check-in", done: checkedIn, atUtc: reg.checkedInAtUtc ?? stepTime(reg, "CheckedIn") },
+    {
+      key: "running",
+      label: "Running",
+      done: running,
+      atUtc: reg.startedAtUtc ?? stepTime(reg, "Running", "StartChip"),
+    },
+    { key: "finished", label: "Hoàn thành", done: finished, atUtc: reg.finishedAtUtc ?? stepTime(reg, "Finished") },
+    { key: "result", label: "Công bố", done: finished && Boolean(reg.resultsPublished), atUtc: null },
+  ];
+  const current = steps.findIndex((s) => !s.done);
+  return {
+    steps,
+    current: current < 0 ? steps.length : current,
+    stopped: race === "dns" || race === "dnf" || race === "dq" ? race : null,
+  };
+}
+
+/** Đã tới bước «Công bố» (về đích + BTC công bố kết quả cự ly) — lúc này mới có nút «Tìm ảnh». */
+export function isResultPublished(reg: RegistrationDto): boolean {
+  if (!hasRaceProgress(reg)) return false;
+  return buildRaceProgress(reg).steps.find((s) => s.key === "result")?.done === true;
+}
+
+/** Nút «Chưa nhận kit»: sau khi staff xác nhận phát kit, ẩn khi đã báo hoặc đã chuyển Running. */
+export function canShowKitNotReceived(reg: RegistrationDto): boolean {
+  if (typeof reg.canReportKitNotReceived === "boolean") return reg.canReportKitNotReceived;
+  return (
+    reg.status === "confirmed" &&
+    Boolean(reg.kitCollectedAtUtc) &&
+    !reg.kitNotReceivedReportedAtUtc &&
+    (reg.raceStatus ?? "not_started") === "not_started"
+  );
+}

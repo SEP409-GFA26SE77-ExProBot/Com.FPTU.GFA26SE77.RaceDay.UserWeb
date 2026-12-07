@@ -28,6 +28,10 @@ import { formatPrice } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import OrganizerReconciliationSettlement from "./OrganizerReconciliationSettlement";
+
+/** Mức rút tối thiểu — khớp PlatformFinanceSettings.MinPayoutAmount ở backend. */
+const MIN_PAYOUT_AMOUNT = 1_000;
 
 export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
   const [wallet, setWallet] = useState<OrganizerWalletDto | null>(null);
@@ -91,6 +95,10 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
 
   const submitPayout = async () => {
     const value = Number(amount.replace(/\D/g, ""));
+    if (value < MIN_PAYOUT_AMOUNT) {
+      toastError(`Số tiền rút tối thiểu ${formatPrice(MIN_PAYOUT_AMOUNT)}.`);
+      return;
+    }
     setBusy(true);
 
     try {
@@ -154,7 +162,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
       {FINANCE_USE_MOCK ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Đang dùng finance mock (NEXT_PUBLIC_FINANCE_USE_MOCK=true) — doanh thu /
-          hoàn tiền không đồng bộ PayOS thật. Tắt flag và reload để đọc ledger BE.
+          hoàn tiền không đồng bộ với cổng thanh toán thật. Tắt flag và reload để đọc ledger BE.
         </div>
       ) : null}
       {error ? (
@@ -176,7 +184,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </li>
           <li>
             <strong className="text-foreground">Hoa hồng / phí nền tảng:</strong>{" "}
-            đang chờ Business Rule — chưa cấu hình trên UI này.
+            {ledger ? `${ledger.platformFeePercent}%` : "5%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
           </li>
           <li>
             <strong className="text-foreground">Rút tiền BTC:</strong> chỉ từ túi
@@ -317,7 +325,8 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           <h2 className="text-sm font-bold">Xin rút từ giải này</h2>
           <p className="text-xs text-muted-foreground">
             Manager duyệt lệnh → chuyển khoản ngoài hệ thống vào STK đã lưu →
-            xác nhận kèm biên nhận. Số tiền ≤ khả dụng của túi giải đang mở
+            xác nhận kèm biên nhận. Số tiền tối thiểu{" "}
+            {formatPrice(MIN_PAYOUT_AMOUNT)} và không vượt quá khả dụng của túi giải đang mở
             {ledger
               ? ` (${formatPrice(ledger.availableToWithdraw)})`
               : ""}
@@ -356,6 +365,11 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </button>
         </section>
       </div>
+
+      <OrganizerReconciliationSettlement
+        eventId={eventId}
+        onLedgerUpdated={() => void load()}
+      />
     </div>
   );
 }

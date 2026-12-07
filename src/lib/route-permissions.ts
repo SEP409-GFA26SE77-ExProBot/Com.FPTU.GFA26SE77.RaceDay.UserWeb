@@ -9,7 +9,6 @@ const authenticated = [
   "/certificates",
   "/disputes",
   "/dispute",
-  "/photos",
   "/race-day",
   "/events/create",
   "/register-event",

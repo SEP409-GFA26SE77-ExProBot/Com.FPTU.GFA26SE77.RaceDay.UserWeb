@@ -55,6 +55,7 @@ export interface EventStaffMemberDto {
   createdAt: string;
   userId?: string | null;
   accountLocked?: boolean;
+  username?: string | null;
 }
 
 export interface InviteStaffDto {

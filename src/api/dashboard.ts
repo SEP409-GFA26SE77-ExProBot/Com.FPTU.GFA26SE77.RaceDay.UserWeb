@@ -2,6 +2,7 @@ import api from "@/config/axios";
 import type {
   EventDashboardDto,
   OrganizerDashboardDto,
+  OrganizerTransactionsDto,
   RegistrationTrendDto,
   RevenueTrendDto,
 } from "@/dto/dashboard.dto";
@@ -9,6 +10,13 @@ import type { DateRange } from "@/lib/dashboard";
 
 export function getOrganizerDashboard(): Promise<OrganizerDashboardDto> {
   return api.get("api/v1/event/organizer/dashboard");
+}
+export function getOrganizerTransactions(
+  range: DateRange, page: number, eventId?: string,
+): Promise<OrganizerTransactionsDto> {
+  return api.get("api/v1/finance/organizer/transactions", {
+    params: { ...range, page, pageSize: 10, eventId },
+  });
 }
 export function getEventDashboard(eventId: string): Promise<EventDashboardDto> {
   return api.get(

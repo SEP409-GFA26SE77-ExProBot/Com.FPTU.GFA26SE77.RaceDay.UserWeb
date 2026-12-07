@@ -10,7 +10,10 @@ import type {
   CreateRefundRequestDto,
   EventFinanceSummaryDto,
   EventLedgerDto,
+  EventReconciliationDto,
+  EventSettlementDto,
   OrganizerWalletDto,
+  PagedSettlementsDto,
   PayoutRequestDto,
   RefundQuoteDto,
   RefundRequestDto,
@@ -110,4 +113,35 @@ export async function getRefundQuote(
   const q = new URLSearchParams({ paymentId });
   if (opts?.systemErrorClaim) q.set("systemErrorClaim", "true");
   return api.get(`${FINANCE_API}/runner/refunds/quote?${q.toString()}`);
+}
+
+export async function getOrganizerEventReconciliation(
+  eventId: string,
+  page = 1,
+  pageSize = 10
+): Promise<EventReconciliationDto> {
+  return api.get(`${FINANCE_API}/organizer/events/${eventId}/reconciliation`, {
+    params: { page, pageSize },
+  });
+}
+
+export async function reconcileOrganizerEvent(
+  eventId: string
+): Promise<EventReconciliationDto> {
+  return api.post(`${FINANCE_API}/organizer/events/${eventId}/reconcile`, {});
+}
+
+export async function getOrganizerEventSettlement(
+  eventId: string
+): Promise<EventSettlementDto> {
+  return api.get(`${FINANCE_API}/organizer/events/${eventId}/settlement`);
+}
+
+export async function listOrganizerSettlements(
+  page = 1,
+  pageSize = 20
+): Promise<PagedSettlementsDto> {
+  return api.get(`${FINANCE_API}/organizer/settlements`, {
+    params: { page, pageSize },
+  });
 }

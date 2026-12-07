@@ -132,3 +132,117 @@ export interface RefundQuoteDto {
   policyNote: string;
   daysUntilEvent?: number | null;
 }
+
+export interface PaymentDiscrepancyDto {
+  code: string;
+  severity: "high" | "medium" | "low" | string;
+  eventId: string;
+  eventName: string;
+  paymentId?: string | null;
+  orderCode?: number | null;
+  registrationId?: string | null;
+  runnerName?: string | null;
+  runnerEmail?: string | null;
+  amount: number;
+  currency: string;
+  paymentStatus: string;
+  registrationStatus: string;
+  refundStatus?: string | null;
+  message: string;
+  canAutoResolveLatePayment: boolean;
+}
+
+export interface ReconciliationTransactionRowDto {
+  paymentId: string;
+  orderCode: number;
+  registrationId: string;
+  userId: string;
+  runnerName: string;
+  runnerEmail: string;
+  distanceName: string;
+  amount: number;
+  currency: string;
+  paymentStatus: string;
+  registrationStatus: string;
+  refundStatus?: string | null;
+  transactionReference?: string | null;
+  createdAtUtc: string;
+  paidAtUtc?: string | null;
+  matchStatus: string;
+  note?: string | null;
+}
+
+export interface EventReconciliationDto {
+  eventId: string;
+  eventName: string;
+  eventStatus: string;
+  payOsPaidTotal: number;
+  payOsRefundedTotal: number;
+  ledgerGrossRevenue: number;
+  ledgerRefundedTotal: number;
+  paidOrderCount: number;
+  refundedOrderCount: number;
+  pendingOrderCount: number;
+  expiredOrderCount: number;
+  pendingRefundCount: number;
+  pendingRefundAmount: number;
+  discrepancyCount: number;
+  isBalanced: boolean;
+  reconciledAtUtc: string;
+  discrepancies: PaymentDiscrepancyDto[];
+  items: ReconciliationTransactionRowDto[];
+  totalItems: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface SettlementPayoutItemDto {
+  id: string;
+  amount: number;
+  status: PayoutRequestStatus | string;
+  note?: string | null;
+  rejectReason?: string | null;
+  receiptUrl?: string | null;
+  createdAtUtc: string;
+  transferredAtUtc?: string | null;
+}
+
+export interface EventSettlementDto {
+  eventId: string;
+  eventName: string;
+  organizerUserId: string;
+  organizerName: string;
+  eventStatus: string;
+  eventDate: string;
+  withdrawPhase: WithdrawPhase;
+  settlementStatus: string;
+  ticketsSold: number;
+  grossRevenue: number;
+  platformFeePercent: number;
+  platformFeeAmount: number;
+  refundedTotal: number;
+  pendingRefundCount: number;
+  pendingRefundAmount: number;
+  netToOrganizer: number;
+  withdrawnTotal: number;
+  payoutPending: number;
+  availableToWithdraw: number;
+  escrowHeld: number;
+  currency: string;
+  hasDiscrepancy: boolean;
+  discrepancyCount: number;
+  payouts: SettlementPayoutItemDto[];
+}
+
+export interface PagedSettlementsDto {
+  items: EventSettlementDto[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalGrossRevenue: number;
+  totalPlatformFee: number;
+  totalRefunded: number;
+  totalNetToOrganizer: number;
+  totalWithdrawn: number;
+  totalEscrowHeld: number;
+}

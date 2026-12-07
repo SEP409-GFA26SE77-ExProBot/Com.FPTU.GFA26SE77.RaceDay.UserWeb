@@ -1,14 +1,13 @@
 "use client";
 import { useOrganizerErrorState } from "@/lib/use-organizer-error-state";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Building2,
   Check,
-  CheckCircle2,
   CreditCard,
   Loader2,
   Lock,
@@ -19,41 +18,16 @@ import {
   Users,
 } from "lucide-react";
 import { getMyProfile, updateAuthAvatar } from "@/api/auth";
-import {
-  getPackageCatalog,
-  createPackagePurchase,
-  getPackagePurchase,
-  cancelPackagePurchase,
-} from "@/api/event-packages";
-import {
-  createPackageCheckout,
-  syncPayment,
-  cancelPendingPayment,
-  mockCancel,
-  getPaymentStatus,
-  mockPay,
-} from "@/api/payments";
+import { getPackageCatalog, createPackagePurchase } from "@/api/event-packages";
 import type { MyProfileDto } from "@/dto/auth.dto";
 import type {
   PackageCatalogDto,
   PackageDurationOption,
   PackageCapacityOption,
 } from "@/dto/event-package.dto";
-import type { CheckoutResponseDto } from "@/dto/payment.dto";
 import { formatPrice } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
-import { VietQrCheckout } from "@/components/payment/VietQrCheckout";
-import { PayOsEmbedded } from "@/components/payment/PayOsEmbedded";
-
-type Step = "form" | "paying" | "success";
-
-function toAbsoluteUrl(url: string): string {
-  if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  if (typeof window === "undefined") return url;
-  return `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
-}
-
 function genderLabel(gender: number | string | undefined): string {
   const g = typeof gender === "string" ? gender.toLowerCase() : Number(gender);
   if (g === 1 || g === "male") return "Nam";
@@ -68,16 +42,12 @@ function displayOrDash(value?: string | null): string {
 
 export default function EventPackageCheckout() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const resumePurchaseId = searchParams.get("purchaseId") || "";
-  const resumeStarted = useRef(false);
 
   const [catalog, setCatalog] = useState<PackageCatalogDto | null>(null);
   const [profile, setProfile] = useState<MyProfileDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useOrganizerErrorState();
   const [submitting, setSubmitting] = useState(false);
-  const [resuming, setResuming] = useState(Boolean(resumePurchaseId));
 
   // Form fields
   const [orgName, setOrgName] = useState("");
@@ -91,24 +61,14 @@ export default function EventPackageCheckout() {
   const [promoValid, setPromoValid] = useState<boolean | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
 
-  // Payment
-  const [step, setStep] = useState<Step>("form");
-  const [checkout, setCheckout] = useState<CheckoutResponseDto | null>(null);
-  const [purchaseId, setPurchaseId] = useState<string | null>(null);
-  const [payOsMock, setPayOsMock] = useState(false);
-  const [mockPaying, setMockPaying] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-  const cancellingRef = useRef(false);
-
   // Load catalog + profile
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const [data, me, paySt] = await Promise.all([
+        const [data, me] = await Promise.all([
           getPackageCatalog(),
           getMyProfile().catch(() => null),
-          getPaymentStatus().catch(() => null),
         ]);
         if (cancelled) return;
         setCatalog(data);
@@ -116,9 +76,6 @@ export default function EventPackageCheckout() {
         if (me?.avatarUrl) updateAuthAvatar(me.avatarUrl);
         if (data.durations.length > 0) setSelectedDuration(data.durations[0]);
         if (data.capacities.length > 0) setSelectedCapacity(data.capacities[0]);
-        if (paySt?.payOsMode) {
-          setPayOsMock(String(paySt.payOsMode).toLowerCase() === "mock");
-        }
       } catch (e) {
         if (!cancelled) setError(getApiErrorMessage(e, "Không tải được bảng giá."));
       } finally {
@@ -127,82 +84,6 @@ export default function EventPackageCheckout() {
     })();
     return () => { cancelled = true; };
   }, []);
-
-  // Resume từ Lịch sử thanh toán (?purchaseId=) — tái dùng checkout PayOS đang pending
-  useEffect(() => {
-    if (loading || !resumePurchaseId || resumeStarted.current) return;
-    resumeStarted.current = true;
-    let cancelled = false;
-
-    (async () => {
-      setResuming(true);
-      setError(null);
-      try {
-        const purchase = await getPackagePurchase(resumePurchaseId);
-        if (cancelled) return;
-
-        const st = (purchase.status || "").toLowerCase();
-        if (purchase.createdEventId && st === "paid") {
-          router.replace(
-            `/organizer/events/${purchase.createdEventId}/profile`,
-          );
-          return;
-        }
-        if (st !== "pending_payment") {
-          setError(
-            "Đơn mua gói không còn chờ thanh toán. Vui lòng tạo gói mới hoặc kiểm tra Giải của tôi.",
-          );
-          setResuming(false);
-          return;
-        }
-
-        setPurchaseId(purchase.id);
-        setOrgName(purchase.orgName || "");
-        setOrgIntro(purchase.orgIntro || "");
-        setOrgAddress(purchase.orgAddress || "");
-        setInvoiceInfo(purchase.invoiceInfo || "");
-        if (purchase.promoCode) {
-          setPromoCode(purchase.promoCode);
-          setPromoDraft(purchase.promoCode);
-          setPromoValid(true);
-        }
-
-        const origin =
-          typeof window !== "undefined" ? window.location.origin : "";
-        const checkoutRes = await createPackageCheckout({
-          packagePurchaseId: purchase.id,
-          returnUrl: `${origin}/events/create/package-return?purchaseId=${purchase.id}`,
-          cancelUrl: `${origin}/payments`,
-        });
-
-        if (!checkoutRes.checkoutUrl && !checkoutRes.qrCode) {
-          throw new Error("Không nhận được liên kết thanh toán.");
-        }
-
-        if (cancelled) return;
-        setCheckout({
-          ...checkoutRes,
-          checkoutUrl: checkoutRes.checkoutUrl
-            ? toAbsoluteUrl(checkoutRes.checkoutUrl)
-            : "",
-          amount: checkoutRes.amount ?? purchase.totalAmount,
-        });
-        setStep("paying");
-      } catch (e) {
-        if (!cancelled) {
-          setError(
-            getApiErrorMessage(e, "Không mở lại được trang thanh toán."),
-          );
-        }
-      } finally {
-        if (!cancelled) setResuming(false);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [loading, resumePurchaseId, router]);
 
   const matchedPromo = catalog?.promoCodes.find(
     (c) => c.code.toLowerCase() === promoCode.trim().toLowerCase()
@@ -257,7 +138,7 @@ export default function EventPackageCheckout() {
     !selectedDuration ? "Vui lòng chọn thời hạn gói." : null,
     !selectedCapacity ? "Vui lòng chọn quy mô VĐV." : null,
     !termsAccepted
-      ? "Vui lòng đồng ý với điều khoản dịch vụ và chính sách bảo mật."
+      ? "Vui lòng đồng ý với điều khoản dịch vụ."
       : null,
   ].filter((message): message is string => message !== null);
 
@@ -277,286 +158,25 @@ export default function EventPackageCheckout() {
         participantCap: selectedCapacity.maxParticipants,
         promoCode: promoValid ? promoCode.trim() : undefined,
       });
-      setPurchaseId(purchase.id);
-
-      const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const returnUrl = `${origin}/events/create/package-return?purchaseId=${purchase.id}`;
-      const cancelUrl = `${origin}/events/create`;
-
-      // Check if PayOS is running in mock mode
-      try {
-        const st = await getPaymentStatus();
-        setPayOsMock(String(st.payOsMode || "").toLowerCase() === "mock");
-      } catch { /* ignore */ }
-
-      const checkoutRes = await createPackageCheckout({
-        packagePurchaseId: purchase.id,
-        returnUrl,
-        cancelUrl,
-      });
-
-      if (!checkoutRes.checkoutUrl && !checkoutRes.qrCode) {
-        throw new Error("Không nhận được liên kết thanh toán.");
-      }
-
-      setCheckout({
-        ...checkoutRes,
-        checkoutUrl: checkoutRes.checkoutUrl
-          ? toAbsoluteUrl(checkoutRes.checkoutUrl)
-          : "",
-        amount: checkoutRes.amount ?? purchase.totalAmount,
-      });
-      setStep("paying");
+      // Trang thanh toán riêng giữ purchaseId trên URL nên tải lại vẫn còn.
+      // Giữ trạng thái "Đang xử lý" tới khi chuyển trang để không tạo trùng đơn.
+      router.push(`/events/create/payment?purchaseId=${encodeURIComponent(purchase.id)}`);
     } catch (e) {
       setError(getApiErrorMessage(e, "Tạo đơn thanh toán thất bại."));
-    } finally {
       setSubmitting(false);
     }
   }, [
     canSubmit, selectedDuration, selectedCapacity,
     orgName, orgIntro, orgAddress, invoiceInfo,
-    promoCode, promoValid,
+    promoCode, promoValid, router, setError,
   ]);
 
-  const returnUrl = purchaseId
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/events/create/package-return?purchaseId=${purchaseId}`
-    : "";
-
-  // Poll VietQR sync
-  const activePaymentId = checkout?.paymentId || null;
-  const useNativeVietQr = Boolean(checkout?.qrCode);
-
-  useEffect(() => {
-    if (step !== "paying" || !useNativeVietQr || !activePaymentId) return;
-    let cancelled = false;
-    const tick = async () => {
-      try {
-        const p = await syncPayment(activePaymentId);
-        if (cancelled) return;
-        if (String(p.status).toLowerCase() === "paid") {
-          setStep("success");
-          setTimeout(() => {
-            router.push(`/events/create/package-return?purchaseId=${purchaseId}&paymentId=${activePaymentId}`);
-          }, 800);
-        }
-      } catch { /* wait next tick */ }
-    };
-    const id = window.setInterval(tick, 3500);
-    void tick();
-    return () => { cancelled = true; window.clearInterval(id); };
-  }, [step, useNativeVietQr, activePaymentId, purchaseId, router]);
-
-  const handleEmbedSuccess = useCallback(() => {
-    setStep("success");
-    setTimeout(() => {
-      router.push(`/events/create/package-return?purchaseId=${purchaseId}&paymentId=${activePaymentId}`);
-    }, 800);
-  }, [purchaseId, activePaymentId, router]);
-
-  /** Thoát tạm: giữ đơn pending → Lịch sử thanh toán có «Tiếp tục» */
-  const keepPendingAndLeave = useCallback(() => {
-    router.push("/payments");
-  }, [router]);
-
-  /** Hủy thanh toán: hủy payment + purchase → form tạo gói sạch */
-  const cancelAndWipe = useCallback(async () => {
-    if (cancellingRef.current) return;
-    cancellingRef.current = true;
-    setCancelling(true);
-    const payId = checkout?.paymentId;
-    const pid = purchaseId;
-    try {
-      if (payId) {
-        try {
-          await cancelPendingPayment(payId);
-        } catch {
-          try {
-            await mockCancel(payId);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
-      if (pid) {
-        try {
-          await cancelPackagePurchase(pid);
-        } catch {
-          /* đã hủy / không còn pending */
-        }
-      }
-    } finally {
-      setCheckout(null);
-      setPurchaseId(null);
-      setStep("form");
-      setCancelling(false);
-      cancellingRef.current = false;
-      router.replace("/events/create");
-    }
-  }, [checkout?.paymentId, purchaseId, router]);
-
-  const confirmMockPaid = useCallback(async () => {
-    const payId = checkout?.paymentId;
-    if (!payId || mockPaying || !purchaseId) return;
-    setMockPaying(true);
-    setError(null);
-    try {
-      await mockPay(payId);
-      setStep("success");
-      window.setTimeout(() => {
-        router.push(
-          `/events/create/package-return?purchaseId=${purchaseId}&paymentId=${payId}`,
-        );
-      }, 500);
-    } catch (e) {
-      setError(getApiErrorMessage(e, "Giả lập thanh toán thất bại."));
-    } finally {
-      setMockPaying(false);
-    }
-  }, [checkout?.paymentId, mockPaying, purchaseId, router]);
-
-  // ── Loading / resume pending checkout ──
-  if (loading || (resuming && step !== "paying")) {
+  // ── Loading ──
+  if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
-        <p className="mt-3 text-sm text-muted-foreground">
-          {resuming
-            ? "Đang mở lại trang thanh toán…"
-            : "Đang tải bảng giá gói…"}
-        </p>
-      </div>
-    );
-  }
-
-  // ── Success ──
-  if (step === "success") {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10">
-          <CheckCircle2 className="h-12 w-12 text-emerald-500" />
-        </div>
-        <h2 className="mt-5 text-xl font-bold text-foreground">Thanh toán thành công!</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Đang tạo giải nháp của bạn…</p>
-        <Loader2 className="mt-3 h-5 w-5 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  // ── Payment ──
-  if (step === "paying" && checkout) {
-    const amountToPay = checkout.amount ?? totalPrice;
-    return (
-      <div className="space-y-5">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-orange-500">Thanh toán gói</p>
-          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">
-            Thanh toán gói tổ chức
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Quét VietQR hoặc chuyển khoản bên dưới. Sau khi xong giải nháp sẽ được tạo tự động.
-          </p>
-        </div>
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px]">
-            <div className="min-w-0 border-b border-border lg:border-b-0 lg:border-r">
-              {useNativeVietQr ? (
-                <VietQrCheckout
-                  qrCode={checkout.qrCode}
-                  accountNumber={checkout.accountNumber}
-                  accountName={checkout.accountName}
-                  bin={checkout.bin}
-                  transferDescription={checkout.transferDescription}
-                  amount={amountToPay}
-                  polling
-                />
-              ) : (
-                <PayOsEmbedded
-                  key={checkout.checkoutUrl}
-                  checkoutUrl={checkout.checkoutUrl}
-                  returnUrl={returnUrl}
-                  onSuccess={handleEmbedSuccess}
-                  onCancel={() => void cancelAndWipe()}
-                  onExit={keepPendingAndLeave}
-                  className="h-[min(480px,62vh)] w-full bg-white"
-                />
-              )}
-            </div>
-            <aside className="space-y-4 bg-muted/20 p-5">
-              <h3 className="text-sm font-bold text-foreground">Chi tiết đơn hàng</h3>
-              <div className="space-y-2.5 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Tổ chức</span>
-                  <span className="text-right font-medium text-foreground">{orgName}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Thời hạn</span>
-                  <span className="font-medium text-foreground">{selectedDuration?.months} tháng</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Quy mô</span>
-                  <span className="font-medium text-foreground">{selectedCapacity?.maxParticipants} VĐV</span>
-                </div>
-                {promoValid && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-muted-foreground">Mã giảm giá</span>
-                    <span className="font-semibold text-emerald-600">{promoCode}</span>
-                  </div>
-                )}
-              </div>
-              <div className="h-px bg-border" />
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm font-bold text-foreground">Tổng</span>
-                <span className="text-xl font-extrabold text-orange-600">{formatPrice(amountToPay)}</span>
-              </div>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
-                {payOsMock
-                  ? "Đang dùng PayOS mock (dev): QR không trừ tiền thật — bấm nút giả lập bên dưới."
-                  : "PayOS xác nhận xong sẽ tự chuyển trang. «Thoát tạm» giữ đơn chờ thanh toán; «Hủy thanh toán» hủy đơn và về form trống."}
-              </p>
-
-              {payOsMock && checkout.paymentId ? (
-                <button
-                  type="button"
-                  onClick={() => void confirmMockPaid()}
-                  disabled={mockPaying || cancelling}
-                  className="w-full rounded-xl bg-gradient-to-r from-orange-500 to-red-600 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50"
-                >
-                  {mockPaying ? (
-                    <span className="inline-flex items-center justify-center gap-2">
-                      <Loader2 className="h-4 w-4 animate-spin" /> Đang giả lập…
-                    </span>
-                  ) : (
-                    "Giả lập thanh toán thành công"
-                  )}
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={keepPendingAndLeave}
-                disabled={cancelling}
-                className="w-full rounded-xl border border-border py-2.5 text-sm font-semibold text-foreground hover:bg-muted transition-colors disabled:opacity-50"
-              >
-                Thoát tạm — tiếp tục sau
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void cancelAndWipe()}
-                disabled={cancelling}
-                className="w-full rounded-xl border border-border py-2.5 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition-colors disabled:opacity-50"
-              >
-                {cancelling ? (
-                  <span className="inline-flex items-center justify-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin" /> Đang hủy…
-                  </span>
-                ) : (
-                  "Hủy thanh toán"
-                )}
-              </button>
-            </aside>
-          </div>
-        </div>
+        <p className="mt-3 text-sm text-muted-foreground">Đang tải bảng giá gói…</p>
       </div>
     );
   }
@@ -865,9 +485,6 @@ export default function EventPackageCheckout() {
             {promoValid === false && (
               <p className="mt-1.5 text-xs font-semibold text-red-500">Mã không hợp lệ</p>
             )}
-            <p className="mt-1 text-[10px] text-muted-foreground">
-              Mã do Admin RaceDay phát hành.
-            </p>
           </div>
 
           <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-border pt-3">
@@ -876,10 +493,10 @@ export default function EventPackageCheckout() {
           </div>
 
           <div className="mt-4 space-y-3">
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+            {/* <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>Thanh toán qua PayOS — bảo mật SSL</span>
-            </div>
+            </div> */}
 
             <label className="flex cursor-pointer items-start gap-2.5">
               <input
@@ -890,8 +507,15 @@ export default function EventPackageCheckout() {
               />
               <span className="text-xs leading-relaxed text-muted-foreground">
                 Tôi đồng ý với{" "}
-                <span className="font-semibold text-foreground">điều khoản dịch vụ</span> và{" "}
-                <span className="font-semibold text-foreground">chính sách bảo mật</span> của RaceDay.
+                <Link
+                  href="/terms/organizer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-orange-600 underline-offset-2 hover:underline"
+                >
+                  điều khoản dịch vụ
+                </Link>{" "}
+                của RaceDay.
               </span>
             </label>
 
@@ -919,7 +543,7 @@ export default function EventPackageCheckout() {
               disabled={!canSubmit}
               aria-describedby={validationErrors.length > 0 ? "package-checkout-validation" : undefined}
               onClick={() => void handleSubmit()}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-500/20 transition-all hover:shadow-orange-500/35 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-500/20 transition-all hover:shadow-orange-500/35 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -931,7 +555,7 @@ export default function EventPackageCheckout() {
           </div>
 
           <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
-            Sau khi thanh toán, giải nháp (draft) được tạo tự động. Bạn bổ sung
+            Sau khi thanh toán, giải được tạo tự động. Bạn bổ sung
             hồ sơ rồi gửi duyệt.
           </p>
         </div>

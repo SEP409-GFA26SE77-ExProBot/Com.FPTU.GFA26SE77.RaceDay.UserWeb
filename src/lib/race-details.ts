@@ -5,12 +5,7 @@ export interface RaceScheduleItem {
   activity: string;
 }
 
-export interface RacePrize {
-  category: string;
-  reward: string;
-}
-
-/** Chi tiết race-day — chỉ lấy từ API (rules/rewards). Không bịa nội dung. */
+/** Chi tiết race-day — chỉ lấy từ API (rules). Không bịa nội dung. Giải thưởng: `event.prizes` (lib/prizes). */
 export interface RaceDetails {
   kitPickup: string;
   startTime: string;
@@ -18,7 +13,6 @@ export interface RaceDetails {
   schedule: RaceScheduleItem[];
   rules: string[];
   guidelines: string[];
-  prizes: RacePrize[];
   penalties: string[];
   tags: string[];
 }
@@ -37,29 +31,6 @@ function asStringList(raw: unknown): string[] {
     }
   }
   return [];
-}
-
-function asPrizeList(raw: unknown): RacePrize[] {
-  if (!raw || typeof raw !== "object") return [];
-  const o = raw as Record<string, unknown>;
-  const arr = Array.isArray(o.prizes)
-    ? o.prizes
-    : Array.isArray(o.items)
-      ? o.items
-      : Array.isArray(raw)
-        ? raw
-        : null;
-  if (!arr) return [];
-  return arr
-    .map((p) => {
-      if (!p || typeof p !== "object") return null;
-      const row = p as Record<string, unknown>;
-      const category = String(row.category || row.name || "").trim();
-      const reward = String(row.reward || row.description || "").trim();
-      if (!category || !reward) return null;
-      return { category, reward };
-    })
-    .filter((x): x is RacePrize => Boolean(x));
 }
 
 function asSchedule(raw: unknown): RaceScheduleItem[] {
@@ -96,7 +67,6 @@ function deriveTags(event: RaceEventDto): string[] {
 
 export function getRaceDetails(event: RaceEventDto): RaceDetails {
   const rulesObj = event.rules as Record<string, unknown> | undefined;
-  const rewardsObj = event.rewards as Record<string, unknown> | undefined;
 
   return {
     kitPickup:
@@ -107,10 +77,9 @@ export function getRaceDetails(event: RaceEventDto): RaceDetails {
       "",
     cutOff: typeof rulesObj?.cutOff === "string" ? rulesObj.cutOff.trim() : "",
     tags: deriveTags(event),
-    schedule: asSchedule(rulesObj?.schedule ?? rewardsObj?.schedule),
+    schedule: asSchedule(rulesObj?.schedule),
     rules: asStringList(rulesObj?.items ?? rulesObj?.list ?? rulesObj),
-    guidelines: asStringList(rulesObj?.guidelines ?? rewardsObj?.guidelines),
-    prizes: asPrizeList(rewardsObj),
-    penalties: asStringList(rulesObj?.penalties ?? rewardsObj?.penalties),
+    guidelines: asStringList(rulesObj?.guidelines),
+    penalties: asStringList(rulesObj?.penalties),
   };
 }

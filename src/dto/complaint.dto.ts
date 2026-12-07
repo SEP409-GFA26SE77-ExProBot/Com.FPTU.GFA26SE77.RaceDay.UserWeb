@@ -1,6 +1,21 @@
 export const COMPLAINT_STATUSES = ["Pending", "Accepted", "Rejected"] as const;
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
 
+/** Danh mục khiếu nại gửi BTC (khớp ComplaintCategories ở WebAPI). */
+export const COMPLAINT_CATEGORIES = [
+  "result-time",
+  "ranking",
+  "missing-checkpoint",
+  "disqualification",
+  "certificate",
+  "registration-info",
+  "checkin-kit",
+  "organization",
+  "photo",
+  "other",
+] as const;
+export type ComplaintCategory = (typeof COMPLAINT_CATEGORIES)[number];
+
 export interface ComplaintDto {
   id: string;
   eventId: string;
@@ -20,6 +35,8 @@ export interface ComplaintDto {
   source?: "runner" | "race-staff";
   /** Race-staff báo lỗi: BIB liên quan (nếu có). */
   bibNumber?: string | null;
+  /** Danh mục khiếu nại; dữ liệu cũ là "other". */
+  category?: ComplaintCategory;
 }
 
 export interface ComplaintsPageDto {
@@ -42,6 +59,7 @@ export interface ComplaintFilters {
 export interface CreateComplaintDto {
   eventId: string;
   distanceId: string;
+  category: ComplaintCategory;
   title: string;
   content: string;
   evidenceLinks: string[];
