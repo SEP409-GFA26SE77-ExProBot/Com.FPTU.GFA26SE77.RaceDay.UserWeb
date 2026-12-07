@@ -68,6 +68,8 @@ function draftsFromCourse(course: CourseConfig): CheckpointDraft[] {
 
 interface CourseContextValue {
   eventId: string;
+  /** `location` của giải — dùng làm tâm bản đồ khi chưa có lộ trình */
+  eventLocation: string;
   distances: EventDistanceDto[];
   distancesLoading: boolean;
   selectedDistanceId: string | null;
@@ -127,6 +129,7 @@ export function CourseProvider({
   const routeRequestRef = useRef(0);
   const [distances, setDistances] = useState<EventDistanceDto[]>([]);
   const [distancesLoading, setDistancesLoading] = useState(true);
+  const [eventLocation, setEventLocation] = useState("");
   const [selectedDistanceId, setSelectedDistanceId] = useState<string | null>(
     null
   );
@@ -188,6 +191,7 @@ export function CourseProvider({
       try {
         const ev = await getEventById(eventId);
         if (cancelled) return;
+        setEventLocation(ev.location ?? "");
         const list = Array.isArray(ev.distances) ? ev.distances : [];
         setDistances(list);
         if (list.length === 0) {
@@ -654,6 +658,7 @@ export function CourseProvider({
 
   const value: CourseContextValue = {
     eventId,
+    eventLocation,
     distances,
     distancesLoading,
     selectedDistanceId,

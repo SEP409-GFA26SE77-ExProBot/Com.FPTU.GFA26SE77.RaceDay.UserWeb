@@ -155,6 +155,7 @@ export default function SetupMapCanvas({
   polyline,
   checkpoints,
   focusTarget,
+  defaultCenter,
   onMapClick,
   onMoveWaypoint,
   onRemoveVia,
@@ -164,6 +165,8 @@ export default function SetupMapCanvas({
   polyline: LatLng[];
   checkpoints: Checkpoint[];
   focusTarget: MapFocusTarget | null;
+  /** Tâm bản đồ khi chưa có lộ trình (tỉnh/thành của giải) */
+  defaultCenter?: LatLng | null;
   onMapClick: (p: LatLng) => void;
   onMoveWaypoint: (index: number, p: LatLng) => void;
   onRemoveVia: (index: number) => void;
@@ -175,7 +178,8 @@ export default function SetupMapCanvas({
     return () => setMounted(false);
   }, []);
 
-  const center = polyline[0] ?? waypoints[0] ?? { lat: 16.054, lng: 108.245 };
+  const center =
+    polyline[0] ?? waypoints[0] ?? defaultCenter ?? { lat: 16.054, lng: 108.245 };
   const fitPts = useMemo(
     () => (polyline.length >= 2 ? polyline : waypoints.length >= 2 ? waypoints : []),
     [polyline, waypoints]

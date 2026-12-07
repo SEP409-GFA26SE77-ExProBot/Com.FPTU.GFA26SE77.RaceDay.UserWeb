@@ -11,6 +11,7 @@ export const COMPLAINT_CATEGORIES = [
   "registration-info",
   "checkin-kit",
   "organization",
+  "photo",
   "other",
 ] as const;
 export type ComplaintCategory = (typeof COMPLAINT_CATEGORIES)[number];

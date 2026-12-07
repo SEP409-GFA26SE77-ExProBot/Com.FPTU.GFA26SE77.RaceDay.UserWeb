@@ -243,7 +243,7 @@ function PackagePayment({ purchaseId }: { purchaseId: string }) {
           <CheckCircle2 className="h-12 w-12 text-emerald-500" />
         </div>
         <h2 className="mt-5 text-xl font-bold text-foreground">Thanh toán thành công!</h2>
-        <p className="mt-2 text-sm text-muted-foreground">Đang tạo giải nháp của bạn…</p>
+        <p className="mt-2 text-sm text-muted-foreground">Đang tạo giải của bạn…</p>
         <Loader2 className="mt-3 h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );

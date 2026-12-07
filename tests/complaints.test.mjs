@@ -118,7 +118,9 @@ test("creation requires a known complaint category", () => {
   assert(helpers.complaintFormError({ ...input, category: "age-group" }));
   assert.equal(helpers.complaintCategoryLabel("ranking"), "Sai thứ hạng / giới tính");
   assert.equal(helpers.complaintCategoryLabel(undefined), "Khác");
-  assert.equal(helpers.COMPLAINT_CATEGORY_OPTIONS.length, 9);
+  assert(helpers.complaintFormError({ ...input, category: "photo" }));
+  assert.equal(helpers.complaintCategoryLabel("photo"), "Ảnh sự kiện");
+  assert.equal(helpers.COMPLAINT_CATEGORY_OPTIONS.length, 10);
 });
 
 test("evidence links allow HTTP(S) and block executable or local URLs", () => {

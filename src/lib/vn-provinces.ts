@@ -343,6 +343,55 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * Tọa độ trung tâm hành chính của 34 tỉnh/thành (sau sáp nhập) —
+ * dùng làm tâm bản đồ mặc định khi giải chưa có lộ trình.
+ */
+export const VN_PROVINCE_CENTERS: Record<string, { lat: number; lng: number }> = {
+  "ha-noi": { lat: 21.0285, lng: 105.8542 },
+  "hai-phong": { lat: 20.8449, lng: 106.6881 },
+  hue: { lat: 16.4637, lng: 107.5909 },
+  "da-nang": { lat: 16.0544, lng: 108.2022 },
+  "tp-hcm": { lat: 10.7769, lng: 106.7009 },
+  "can-tho": { lat: 10.0452, lng: 105.7469 },
+  "an-giang": { lat: 10.0125, lng: 105.0809 },
+  "bac-ninh": { lat: 21.2731, lng: 106.1946 },
+  "ca-mau": { lat: 9.1769, lng: 105.1524 },
+  "cao-bang": { lat: 22.6657, lng: 106.2577 },
+  "dak-lak": { lat: 12.6667, lng: 108.05 },
+  "dien-bien": { lat: 21.386, lng: 103.023 },
+  "dong-nai": { lat: 10.9574, lng: 106.8427 },
+  "dong-thap": { lat: 10.36, lng: 106.36 },
+  "gia-lai": { lat: 13.782, lng: 109.219 },
+  "ha-tinh": { lat: 18.3428, lng: 105.9057 },
+  "hung-yen": { lat: 20.6464, lng: 106.0511 },
+  "khanh-hoa": { lat: 12.2388, lng: 109.1967 },
+  "lai-chau": { lat: 22.3964, lng: 103.4582 },
+  "lam-dong": { lat: 11.9404, lng: 108.4583 },
+  "lang-son": { lat: 21.8537, lng: 106.7615 },
+  "lao-cai": { lat: 21.7229, lng: 104.9113 },
+  "nghe-an": { lat: 18.6796, lng: 105.6813 },
+  "ninh-binh": { lat: 20.2506, lng: 105.9745 },
+  "phu-tho": { lat: 21.3227, lng: 105.4019 },
+  "quang-ngai": { lat: 15.1205, lng: 108.7923 },
+  "quang-ninh": { lat: 20.9599, lng: 107.0425 },
+  "quang-tri": { lat: 17.4689, lng: 106.6223 },
+  "son-la": { lat: 21.327, lng: 103.9141 },
+  "tay-ninh": { lat: 10.536, lng: 106.413 },
+  "thai-nguyen": { lat: 21.5942, lng: 105.8482 },
+  "thanh-hoa": { lat: 19.8067, lng: 105.7852 },
+  "tuyen-quang": { lat: 21.8233, lng: 105.214 },
+  "vinh-long": { lat: 10.2537, lng: 105.9722 },
+};
+
+/** Tâm bản đồ theo tỉnh/thành trong `event.location`; null nếu không nhận ra tỉnh. */
+export function provinceCenterOf(
+  location: string
+): { lat: number; lng: number } | null {
+  const p = matchVnProvince(location);
+  return p ? (VN_PROVINCE_CENTERS[p.key] ?? null) : null;
+}
+
 /** Ghép địa chỉ chi tiết + tỉnh → 1 string `location` (BE). */
 export function composeLocation(
   detail: string,

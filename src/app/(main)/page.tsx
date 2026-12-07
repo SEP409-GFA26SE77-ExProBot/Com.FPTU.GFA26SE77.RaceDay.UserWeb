@@ -23,6 +23,7 @@ import { RaceEventListItemDto } from "@/dto/event.dto";
 import EventCard from "@/components/events/EventCard";
 import EventCardSkeleton from "@/components/events/EventCardSkeleton";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import { isPublicRegistrationLive } from "@/lib/event-lifecycle";
 
 export default function Home() {
   const [featuredEvents, setFeaturedEvents] = useState<RaceEventListItemDto[]>([]);
@@ -40,11 +41,11 @@ export default function Home() {
         const events = await getEvents();
         if (isMounted) {
           setError(null);
-          // Prioritize open events or first 4
-          const openEvents = events.filter(
-            (e) => e.status?.toLowerCase() === "registration-open" || e.status?.toLowerCase() === "published"
-          );
-          setFeaturedEvents(openEvents.length >= 4 ? openEvents.slice(0, 4) : events.slice(0, 4));
+          // Chỉ hiện giải đang mở đăng ký (status + cửa sổ giờ), gần ngày chạy nhất trước
+          const openEvents = events
+            .filter((e) => isPublicRegistrationLive(e))
+            .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+          setFeaturedEvents(openEvents.slice(0, 4));
         }
       } catch (e) {
         if (isMounted) {
@@ -193,9 +194,9 @@ export default function Home() {
           ) : featuredEvents.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-border p-12 text-center">
               <Sparkles className="h-10 w-10 text-orange-500 mx-auto mb-3" />
-              <h3 className="text-lg font-bold text-foreground">Chưa có giải chạy nổi bật</h3>
+              <h3 className="text-lg font-bold text-foreground">Chưa có giải đang mở đăng ký</h3>
               <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                Hiện tại chưa có sự kiện nào. Hãy quay lại sau để cập nhật các giải chạy mới nhất.
+                Hiện tại chưa có giải nào đang mở đăng ký. Hãy quay lại sau để cập nhật các giải chạy mới nhất.
               </p>
             </div>
           ) : (

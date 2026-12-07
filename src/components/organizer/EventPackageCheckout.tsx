@@ -507,7 +507,15 @@ export default function EventPackageCheckout() {
               />
               <span className="text-xs leading-relaxed text-muted-foreground">
                 Tôi đồng ý với{" "}
-                <span className="font-semibold text-foreground">điều khoản dịch vụ</span> của RaceDay.
+                <Link
+                  href="/terms/organizer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-orange-600 underline-offset-2 hover:underline"
+                >
+                  điều khoản dịch vụ
+                </Link>{" "}
+                của RaceDay.
               </span>
             </label>
 

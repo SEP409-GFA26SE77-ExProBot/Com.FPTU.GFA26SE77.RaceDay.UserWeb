@@ -325,6 +325,19 @@ export default function RegisterPage() {
           </div>
         </div>
 
+        <p className="auth-switch">
+          Bằng việc đăng ký, bạn đồng ý với{" "}
+          <Link
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="auth-switch-link"
+          >
+            Điều khoản sử dụng
+          </Link>{" "}
+          của RaceDay.
+        </p>
+
         {/* Submit */}
         <button
           id="btn-register-submit"

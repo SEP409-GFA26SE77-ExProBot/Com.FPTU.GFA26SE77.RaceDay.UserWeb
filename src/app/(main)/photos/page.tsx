@@ -12,19 +12,19 @@ import {
   Eye,
   Flag,
   Loader2,
-  LogIn,
   Search,
   Ticket,
 } from "lucide-react";
-import { getMyRegistrations } from "@/api/events";
+import { getEvents, getMyRegistrations } from "@/api/events";
 import {
   createPhotoDispute,
   listMyPhotoDisputes,
   searchPhotos,
 } from "@/api/photos";
-import type { RegistrationDto } from "@/dto/event.dto";
+import type { RaceEventListItemDto, RegistrationDto } from "@/dto/event.dto";
 import type { PhotoDisputeDto, PhotoListItemDto } from "@/dto/photo.dto";
 import { downloadPhotoById } from "@/lib/download-photo";
+import { isEventEnded, isEventStarted } from "@/lib/event-lifecycle";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
@@ -35,6 +35,15 @@ import PhotoDisputeModal from "@/components/photos/PhotoDisputeModal";
 import PhotoViewerModal from "@/components/photos/PhotoViewerModal";
 
 const PAGE_SIZE = 10;
+
+type EventOption = { id: string; name: string };
+
+/** Giải đã diễn ra hoặc đang diễn ra (mới có ảnh), bỏ giải đã huỷ. */
+function eventHasPhotos(ev: RaceEventListItemDto): boolean {
+  const st = (ev.status || "").toLowerCase();
+  if (st.includes("cancel")) return false;
+  return isEventStarted(ev) || isEventEnded(ev);
+}
 
 type BibOption = {
   key: string;
@@ -55,6 +64,7 @@ function PhotosInner() {
 
   const loggedIn = Boolean(getAuthUser());
   const [regs, setRegs] = useState<RegistrationDto[]>([]);
+  const [publicEvents, setPublicEvents] = useState<RaceEventListItemDto[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(true);
 
   const [eventId, setEventId] = useState(eventFromUrl);
@@ -92,24 +102,43 @@ function PhotosInner() {
     return Array.from(map.values());
   }, [regs]);
 
+  /** Giải của tôi (có BIB) trước, sau đó các giải công khai đã/đang diễn ra. */
+  const myEventOptions = useMemo((): EventOption[] => {
+    const map = new Map<string, EventOption>();
+    for (const o of bibOptions) {
+      if (!map.has(o.eventId)) map.set(o.eventId, { id: o.eventId, name: o.eventName });
+    }
+    return Array.from(map.values());
+  }, [bibOptions]);
+
+  const otherEventOptions = useMemo((): EventOption[] => {
+    const mine = new Set(myEventOptions.map((o) => o.id));
+    return publicEvents
+      .filter((ev) => ev.id && !mine.has(ev.id) && eventHasPhotos(ev))
+      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+      .map((ev) => ({ id: ev.id, name: ev.name || "Giải" }));
+  }, [publicEvents, myEventOptions]);
+
   const selectedEventName = useMemo(() => {
-    const hit = bibOptions.find((o) => o.eventId === eventId);
-    return hit?.eventName || "";
-  }, [bibOptions, eventId]);
+    const hit = [...myEventOptions, ...otherEventOptions].find(
+      (o) => o.id === eventId
+    );
+    return hit?.name || "";
+  }, [myEventOptions, otherEventOptions, eventId]);
 
   useEffect(() => {
-    if (!loggedIn) {
-      setLoadingRegs(false);
-      return;
-    }
     let cancelled = false;
     (async () => {
       try {
-        const [list, disputes] = await Promise.all([
-          getMyRegistrations(),
-          listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[]),
+        const [events, list, disputes] = await Promise.all([
+          getEvents().catch(() => [] as RaceEventListItemDto[]),
+          loggedIn ? getMyRegistrations() : Promise.resolve([] as RegistrationDto[]),
+          loggedIn
+            ? listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[])
+            : Promise.resolve([] as PhotoDisputeDto[]),
         ]);
         if (cancelled) return;
+        setPublicEvents(Array.isArray(events) ? events : []);
         setRegs(
           (Array.isArray(list) ? list : []).filter((r) => Boolean(r.bibNumber))
         );
@@ -200,13 +229,12 @@ function PhotosInner() {
 
   // Auto-search một lần khi đã có eventId + bib
   useEffect(() => {
-    if (!loggedIn || loadingRegs || searched || searching) return;
+    if (loadingRegs || searched || searching) return;
     const eId = eventId.trim();
     const b = bib.trim();
     if (!eId || !b) return;
     void runSearch(eId, b, pageFromUrl);
   }, [
-    loggedIn,
     loadingRegs,
     eventId,
     bib,
@@ -249,7 +277,7 @@ function PhotosInner() {
       toastSuccess(
         kind === "removal"
           ? "Đã gửi yêu cầu gỡ ảnh — ảnh tạm ẩn trong lúc photographer xem xét."
-          : "Đã gửi khiếu nại — photographer sẽ xem lại.",
+          : "Đã gửi khiếu nại — photographer và BTC sẽ xem lại.",
       );
       setDisputePhoto(null);
       const updatedDisputes = await listMyPhotoDisputes().catch(() => []);
@@ -263,29 +291,20 @@ function PhotosInner() {
     }
   };
 
-  if (!loggedIn) {
-    return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-        <LogIn className="h-10 w-10 text-orange-500" />
-        <h1 className="text-2xl font-bold">Đăng nhập để tìm ảnh theo BIB</h1>
-        <p className="max-w-md text-sm text-muted-foreground">
-          Đăng nhập để xem ảnh sự kiện đã gắn số BIB của bạn.
-        </p>
-        <Link
-          href="/login?from=/photos"
-          className="rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-semibold text-white"
-        >
-          Đăng nhập
-        </Link>
-      </div>
-    );
-  }
+  /** Khiếu nại ảnh cần đăng nhập (để nhận phản hồi); xem / tải ảnh thì không. */
+  const goLoginToReport = () => {
+    const qs = new URLSearchParams();
+    if (eventId) qs.set("eventId", eventId);
+    if (bib) qs.set("bib", bib);
+    const from = `/photos${qs.toString() ? `?${qs.toString()}` : ""}`;
+    router.push(`/login?from=${encodeURIComponent(from)}`);
+  };
 
   if (loadingRegs) {
     return (
       <PageLoading
         title="Đang tải…"
-        description="Đang tải danh sách giải và BIB của bạn…"
+        description="Đang tải danh sách giải…"
         icon={Camera}
       />
     );
@@ -301,9 +320,21 @@ function PhotosInner() {
           Tìm ảnh theo BIB
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Nhập số BIB để xem ảnh sự kiện đã được gắn với bạn. Chỉ hiển thị ảnh
-          đã sẵn sàng xem — ảnh đang xử lý sẽ xuất hiện sau khi BTC hoàn tất.
+          Chọn giải và nhập số BIB để xem ảnh sự kiện, không cần đăng nhập.
+          Chỉ hiển thị ảnh đã sẵn sàng xem — ảnh đang xử lý sẽ xuất hiện sau khi
+          BTC hoàn tất.
         </p>
+        {!loggedIn ? (
+          <p className="mt-2 text-sm text-muted-foreground">
+            <Link
+              href="/login?from=/photos"
+              className="font-semibold text-orange-600 hover:underline"
+            >
+              Đăng nhập
+            </Link>{" "}
+            để chọn nhanh BIB của bạn và gửi khiếu nại ảnh.
+          </p>
+        ) : null}
       </div>
 
       <form
@@ -320,14 +351,38 @@ function PhotosInner() {
             onChange={(e) => setEventId(e.target.value)}
             className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-orange-400"
           >
-            <option value="">— Chọn giải có BIB —</option>
-            {[...new Map(bibOptions.map((o) => [o.eventId, o])).values()].map(
-              (o) => (
-                <option key={o.eventId} value={o.eventId}>
-                  {o.eventName}
-                </option>
+            <option value="">— Chọn giải —</option>
+            {myEventOptions.length > 0 ? (
+              <optgroup label="Giải bạn đã đăng ký">
+                {myEventOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {otherEventOptions.length > 0 ? (
+              myEventOptions.length > 0 ? (
+                <optgroup label="Giải khác">
+                  {otherEventOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : (
+                otherEventOptions.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))
               )
-            )}
+            ) : null}
+            {eventId &&
+            !myEventOptions.some((o) => o.id === eventId) &&
+            !otherEventOptions.some((o) => o.id === eventId) ? (
+              <option value={eventId}>Giải đã chọn</option>
+            ) : null}
           </select>
         </label>
         <label className="w-full space-y-1.5 text-sm sm:w-40">
@@ -566,6 +621,11 @@ function PhotosInner() {
         onClose={() => setViewPhoto(null)}
         onReport={() => {
           if (!viewPhoto) return;
+          if (!loggedIn) {
+            setViewPhoto(null);
+            goLoginToReport();
+            return;
+          }
           setDisputePhoto(viewPhoto);
           setViewPhoto(null);
         }}
