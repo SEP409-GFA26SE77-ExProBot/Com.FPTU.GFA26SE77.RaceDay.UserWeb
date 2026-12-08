@@ -1,6 +1,6 @@
 name: Next CICD Deployment
 
-on: 
+on:
   push:
     branches: [ main ]
 
@@ -21,11 +21,19 @@ jobs:
         password: ${{ secrets.SERVER_PASSWORD }}
         command_timeout: 15m
         script: |
-          cd SEP/Com.FPTU.GFA26SE77.RaceDay.UserWeb
+          set -euo pipefail
+          cd /root/SEP/Com.FPTU.GFA26SE77.RaceDay.UserWeb
           git fetch origin
           git checkout main
-          git pull origin main
-          docker build -t raceday-userweb --build-arg NEXT_PUBLIC_API_URL=${{ secrets.BACKEND_API_URL }} --build-arg NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL=${{ secrets.R2_API_URL }} .
+          git pull --ff-only origin main
+          docker build -t raceday-userweb \
+            --build-arg NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api.raceday.site' }} \
+            --build-arg NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL=${{ secrets.R2_API_URL || 'https://pub-36bb0ea536ef493b9c291b1bf1ec2e20.r2.dev' }} .
           docker stop userweb || true
           docker rm userweb || true
-          docker run -d --name userweb -p 3000:3000 -e BACKEND_API_URL=${{ secrets.BACKEND_API_URL }} raceday-userweb
+          docker run -d --name userweb --restart unless-stopped \
+            -p 3000:3000 \
+            -e BACKEND_API_URL=${{ secrets.INTERNAL_BACKEND_API_URL || 'http://172.17.0.1:5080' }} \
+            -e AUTH_APP_ORIGIN=${{ secrets.AUTH_APP_ORIGIN || 'https://raceday.site' }} \
+            -e NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api.raceday.site' }} \
+            raceday-userweb
