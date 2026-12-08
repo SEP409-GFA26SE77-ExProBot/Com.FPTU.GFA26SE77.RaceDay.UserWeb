@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Landmark, Loader2, Trophy } from "lucide-react";
 import type { RegistrationDto } from "@/dto/event.dto";
 import type { RegistrationPrizeDto } from "@/dto/prize.dto";
 import { confirmPrizeReceived, reportPrizeNotReceived, submitPrizeBankAccount } from "@/api/prizes";
+import { getPayoutBanks, verifyPayoutBank } from "@/api/finance";
 import { getApiErrorMessage } from "@/lib/error";
 import { formatPrizeAmount, maskAccountNumber, PRIZE_TONE_CLASS, RUNNER_AWARD_STATUS } from "@/lib/prizes";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -207,6 +208,26 @@ export default function PrizeAwardPanel({
   );
 }
 
+type BankOption = { bin: string; name: string };
+
+/** Danh sách ngân hàng dùng chung cho mọi thẻ vé (chỉ tải 1 lần, tải lại khi lỗi). */
+let banksCache: Promise<BankOption[]> | null = null;
+function loadPayoutBanks(): Promise<BankOption[]> {
+  if (!banksCache) {
+    banksCache = getPayoutBanks().catch((e) => {
+      banksCache = null;
+      throw e;
+    });
+  }
+  return banksCache;
+}
+
+const normalizeBankName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * STK nhận thưởng — giống ví BTC: chọn ngân hàng từ /finance/organizer/banks, nhập số tài khoản,
+ * hệ thống tự tra cứu (1 giây sau khi ngừng gõ) và điền tên chủ tài khoản. Chỉ gửi khi đã xác minh.
+ */
 function BankAccountDialog({
   open,
   onOpenChange,
@@ -220,29 +241,102 @@ function BankAccountDialog({
   prize: RegistrationPrizeDto;
   onSaved: (next: RegistrationPrizeDto) => void;
 }) {
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [banksLoading, setBanksLoading] = useState(false);
+  const [bin, setBin] = useState("");
   const [bankName, setBankName] = useState(prize.bankName ?? "");
   const [accountNumber, setAccountNumber] = useState(prize.bankAccountNumber ?? "");
   const [accountHolder, setAccountHolder] = useState(prize.bankAccountHolder ?? "");
-  const [touched, setTouched] = useState(false);
+  /** STK đã gửi trước đó coi như đã xác minh cho tới khi người dùng đổi ngân hàng / số tài khoản. */
+  const [verified, setVerified] = useState(Boolean(prize.bankAccountHolder));
+  const [checking, setChecking] = useState(false);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const missing = {
-    bankName: !bankName.trim(),
-    accountNumber: !accountNumber.replace(/\s/g, ""),
-    accountHolder: !accountHolder.trim(),
+  const fetchBanks = useCallback(async () => {
+    setBanksLoading(true);
+    setLookupError(null);
+    try {
+      setBanks(await loadPayoutBanks());
+    } catch (e) {
+      setLookupError(getApiErrorMessage(e, "Không tải được danh sách ngân hàng."));
+    } finally {
+      setBanksLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open && !banks.length) void fetchBanks();
+  }, [open, banks.length, fetchBanks]);
+
+  // STK cũ chỉ lưu tên ngân hàng → tìm lại BIN theo tên để select hiển thị đúng.
+  useEffect(() => {
+    if (bin || !bankName || !banks.length) return;
+    const key = normalizeBankName(bankName);
+    const match = banks.find((b) => normalizeBankName(b.name) === key);
+    if (match) setBin(match.bin);
+  }, [banks, bin, bankName]);
+
+  // Tra cứu tài khoản: huỷ request cũ khi có request mới, nhớ cặp bin|số đã tra để không tra lại.
+  const lookupAbortRef = useRef<AbortController | null>(null);
+  const lastLookupRef = useRef("");
+  const checkBank = useCallback(async (b: string, number: string) => {
+    lookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    lookupAbortRef.current = controller;
+    lastLookupRef.current = `${b}|${number}`;
+    setChecking(true);
+    setLookupError(null);
+    try {
+      const result = await verifyPayoutBank(b, number, controller.signal);
+      if (controller.signal.aborted) return;
+      setAccountHolder(result.accountHolderName ?? "");
+      if (result.bankName) setBankName(result.bankName);
+      setVerified(Boolean(result.accountHolderName?.trim()));
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setLookupError(getApiErrorMessage(e, "Chưa kiểm tra được tài khoản."));
+    } finally {
+      if (lookupAbortRef.current === controller) {
+        lookupAbortRef.current = null;
+        setChecking(false);
+      }
+    }
+  }, []);
+
+  // Tự tra cứu 1 giây sau khi người dùng ngừng gõ số tài khoản / đổi ngân hàng.
+  useEffect(() => {
+    lookupAbortRef.current?.abort();
+    lookupAbortRef.current = null;
+    setChecking(false);
+    const number = accountNumber.trim();
+    if (!open || !bin || !/^[0-9]{6,19}$/.test(number) || verified) return;
+    if (lastLookupRef.current === `${bin}|${number}`) return;
+    const timer = setTimeout(() => void checkBank(bin, number), 1000);
+    return () => clearTimeout(timer);
+  }, [open, bin, accountNumber, verified, checkBank]);
+  useEffect(() => () => lookupAbortRef.current?.abort(), []);
+
+  const resetLookup = () => {
+    setAccountHolder("");
+    setVerified(false);
+    setLookupError(null);
+    setError(null);
   };
+
+  const numberValid = /^[0-9]{6,19}$/.test(accountNumber.trim());
+  const canSubmit = verified && Boolean(bankName.trim()) && numberValid && Boolean(accountHolder.trim());
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setTouched(true);
-    if (missing.bankName || missing.accountNumber || missing.accountHolder) return;
+    if (!canSubmit || saving || checking) return;
     setSaving(true);
     setError(null);
     try {
       const next = await submitPrizeBankAccount(regId, {
         bankName: bankName.trim(),
-        accountNumber: accountNumber.replace(/\s/g, ""),
+        accountNumber: accountNumber.trim(),
         accountHolder: accountHolder.trim(),
       });
       toastSuccess("Đã gửi số tài khoản cho BTC.");
@@ -254,12 +348,11 @@ function BankAccountDialog({
     }
   };
 
-  const fieldError = (key: keyof typeof missing, text: string, id: string) =>
-    touched && missing[key] ? (
-      <p id={id} className="text-xs text-red-700">
-        {text}
-      </p>
-    ) : null;
+  const status = checking
+    ? "Đang kiểm tra tài khoản…"
+    : verified
+      ? "Đã xác minh. Kiểm tra lại tên chủ tài khoản trước khi gửi."
+      : "Chọn ngân hàng và nhập số tài khoản, hệ thống sẽ tự điền tên chủ tài khoản.";
 
   return (
     <Dialog
@@ -267,10 +360,14 @@ function BankAccountDialog({
       onOpenChange={(v) => {
         if (saving) return;
         if (v) {
+          lookupAbortRef.current?.abort();
+          lastLookupRef.current = "";
+          setBin("");
           setBankName(prize.bankName ?? "");
           setAccountNumber(prize.bankAccountNumber ?? "");
           setAccountHolder(prize.bankAccountHolder ?? "");
-          setTouched(false);
+          setVerified(Boolean(prize.bankAccountHolder));
+          setLookupError(null);
           setError(null);
         }
         onOpenChange(v);
@@ -291,58 +388,88 @@ function BankAccountDialog({
             </p>
           ) : null}
           <div className="space-y-1.5">
-            <Label htmlFor="prize-bank-name">Ngân hàng</Label>
-            <Input
-              id="prize-bank-name"
-              value={bankName}
-              maxLength={120}
-              placeholder="VD: Vietcombank"
-              onChange={(e) => setBankName(e.target.value)}
-              aria-invalid={touched && missing.bankName ? true : undefined}
-              aria-describedby={touched && missing.bankName ? "prize-bank-name-error" : undefined}
-              className={fieldClass}
-            />
-            {fieldError("bankName", "Nhập tên ngân hàng.", "prize-bank-name-error")}
+            <Label htmlFor="prize-bank-select">Ngân hàng</Label>
+            <select
+              id="prize-bank-select"
+              value={bin}
+              disabled={banksLoading || saving || !banks.length}
+              onChange={(e) => {
+                const next = banks.find((b) => b.bin === e.target.value);
+                setBin(next?.bin ?? "");
+                setBankName(next?.name ?? "");
+                resetLookup();
+              }}
+              className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus:border-amber-500"
+            >
+              <option value="">
+                {banksLoading ? "Đang tải ngân hàng…" : bankName && !bin ? `${bankName} (chọn lại)` : "— Chọn ngân hàng —"}
+              </option>
+              {banks.map((b) => (
+                <option key={b.bin} value={b.bin}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="prize-account-number">Số tài khoản</Label>
             <Input
               id="prize-account-number"
               value={accountNumber}
-              maxLength={50}
+              maxLength={19}
               inputMode="numeric"
               autoComplete="off"
-              onChange={(e) => setAccountNumber(e.target.value)}
-              aria-invalid={touched && missing.accountNumber ? true : undefined}
-              aria-describedby={touched && missing.accountNumber ? "prize-account-number-error" : undefined}
+              disabled={saving}
+              onChange={(e) => {
+                setAccountNumber(e.target.value.replace(/\D/g, ""));
+                resetLookup();
+              }}
+              aria-invalid={accountNumber && !numberValid ? true : undefined}
               className={cn(fieldClass, "tabular-nums")}
             />
-            {fieldError("accountNumber", "Nhập số tài khoản.", "prize-account-number-error")}
+            {accountNumber && !numberValid ? (
+              <p className="text-xs text-red-700">Số tài khoản gồm 6 đến 19 chữ số.</p>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="prize-account-holder">Chủ tài khoản</Label>
             <Input
               id="prize-account-holder"
               value={accountHolder}
-              maxLength={120}
-              autoComplete="name"
-              placeholder="VD: NGUYEN VAN A"
-              onChange={(e) => setAccountHolder(e.target.value)}
-              aria-invalid={touched && missing.accountHolder ? true : undefined}
-              aria-describedby={touched && missing.accountHolder ? "prize-account-holder-error" : "prize-account-holder-hint"}
-              className={fieldClass}
+              readOnly
+              placeholder="Tự điền sau khi kiểm tra tài khoản"
+              className={cn(fieldClass, "bg-muted/40")}
             />
-            {fieldError("accountHolder", "Nhập tên chủ tài khoản.", "prize-account-holder-error") ?? (
-              <p id="prize-account-holder-hint" className="text-xs text-muted-foreground">
-                Ghi đúng như trên thẻ / ứng dụng ngân hàng.
+          </div>
+          <div className="space-y-1">
+            {lookupError ? (
+              <p role="alert" className="text-sm text-red-700">
+                {lookupError}{" "}
+                {!banks.length ? (
+                  <button type="button" onClick={() => void fetchBanks()} className="underline">
+                    Tải lại danh sách
+                  </button>
+                ) : bin && numberValid ? (
+                  <button type="button" onClick={() => void checkBank(bin, accountNumber.trim())} className="underline">
+                    Thử lại
+                  </button>
+                ) : null}
               </p>
-            )}
+            ) : null}
+            <p role="status" className={cn("text-xs", verified ? "text-emerald-700" : "text-muted-foreground")}>
+              {checking ? <Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+              {status}
+            </p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={saving}>
               Huỷ
             </Button>
-            <Button type="submit" className="min-h-11 bg-amber-600 text-white hover:bg-amber-700" disabled={saving}>
+            <Button
+              type="submit"
+              className="min-h-11 bg-amber-600 text-white hover:bg-amber-700"
+              disabled={saving || checking || !canSubmit}
+            >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
               {saving ? "Đang lưu…" : "Gửi cho BTC"}
             </Button>
