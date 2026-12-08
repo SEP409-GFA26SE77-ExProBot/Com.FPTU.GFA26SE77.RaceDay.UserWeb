@@ -157,6 +157,12 @@ export async function listOrganizerSettlements(
 export function getPayoutBanks(): Promise<{ bin: string; name: string }[]> {
   return api.get(`${FINANCE_API}/organizer/banks`);
 }
+export function getRefundBanks(): Promise<{ bin: string; name: string }[]> {
+  return api.get(`${FINANCE_API}/runner/banks`);
+}
+export function verifyRefundBank(bin: string, accountNumber: string): Promise<BankAccountDto> {
+  return api.post(`${FINANCE_API}/runner/bank-account/verify`, { bin, accountNumber });
+}
 export function verifyPayoutBank(bin: string, accountNumber: string): Promise<BankAccountDto> {
   return api.post(`${FINANCE_API}/organizer/bank-account/verify`, { bin, accountNumber });
 }
