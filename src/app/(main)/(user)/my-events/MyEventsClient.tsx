@@ -22,6 +22,7 @@ import { formatDate } from "@/lib/format";
 import {
   getMyEventsCardStatusColor,
   getMyEventsCardStatusLabel,
+  hasEventFinished,
 } from "@/lib/event-lifecycle";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
@@ -86,12 +87,12 @@ function matchesFilter(event: RaceEventListItemDto, filter: FilterKey): boolean 
     case "rejected":
       return key === "rejected";
     case "registration-open":
-      return key === "registration-open";
+      return key === "registration-open" && !hasEventFinished(event, new Date(`${recentRange(1).to}T00:00:00`));
     case "upcoming":
       return ["approved", "registration-open", "closed"].includes(key)
         && (event.date || "").slice(0, 10) >= recentRange(1).to;
     case "ended":
-      return eventEnded(event) || key === "closed" || key === "completed";
+      return hasEventFinished(event, new Date(`${recentRange(1).to}T00:00:00`));
     case "started":
       return eventStarted(event);
     case "approved":
