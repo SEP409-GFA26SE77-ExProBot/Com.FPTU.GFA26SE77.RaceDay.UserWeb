@@ -216,7 +216,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </li>
           <li>
             <strong className="text-foreground">Hoa hồng / phí nền tảng:</strong>{" "}
-            {ledger ? `${ledger.platformFeePercent}%` : "5%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
+            {ledger ? `${ledger.platformFeePercent}%` : "10%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
           </li>
           <li>
             <strong className="text-foreground">Rút tiền BTC:</strong> chỉ từ túi
