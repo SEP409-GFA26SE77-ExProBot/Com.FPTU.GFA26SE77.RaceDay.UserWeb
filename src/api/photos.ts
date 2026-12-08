@@ -1,8 +1,10 @@
 import api from "@/config/axios";
 import type {
+  MyPhotoDisputesPagedDto,
   PagedPhotosDto,
   PhotoDetailDto,
   PhotoDisputeDto,
+  PublicPhotoShareDto,
 } from "@/dto/photo.dto";
 import { resolveStoredFileUrl } from "@/lib/media-url";
 
@@ -21,6 +23,15 @@ function normalizePaged(raw: PagedPhotosDto | null | undefined): PagedPhotosDto 
     pageSize: raw?.pageSize ?? 50,
     total: raw?.total ?? items.length,
   };
+}
+
+export async function getPublicPhotoShare(
+  photoId: string
+): Promise<PublicPhotoShareDto> {
+  const raw = (await api.get(
+    `${PHOTO_API}/public/photos/${photoId}`
+  )) as PublicPhotoShareDto;
+  return withResolvedUrl(raw);
 }
 
 // ─── Authenticated (runner) ────────────────────────────
@@ -64,4 +75,33 @@ export async function createPhotoDispute(
 export async function listMyPhotoDisputes(): Promise<PhotoDisputeDto[]> {
   const raw = await api.get(`${PHOTO_API}/me/disputes`);
   return Array.isArray(raw) ? raw : [];
+}
+
+export async function listMyPhotoDisputesPaged(params: {
+  status?: string | null;
+  kind?: string | null;
+  page?: number;
+  pageSize?: number;
+} = {}): Promise<MyPhotoDisputesPagedDto> {
+  const q = new URLSearchParams();
+  if (params.status) q.set("status", params.status);
+  if (params.kind) q.set("kind", params.kind);
+  q.set("page", String(params.page ?? 1));
+  q.set("pageSize", String(params.pageSize ?? 10));
+  const raw = (await api.get(
+    `${PHOTO_API}/me/disputes/paged?${q.toString()}`,
+  )) as MyPhotoDisputesPagedDto;
+  const items = Array.isArray(raw?.items)
+    ? raw.items.map((item) => ({
+        ...item,
+        photoUrl: item.photoUrl ? resolveStoredFileUrl(item.photoUrl) : null,
+      }))
+    : [];
+  return {
+    items,
+    page: raw?.page ?? 1,
+    pageSize: raw?.pageSize ?? 10,
+    totalCount: raw?.totalCount ?? items.length,
+    openCount: raw?.openCount ?? 0,
+  };
 }

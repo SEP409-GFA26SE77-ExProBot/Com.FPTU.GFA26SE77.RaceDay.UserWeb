@@ -1,7 +1,9 @@
 import api from "@/config/axios";
 import type {
+  ComplaintCategory,
   ComplaintDto,
   ComplaintFilters,
+  ComplaintStatus,
   ComplaintsPageDto,
   CreateComplaintDto,
   ReplyComplaintDto,
@@ -26,12 +28,19 @@ const normalizePage = (data: ComplaintsPageDto): ComplaintsPageDto => ({
 export async function getMyComplaints(
   page = 1,
   pageSize = 10,
+  filters?: {
+    status?: ComplaintStatus | null;
+    category?: ComplaintCategory | null;
+  },
 ): Promise<ComplaintsPageDto> {
-  // Omit eventId and status so the API returns every complaint belonging to the runner.
+  // Omit eventId and status when unset so the API returns every complaint belonging to the runner.
+  const params: Record<string, unknown> = { page, pageSize };
+  if (filters?.status) params.status = filters.status;
+  if (filters?.category) params.category = filters.category;
   return normalizePage(
     await api.get<ComplaintsPageDto, ComplaintsPageDto>(
       `${API}/complaints/mine`,
-      { params: { page, pageSize } },
+      { params },
     ),
   );
 }

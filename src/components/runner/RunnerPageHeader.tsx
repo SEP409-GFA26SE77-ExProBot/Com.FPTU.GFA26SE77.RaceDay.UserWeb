@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Award, CreditCard, Flag, Ticket, User } from "lucide-react";
+import { Award, CreditCard, Flag, Ticket, Trophy, User } from "lucide-react";
 import { Card } from "@/components/ui/card";
 
 const accountLinks = [
@@ -11,6 +11,7 @@ const accountLinks = [
   { href: "/my-registrations", label: "Vé của tôi", icon: Ticket },
   { href: "/registered-events", label: "Giải đã đăng ký", icon: Flag },
   { href: "/payments", label: "Lịch sử thanh toán", icon: CreditCard },
+  { href: "/awards", label: "Giải thưởng", icon: Trophy },
   { href: "/certificates", label: "Chứng nhận", icon: Award },
 ];
 

@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Tabs } from "radix-ui";
 import {
+  Award,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -18,6 +21,7 @@ import {
   type OrganizerLeaderboardPageDto,
 } from "@/api/event-results";
 import type { LeaderboardGender } from "@/dto/leaderboard.dto";
+import OrganizerEventPrizes from "@/components/organizer/OrganizerEventPrizes";
 import { PAGE_SHELL } from "@/lib/page-shell";
 import { toastError, toastSuccess } from "@/lib/toast";
 
@@ -43,6 +47,21 @@ function formatUtc(iso: string | null): string {
 }
 
 export default function OrganizerEventResults({ eventId }: { eventId: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeTab = searchParams.get("tab") === "prizes" ? "prizes" : "leaderboard";
+
+  const changeTab = (next: string) => {
+    const qs = new URLSearchParams(searchParams.toString());
+    if (next === "prizes") qs.set("tab", "prizes");
+    else qs.delete("tab");
+    const q = qs.toString();
+    router.replace(
+      `/organizer/events/${eventId}/results${q ? `?${q}` : ""}`,
+      { scroll: false },
+    );
+  };
+
   const [distances, setDistances] = useState<DistanceOption[]>([]);
   const [distanceId, setDistanceId] = useState<string>("");
   const [gender, setGender] = useState<LeaderboardGender>("All");
@@ -165,11 +184,10 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
               RaceDay · Vận hành giải
             </p>
             <h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
-              Kết quả giải
+              Kết quả giải &amp; Trao giải
             </h1>
             <p className="text-sm leading-relaxed text-slate-600">
-              Xem hạng VĐV đã hoàn thành cự ly giải, lọc theo cự ly rồi công bố để
-              bảng xếp hạng hiện trên trang công bố kết quả chính thức của RaceDay.
+              Xem bảng xếp hạng, công bố kết quả chính thức và quản lý cơ cấu giải thưởng, chốt người nhận giải cùng trạng thái chi trả tiền thưởng cho VĐV.
             </p>
           </div>
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-500 to-red-600 text-white shadow-lg shadow-orange-500/25">
@@ -178,6 +196,28 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
         </div>
       </header>
 
+      <Tabs.Root value={activeTab} onValueChange={changeTab} className="space-y-5">
+        <Tabs.List
+          aria-label="Kết quả và trao giải"
+          className="flex flex-wrap gap-2 border-b border-border pb-2"
+        >
+          <Tabs.Trigger
+            value="leaderboard"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-muted-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-orange-600 data-[state=active]:bg-orange-500/15 data-[state=active]:text-orange-700"
+          >
+            <Trophy className="size-4" aria-hidden="true" />
+            Bảng xếp hạng
+          </Tabs.Trigger>
+          <Tabs.Trigger
+            value="prizes"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-muted-foreground transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-orange-600 data-[state=active]:bg-orange-500/15 data-[state=active]:text-orange-700"
+          >
+            <Award className="size-4" aria-hidden="true" />
+            Trao giải &amp; Chi thưởng
+          </Tabs.Trigger>
+        </Tabs.List>
+
+        <Tabs.Content value="leaderboard" className="space-y-6 focus-visible:outline-none">
       <section className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-[10rem] flex-1 space-y-1 text-xs">
@@ -363,6 +403,12 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
           </>
         )}
       </section>
+        </Tabs.Content>
+
+        <Tabs.Content value="prizes" className="focus-visible:outline-none">
+          <OrganizerEventPrizes eventId={eventId} distances={distances} />
+        </Tabs.Content>
+      </Tabs.Root>
     </div>
   );
 }

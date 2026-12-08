@@ -5,6 +5,7 @@ const authenticated = [
   "/registered-events",
   "/my-events",
   "/payments",
+  "/awards",
   "/wallet",
   "/certificates",
   "/disputes",

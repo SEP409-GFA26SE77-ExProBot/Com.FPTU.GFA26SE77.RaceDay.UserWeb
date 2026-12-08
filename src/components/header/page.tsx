@@ -247,6 +247,14 @@ export default function Header() {
                           Lịch sử thanh toán
                         </Link></DropdownMenu.Item>
                         <DropdownMenu.Item asChild><Link
+                          href="/awards"
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
+                          onClick={closeMenus}
+                        >
+                          <Trophy className="h-4 w-4 text-muted-foreground" />
+                          Giải thưởng &amp; Tiền thưởng
+                        </Link></DropdownMenu.Item>
+                        <DropdownMenu.Item asChild><Link
                           href="/certificates"
                           className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
                           onClick={closeMenus}
@@ -450,6 +458,18 @@ export default function Header() {
                   >
                     <CreditCard className="h-4 w-4 text-muted-foreground" />
                     Lịch sử thanh toán
+                  </Link>
+                  <Link
+                    href="/awards"
+                    onClick={closeMenus}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                      pathname.startsWith("/awards")
+                        ? "bg-orange-500/10 text-orange-700 font-semibold"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/70"
+                    }`}
+                  >
+                    <Trophy className="h-4 w-4 text-muted-foreground" />
+                    Giải thưởng &amp; Tiền thưởng
                   </Link>
                   <Link
                     href="/certificates"
