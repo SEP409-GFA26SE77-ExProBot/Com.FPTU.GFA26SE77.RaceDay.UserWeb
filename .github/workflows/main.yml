@@ -21,7 +21,7 @@ jobs:
         password: ${{ secrets.SERVER_PASSWORD }}
         command_timeout: 15m
         script: |
-          cd /SEP/Com.FPTU.GFA26SE77.RaceDay.UserWeb
+          cd SEP/Com.FPTU.GFA26SE77.RaceDay.UserWeb
           git fetch origin
           git checkout main
           git pull origin main
