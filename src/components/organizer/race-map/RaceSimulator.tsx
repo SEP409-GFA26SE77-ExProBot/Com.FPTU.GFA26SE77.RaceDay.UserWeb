@@ -380,7 +380,7 @@ export default function RaceSimulator() {
     if (!eventId || !distanceId) return;
     if (
       !window.confirm(
-        "Đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ (giờ Việt Nam)?"
+        "Đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ (giờ Việt Nam)? Nếu giải đang mở đăng ký, đăng ký sẽ được đóng."
       )
     ) {
       return;
@@ -402,7 +402,7 @@ export default function RaceSimulator() {
     if (!eventId || !distanceId) return;
     if (
       !window.confirm(
-        "Mở check-in ngay: đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ + 1 giờ (giờ Việt Nam)? Check-in nhân sự mở từ 1 giờ trước giờ xuất phát."
+        "Mở check-in ngay: đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ + 1 giờ (giờ Việt Nam)? Check-in nhân sự mở từ 1 giờ trước giờ xuất phát. Nếu giải đang mở đăng ký, đăng ký sẽ được đóng."
       )
     ) {
       return;
