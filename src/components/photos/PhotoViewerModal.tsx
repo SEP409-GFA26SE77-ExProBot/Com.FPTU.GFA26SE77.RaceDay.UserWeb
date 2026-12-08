@@ -24,6 +24,7 @@ export type PhotoViewerModalProps = {
   bibHint?: string;
   eventName?: string;
   allowAuthActions?: boolean;
+  reportRequiresLogin?: boolean;
   onClose: () => void;
   onReport?: () => void;
 };
@@ -140,6 +141,7 @@ export default function PhotoViewerModal({
   bibHint,
   eventName,
   allowAuthActions = true,
+  reportRequiresLogin = false,
   onClose,
   onReport,
 }: PhotoViewerModalProps) {
@@ -151,6 +153,7 @@ export default function PhotoViewerModal({
       bibHint={bibHint}
       eventName={eventName}
       allowAuthActions={allowAuthActions}
+      reportRequiresLogin={reportRequiresLogin}
       onClose={onClose}
       onReport={onReport}
     />
@@ -162,6 +165,7 @@ function PhotoViewerModalInner({
   bibHint,
   eventName,
   allowAuthActions,
+  reportRequiresLogin,
   onClose,
   onReport,
 }: {
@@ -169,6 +173,7 @@ function PhotoViewerModalInner({
   bibHint?: string;
   eventName?: string;
   allowAuthActions: boolean;
+  reportRequiresLogin: boolean;
   onClose: () => void;
   onReport?: () => void;
 }) {
@@ -483,7 +488,9 @@ function PhotoViewerModalInner({
                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-orange-300 bg-orange-50 px-3 py-2.5 text-xs font-bold text-orange-800 hover:bg-orange-100"
               >
                 <Flag className="h-3.5 w-3.5" />
-                Báo ảnh sai / không phải tôi
+                {reportRequiresLogin
+                  ? "Đăng nhập để khiếu nại / gỡ ảnh"
+                  : "Báo ảnh sai / không phải tôi"}
               </button>
             ) : null}
           </div>

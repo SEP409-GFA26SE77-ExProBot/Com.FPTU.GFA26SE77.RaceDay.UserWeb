@@ -35,6 +35,17 @@ function genderLabel(gender: number | string | undefined): string {
   return "—";
 }
 
+function formatShortDate(iso?: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+}
+
 function displayOrDash(value?: string | null): string {
   const t = value?.trim();
   return t ? t : "Chưa cập nhật";
@@ -110,6 +121,16 @@ export default function EventPackageCheckout() {
     try {
       const fresh = await getPackageCatalog();
       setCatalog(fresh);
+      setSelectedDuration((prev) =>
+        prev
+          ? fresh.durations.find((d) => d.months === prev.months) ?? fresh.durations[0] ?? null
+          : fresh.durations[0] ?? null
+      );
+      setSelectedCapacity((prev) =>
+        prev
+          ? fresh.capacities.find((c) => c.maxParticipants === prev.maxParticipants) ?? fresh.capacities[0] ?? null
+          : fresh.capacities[0] ?? null
+      );
       promos = fresh.promoCodes ?? [];
     } catch {
       /* giữ catalog cũ nếu refresh fail */
@@ -344,68 +365,92 @@ export default function EventPackageCheckout() {
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Thời hạn gói
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                {(catalog?.durations ?? []).map((d) => {
-                  const active = selectedDuration?.months === d.months;
-                  return (
-                    <button
-                      key={d.months}
-                      type="button"
-                      onClick={() => setSelectedDuration(d)}
-                      className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
-                        active
-                          ? "border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20"
-                          : "border-border hover:border-orange-500/30"
-                      }`}
-                    >
-                      <span className="block font-bold text-foreground">
-                        {d.name?.trim() || `${d.months} tháng`}
-                      </span>
-                      <span
-                        className={`text-xs ${active ? "font-semibold text-orange-600" : "text-muted-foreground"}`}
+              {(catalog?.durations ?? []).length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  Hiện chưa có gói thời hạn đang mở bán. Vui lòng thử lại sau.
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {(catalog?.durations ?? []).map((d) => {
+                    const active = selectedDuration?.months === d.months;
+                    const untilLabel = formatShortDate(d.effectiveToUtc);
+                    return (
+                      <button
+                        key={d.months}
+                        type="button"
+                        onClick={() => setSelectedDuration(d)}
+                        className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
+                          active
+                            ? "border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20"
+                            : "border-border hover:border-orange-500/30"
+                        }`}
                       >
-                        {formatPrice(d.price)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <span className="block font-bold text-foreground">
+                          {d.name?.trim() || `${d.months} tháng`}
+                        </span>
+                        <span
+                          className={`block text-xs ${active ? "font-semibold text-orange-600" : "text-muted-foreground"}`}
+                        >
+                          {formatPrice(d.price)}
+                        </span>
+                        {untilLabel && (
+                          <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                            Đến {untilLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div>
               <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 <Users className="h-3 w-3" /> Quy mô VĐV
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                {(catalog?.capacities ?? []).map((c) => {
-                  const active =
-                    selectedCapacity?.maxParticipants === c.maxParticipants;
-                  return (
-                    <button
-                      key={c.maxParticipants}
-                      type="button"
-                      onClick={() => setSelectedCapacity(c)}
-                      className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
-                        active
-                          ? "border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20"
-                          : "border-border hover:border-orange-500/30"
-                      }`}
-                    >
-                      <span className="block font-bold text-foreground">
-                        {c.name?.trim() ||
-                          `${c.maxParticipants.toLocaleString("vi-VN")} VĐV`}
-                      </span>
-                      <span
-                        className={`text-xs ${active ? "font-semibold text-orange-600" : "text-muted-foreground"}`}
+              {(catalog?.capacities ?? []).length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                  Hiện chưa có mức quy mô VĐV đang mở bán. Vui lòng thử lại sau.
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {(catalog?.capacities ?? []).map((c) => {
+                    const active =
+                      selectedCapacity?.maxParticipants === c.maxParticipants;
+                    const untilLabel = formatShortDate(c.effectiveToUtc);
+                    return (
+                      <button
+                        key={c.maxParticipants}
+                        type="button"
+                        onClick={() => setSelectedCapacity(c)}
+                        className={`rounded-xl border px-3 py-2.5 text-left text-sm transition-all ${
+                          active
+                            ? "border-orange-500 bg-orange-500/10 ring-2 ring-orange-500/20"
+                            : "border-border hover:border-orange-500/30"
+                        }`}
                       >
-                        {c.addOnFee > 0
-                          ? `+${formatPrice(c.addOnFee)}`
-                          : "Đã bao gồm"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <span className="block font-bold text-foreground">
+                          {c.name?.trim() ||
+                            `${c.maxParticipants.toLocaleString("vi-VN")} VĐV`}
+                        </span>
+                        <span
+                          className={`block text-xs ${active ? "font-semibold text-orange-600" : "text-muted-foreground"}`}
+                        >
+                          {c.addOnFee > 0
+                            ? `+${formatPrice(c.addOnFee)}`
+                            : "Đã bao gồm"}
+                        </span>
+                        {untilLabel && (
+                          <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                            Đến {untilLabel}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         </div>

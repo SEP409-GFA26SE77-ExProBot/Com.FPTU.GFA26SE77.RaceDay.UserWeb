@@ -41,6 +41,8 @@ export interface OrganizerDistancesDetailDto {
     byDistanceName?: Record<string, DistancePricingDto>;
     phases?: (DistancePriceTypeDto & { pricesByDistanceName?: Record<string, number> })[];
   } | null;
+  registrationOpensAtUtc?: string | null;
+  registrationClosesAtUtc?: string | null;
 }
 
 export interface ReplaceEventDistancesRequest {

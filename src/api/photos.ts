@@ -25,6 +25,11 @@ function normalizePaged(raw: PagedPhotosDto | null | undefined): PagedPhotosDto 
   };
 }
 
+export async function getPublicPhotoEventIds(): Promise<string[]> {
+  const raw = await api.get(`${PHOTO_API}/public/event-ids`);
+  return Array.isArray(raw) ? raw.map((x) => String(x)) : [];
+}
+
 export async function getPublicPhotoShare(
   photoId: string
 ): Promise<PublicPhotoShareDto> {

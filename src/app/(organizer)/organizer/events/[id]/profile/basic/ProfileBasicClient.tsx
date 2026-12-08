@@ -33,7 +33,6 @@ import { composeLocation, splitLocation } from "@/lib/vn-provinces";
 import {
   canEditProfile,
   localInputToUtcIso,
-  statusKey,
   utcToLocalInput,
 } from "../_shared";
 
@@ -258,28 +257,34 @@ export default function ProfileBasicClient() {
       }
     }
 
-    if (closingTimeInvalid) {
-      toastError(REGISTRATION_ORDER_ERROR);
-      return;
-    }
-    if (date) {
-      const raceStart = new Date(`${date}T00:00:00`);
-      if (opensIso && new Date(opensIso) >= raceStart) {
-        toastError("Mở đăng ký phải trước ngày tổ chức giải.");
+    if (editable) {
+      if (Boolean(opensIso) !== Boolean(closesIso)) {
+        toastError("Vui lòng nhập đầy đủ cả thời điểm mở và thời điểm đóng đăng ký.");
         return;
       }
-      if (closesIso && new Date(closesIso) >= raceStart) {
-        toastError("Đóng đăng ký phải trước ngày tổ chức giải.");
+      if (closingTimeInvalid) {
+        toastError(REGISTRATION_ORDER_ERROR);
         return;
       }
-    }
-    if (
-      closesIso &&
-      event.packageExpiresAtUtc &&
-      new Date(closesIso) > new Date(event.packageExpiresAtUtc)
-    ) {
-      toastError("Đóng ĐK không được sau hạn gói tổ chức.");
-      return;
+      if (date) {
+        const raceStart = new Date(`${date}T00:00:00`);
+        if (opensIso && new Date(opensIso) >= raceStart) {
+          toastError("Mở đăng ký phải trước ngày tổ chức giải.");
+          return;
+        }
+        if (closesIso && new Date(closesIso) >= raceStart) {
+          toastError("Đóng đăng ký phải trước ngày tổ chức giải.");
+          return;
+        }
+      }
+      if (
+        closesIso &&
+        event.packageExpiresAtUtc &&
+        new Date(closesIso) > new Date(event.packageExpiresAtUtc)
+      ) {
+        toastError("Đóng ĐK không được sau hạn gói tổ chức.");
+        return;
+      }
     }
 
     const hasBank =
@@ -330,6 +335,9 @@ export default function ProfileBasicClient() {
           clearEndDate: !endDate,
           description: description.trim() || undefined,
           bannerImage: bannerImage || undefined,
+          setRegistrationWindow: true,
+          registrationOpensAtUtc: opensIso,
+          registrationClosesAtUtc: closesIso,
           ...(event.packagePurchaseId
             ? {}
             : { totalRunners: totalRunners || undefined }),
@@ -367,11 +375,6 @@ export default function ProfileBasicClient() {
         });
       }
 
-      await updateEventProfile(eventId, {
-        setRegistrationWindow: true,
-        registrationOpensAtUtc: opensIso,
-        registrationClosesAtUtc: closesIso,
-      });
       const refreshed = await getEventById(eventId);
       setEvent(refreshed);
       toastSuccess("Đã lưu thông tin cơ bản.");
@@ -430,8 +433,9 @@ export default function ProfileBasicClient() {
 
   const editable = canEditProfile(event.status);
   const bannerUrl = bannerImage ? mediaDisplayUrl(bannerImage) : null;
-  const canEditWindow =
-    !["suspended", "cancelled", "completed"].includes(statusKey(event.status));
+  // Thời điểm mở/đóng đăng ký chỉ được chỉnh khi giải còn Draft/Rejected
+  // để bảo toàn tính nhất quán với các đợt giá vé và hồ sơ đã gửi/được Manager duyệt.
+  const canEditWindow = editable;
 
   return (
     <div className="space-y-6">
@@ -622,14 +626,31 @@ export default function ProfileBasicClient() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-border/60 bg-card p-5 shadow-sm lg:col-span-2">
+        <section
+          id="registration-window"
+          className="rounded-2xl border border-border/60 bg-card p-5 shadow-sm lg:col-span-2 scroll-mt-24"
+        >
           <h2 className="mb-3 text-sm font-bold">Lịch mở / đóng đăng ký</h2>
           <p className="mb-3 text-xs text-muted-foreground">
+            Bắt buộc nhập đủ cả thời điểm mở và đóng trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
             Job hệ thống tự mở ĐK khi tới giờ (giải đã Approved) và tự đóng khi tới hạn.
             Mở/đóng ĐK phải trước ngày tổ chức; đóng sau mở; không sau hạn gói.
           </p>
+          {!canEditWindow && (
+            <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+              Lịch mở/đóng đăng ký đã được khóa sau khi gửi duyệt để giữ đúng các đợt giá vé đã công bố.
+              Nếu cần mở hoặc đóng đột xuất, sử dụng nút Mở/Đóng ĐK tại mục{" "}
+              <Link
+                href={`/organizer/events/${eventId}/profile/open-registration`}
+                className="font-semibold text-orange-600 hover:underline"
+              >
+                Hồ sơ · gửi duyệt
+              </Link>
+              .
+            </p>
+          )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Mở đăng ký" htmlFor="registration-opens-at">
+            <Field label="Mở đăng ký" htmlFor="registration-opens-at" required>
               <input
                 id="registration-opens-at"
                 type="datetime-local"
@@ -640,7 +661,7 @@ export default function ProfileBasicClient() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Đóng đăng ký" htmlFor="registration-closes-at">
+            <Field label="Đóng đăng ký" htmlFor="registration-closes-at" required>
               <input
                 id="registration-closes-at"
                 type="datetime-local"
@@ -739,6 +760,7 @@ export default function ProfileBasicClient() {
                     type="text"
                     value={bankName}
                     onChange={(e) => setBankName(e.target.value)}
+                    disabled={!editable}
                     className={inputClass}
                   />
                 </Field>
@@ -747,6 +769,7 @@ export default function ProfileBasicClient() {
                     type="text"
                     value={accountNumber}
                     onChange={(e) => setAccountNumber(e.target.value)}
+                    disabled={!editable}
                     className={inputClass}
                   />
                 </Field>
@@ -755,6 +778,7 @@ export default function ProfileBasicClient() {
                     type="text"
                     value={accountHolder}
                     onChange={(e) => setAccountHolder(e.target.value)}
+                    disabled={!editable}
                     className={inputClass}
                   />
                 </Field>
@@ -763,6 +787,7 @@ export default function ProfileBasicClient() {
                     type="text"
                     value={branch}
                     onChange={(e) => setBranch(e.target.value)}
+                    disabled={!editable}
                     placeholder="Đà Nẵng, Hà Nội,…"
                     className={inputClass}
                   />
@@ -773,6 +798,7 @@ export default function ProfileBasicClient() {
                       type="text"
                       value={transferNote}
                       onChange={(e) => setTransferNote(e.target.value)}
+                      disabled={!editable}
                       placeholder="Giai ngan BTC + ten giải"
                       className={inputClass}
                     />

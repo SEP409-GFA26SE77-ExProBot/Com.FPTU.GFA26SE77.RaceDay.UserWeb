@@ -1,6 +1,6 @@
 "use client";
 
-import { getAuthUser } from "@/stores/auth-store";
+import { useAuthStore } from "@/stores/auth-store";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,7 +20,7 @@ import { getEvents, getMyRegistrations } from "@/api/events";
 import {
   createPhotoDispute,
   getPhotoDetail,
-  getPublicPhotoShare,
+  getPublicPhotoEventIds,
   listMyPhotoDisputes,
   searchPhotos,
 } from "@/api/photos";
@@ -39,10 +39,14 @@ import PhotoViewerModal from "@/components/photos/PhotoViewerModal";
 
 const PAGE_SIZE = 10;
 
-/** Giải đã diễn ra hoặc đang diễn ra (mới có ảnh), bỏ giải đã huỷ. */
-function eventHasPhotos(ev: RaceEventListItemDto): boolean {
+/** Giải đã diễn ra/đang diễn ra HOẶC thực sự đã có ảnh publish, bỏ giải đã huỷ. */
+function eventHasPhotos(
+  ev: RaceEventListItemDto,
+  photoEventIds: Set<string>
+): boolean {
   const st = (ev.status || "").toLowerCase();
   if (st.includes("cancel")) return false;
+  if (photoEventIds.has(ev.id)) return true;
   return isEventStarted(ev) || isEventEnded(ev);
 }
 
@@ -64,9 +68,10 @@ function PhotosInner() {
     Number.parseInt(searchParams.get("page") || "1", 10) || 1
   );
 
-  const loggedIn = Boolean(getAuthUser());
+  const loggedIn = useAuthStore((s) => Boolean(s.user));
   const [regs, setRegs] = useState<RegistrationDto[]>([]);
   const [allEvents, setAllEvents] = useState<RaceEventListItemDto[]>([]);
+  const [photoEventIds, setPhotoEventIds] = useState<string[]>([]);
   const [loadingRegs, setLoadingRegs] = useState(true);
 
   const [eventId, setEventId] = useState(eventFromUrl);
@@ -117,13 +122,25 @@ function PhotosInner() {
     return Array.from(map.values());
   }, [bibOptions]);
 
+  const photoEventIdSet = useMemo(
+    () => new Set(photoEventIds),
+    [photoEventIds]
+  );
+
   const otherEventOptions = useMemo(() => {
     const mySet = new Set(myEventOptions.map((o) => o.eventId));
     return allEvents
-      .filter((ev) => ev?.id && !mySet.has(ev.id) && eventHasPhotos(ev))
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
+      .filter(
+        (ev) => ev?.id && !mySet.has(ev.id) && eventHasPhotos(ev, photoEventIdSet)
+      )
+      .sort((a, b) => {
+        const aHas = photoEventIdSet.has(a.id) ? 1 : 0;
+        const bHas = photoEventIdSet.has(b.id) ? 1 : 0;
+        if (aHas !== bHas) return bHas - aHas;
+        return (b.date || "").localeCompare(a.date || "");
+      })
       .map((ev) => ({ eventId: ev.id, eventName: ev.name || "Giải chạy" }));
-  }, [allEvents, myEventOptions]);
+  }, [allEvents, myEventOptions, photoEventIdSet]);
 
   const selectedEventName = useMemo(() => {
     const hit =
@@ -136,17 +153,21 @@ function PhotosInner() {
     let cancelled = false;
     Promise.all([
       getEvents().catch(() => [] as RaceEventListItemDto[]),
+      getPublicPhotoEventIds().catch(() => [] as string[]),
       loggedIn ? getMyRegistrations() : Promise.resolve([] as RegistrationDto[]),
       loggedIn
         ? listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[])
         : Promise.resolve([] as PhotoDisputeDto[]),
     ])
-      .then(([events, list, disputes]) => {
+      .then(([events, eventIdsWithPhotos, list, disputes]) => {
         if (cancelled) return;
         const withBib = (Array.isArray(list) ? list : []).filter((r) =>
           Boolean(r.bibNumber)
         );
         setAllEvents(Array.isArray(events) ? events : []);
+        setPhotoEventIds(
+          Array.isArray(eventIdsWithPhotos) ? eventIdsWithPhotos : []
+        );
         setRegs(withBib);
         setMyDisputes(Array.isArray(disputes) ? disputes : []);
         setError(null);
@@ -177,49 +198,29 @@ function PhotosInner() {
     };
   }, [loggedIn, bibFromUrl, eventFromUrl]);
 
-  // Hỗ trợ deep-link ?photoId=... khi mở từ link chia sẻ (kể cả khi chưa đăng nhập)
+  // Hỗ trợ deep-link ?photoId=... khi mở từ link chia sẻ (công khai, không cần đăng nhập)
   useEffect(() => {
     if (!photoIdFromUrl) return;
     let cancelled = false;
-    if (loggedIn) {
-      getPhotoDetail(photoIdFromUrl)
-        .then((detail) => {
-          if (cancelled) return;
-          setViewPhoto(detail);
-          if (detail.eventId) setEventId((cur) => cur || detail.eventId);
-          const firstBib = detail.tags?.[0]?.bib;
-          if (firstBib) setBib((cur) => cur || firstBib);
-        })
-        .catch(() => undefined);
-    } else {
-      Promise.all([
-        getPublicPhotoShare(photoIdFromUrl),
-        getEvents().catch(() => [] as RaceEventListItemDto[]),
-      ])
-        .then(([pub, events]) => {
-          if (cancelled) return;
-          if (Array.isArray(events)) setAllEvents(events);
-          setViewPhoto({
-            id: pub.id,
-            eventId: pub.eventId,
-            url: pub.url,
-            status: "matched",
-            tags: (pub.bibs ?? []).map((b) => ({
-              bib: b,
-              confidence: 1,
-              source: "public",
-            })),
-            createdAtUtc: "",
-          });
-          if (pub.eventId) setEventId((cur) => cur || pub.eventId);
-          if (pub.bibs?.[0]) setBib((cur) => cur || pub.bibs[0]);
-        })
-        .catch(() => undefined);
-    }
+    getPhotoDetail(photoIdFromUrl)
+      .then((detail) => {
+        if (cancelled) return;
+        setViewPhoto(detail);
+        if (detail.eventId) setEventId((cur) => cur || detail.eventId);
+        const firstBib = detail.tags?.[0]?.bib;
+        if (firstBib) setBib((cur) => cur || firstBib);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          toastError(
+            getApiErrorMessage(e, "Ảnh không tồn tại hoặc đã bị ẩn.")
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [loggedIn, photoIdFromUrl]);
+  }, [photoIdFromUrl]);
 
   const runSearch = useCallback(
     async (
@@ -399,13 +400,19 @@ function PhotosInner() {
     }
   };
 
-  /** Khiếu nại ảnh cần đăng nhập (để nhận phản hồi); xem / tải ảnh thì không. */
-  const goLoginToReport = () => {
+  const buildLoginUrl = (targetPhotoId?: string) => {
     const qs = new URLSearchParams();
     if (eventId) qs.set("eventId", eventId);
     if (bib) qs.set("bib", bib);
+    const pid = targetPhotoId || photoIdFromUrl;
+    if (pid) qs.set("photoId", pid);
     const from = `/photos${qs.toString() ? `?${qs.toString()}` : ""}`;
-    router.push(`/login?from=${encodeURIComponent(from)}`);
+    return `/login?from=${encodeURIComponent(from)}`;
+  };
+
+  /** Khiếu nại ảnh cần đăng nhập (để nhận phản hồi); tìm / xem / tải / chia sẻ thì không. */
+  const goLoginToReport = (targetPhotoId?: string) => {
+    router.push(buildLoginUrl(targetPhotoId));
   };
 
   const viewedEventName =
@@ -434,19 +441,20 @@ function PhotosInner() {
           Tìm ảnh theo BIB
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Chọn giải và nhập số BIB để xem ảnh sự kiện, không cần đăng nhập.
-          Chỉ hiển thị ảnh đã sẵn sàng xem — ảnh đang xử lý sẽ xuất hiện sau khi
-          BTC hoàn tất.
+          Chọn giải và nhập số BIB để tìm, xem, tải ảnh lẻ/ZIP và chia sẻ mà
+          không cần đăng nhập. Chỉ hiển thị ảnh đã sẵn sàng — ảnh đang xử lý
+          sẽ xuất hiện sau khi BTC hoàn tất.
         </p>
         {!loggedIn ? (
           <p className="mt-2 text-sm text-muted-foreground">
             <Link
-              href="/login?from=/photos"
+              href={buildLoginUrl()}
               className="font-semibold text-orange-600 hover:underline"
             >
               Đăng nhập
             </Link>{" "}
-            để chọn nhanh BIB của bạn và gửi khiếu nại ảnh.
+            chỉ khi bạn muốn chọn nhanh BIB đã đăng ký hoặc gửi khiếu nại / yêu
+            cầu gỡ ảnh.
           </p>
         ) : null}
       </div>
@@ -776,6 +784,7 @@ function PhotosInner() {
         photo={viewPhoto}
         bibHint={bib}
         eventName={viewedEventName || selectedEventName}
+        reportRequiresLogin={!loggedIn}
         onClose={() => {
           setViewPhoto(null);
           if (photoIdFromUrl) {
@@ -788,8 +797,9 @@ function PhotosInner() {
         onReport={() => {
           if (!viewPhoto) return;
           if (!loggedIn) {
+            const pid = viewPhoto.id;
             setViewPhoto(null);
-            goLoginToReport();
+            goLoginToReport(pid);
             return;
           }
           setDisputePhoto(viewPhoto);
