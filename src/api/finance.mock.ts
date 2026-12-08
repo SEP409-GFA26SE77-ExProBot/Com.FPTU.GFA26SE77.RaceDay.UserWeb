@@ -247,26 +247,9 @@ export async function createRefundRequestMock(
   }
 
   const amount = body.amount && body.amount > 0 ? body.amount : 500_000;
-  if (body.eventId) {
-    const ledgers = getLedgers();
-    const idx = ledgers.findIndex((e) => e.eventId === body.eventId);
-    if (idx >= 0) {
-      const b = ledgers[idx];
-      const next: EventLedgerDto = {
-        ...b,
-        refundedTotal: b.refundedTotal + amount,
-        escrowHeld: Math.max(0, b.escrowHeld - amount),
-        availableToWithdraw: Math.max(0, b.availableToWithdraw - amount),
-        netToOrganizer: Math.max(0, b.netToOrganizer - amount),
-      };
-      const nextLedgers = [...ledgers];
-      nextLedgers[idx] = next;
-      saveLedgers(nextLedgers);
-    }
-  }
-
   const row: RefundRequestDto = {
     id: `rf-${Date.now()}`,
+    bankAccount: { ...body.bankAccount },
     paymentId: body.paymentId,
     registrationId: "",
     eventId: body.eventId,
@@ -310,4 +293,13 @@ export async function getRefundQuoteMock(
       "Mock: không hoàn lý do cá nhân. Chỉ yêu cầu hoàn khi lỗi hệ thống.",
     daysUntilEvent: 120,
   };
+}
+
+export async function saveRefundBankAccountMock(id: string, bankAccount: BankAccountDto): Promise<RefundRequestDto> {
+  const list = await listMyRefundsMock();
+  const row = list.find((r) => r.id === id);
+  if (!row || row.status !== "requested") throw new Error("Yêu cầu không còn chờ duyệt.");
+  const next = { ...row, bankAccount: { ...bankAccount }, updatedAt: new Date().toISOString() };
+  writeJson(LS_REFUNDS, list.map((r) => r.id === id ? next : r));
+  return next;
 }
