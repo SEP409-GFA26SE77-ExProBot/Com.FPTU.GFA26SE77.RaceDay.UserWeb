@@ -50,4 +50,20 @@ export interface PhotoDisputeDto {
   reviewedAtUtc?: string | null;
   /** "wrong-tag" | "removal" (yêu cầu gỡ ảnh) */
   kind?: string;
+  photoUrl?: string | null;
+}
+
+export interface MyPhotoDisputesPagedDto {
+  items: PhotoDisputeDto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  openCount: number;
+}
+
+export interface PublicPhotoShareDto {
+  id: string;
+  eventId: string;
+  url: string;
+  bibs: string[];
 }

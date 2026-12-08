@@ -23,7 +23,7 @@ import {
 } from "@/api/finance";
 import { PaymentDto, PaymentStatusDto } from "@/dto/payment.dto";
 import { RegistrationDto } from "@/dto/event.dto";
-import type { RefundRequestDto } from "@/dto/finance.dto";
+import type { BankAccountDto, RefundRequestDto } from "@/dto/finance.dto";
 import {
   formatDateTime,
   formatPrice,
@@ -137,6 +137,24 @@ type RefundDetailView = {
   refund: RefundRequestDto;
 };
 
+function prefillBankFromPayment(p: Row): { bank: BankAccountDto; prefilled: boolean } {
+  const num = (p.counterAccountNumber || "").replace(/\D/g, "");
+  const bin = (p.counterAccountBankId || "").replace(/\D/g, "");
+  const holder = (p.counterAccountName || "").trim();
+  if (!num && !bin) {
+    return { bank: { ...emptyRefundBank }, prefilled: false };
+  }
+  return {
+    bank: {
+      bankName: "",
+      accountNumber: num,
+      accountHolderName: holder,
+      bin: bin.length === 6 ? bin : "",
+    },
+    prefilled: Boolean(num || bin),
+  };
+}
+
 export default function PaymentsHistoryPage() {
   const [boot, setBoot] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -148,7 +166,9 @@ export default function PaymentsHistoryPage() {
   const [refundDetail, setRefundDetail] = useState<RefundDetailView | null>(null);
   const [refundReasonDetail, setRefundReasonDetail] = useState("");
   const [refundBank, setRefundBank] = useState({ ...emptyRefundBank });
+  const [payOsPrefill, setPayOsPrefill] = useState(false);
   const [detailBank, setDetailBank] = useState({ ...emptyRefundBank });
+  const [detailPayOsPrefill, setDetailPayOsPrefill] = useState(false);
   const [bankError, setBankError] = useState<string | null>(null);
   const [refundFiles, setRefundFiles] = useState<File[]>([]);
   const [refundError, setRefundError] = useState<string | null>(null);
@@ -274,8 +294,10 @@ export default function PaymentsHistoryPage() {
   }, [items, filter, refundByPayment]);
 
   const openRefund = (row: Row) => {
+    const initial = prefillBankFromPayment(row);
     setRefundTarget(row);
-    setRefundBank({ ...emptyRefundBank });
+    setRefundBank(initial.bank);
+    setPayOsPrefill(initial.prefilled);
     setRefundReasonDetail("");
     setRefundFiles([]);
     setRefundError(null);
@@ -575,7 +597,14 @@ export default function PaymentsHistoryPage() {
                               onClick={(event) => {
                                 refundDetailTriggerRef.current =
                                   event.currentTarget;
-                                setDetailBank(existingRefund.bankAccount ?? { ...emptyRefundBank });
+                                if (existingRefund.bankAccount) {
+                                  setDetailBank(existingRefund.bankAccount);
+                                  setDetailPayOsPrefill(false);
+                                } else {
+                                  const initial = prefillBankFromPayment(p);
+                                  setDetailBank(initial.bank);
+                                  setDetailPayOsPrefill(initial.prefilled);
+                                }
                                 setBankError(null);
                                 setRefundDetail({
                                   payment: p,
@@ -825,10 +854,27 @@ export default function PaymentsHistoryPage() {
                         )}
                       </div>
 
-                      {refundDetail.refund.status === "requested" ? (
+                      {refundDetail.refund.status === "requested" &&
+                      refundDetail.payment.status === "refunded" ? (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                          Giao dịch này đã được ghi nhận hoàn tiền trên cổng
+                          thanh toán; không cần bổ sung tài khoản nhận hoàn. Nếu
+                          trạng thái yêu cầu chưa đồng bộ, vui lòng liên hệ
+                          BTC/Manager.
+                        </div>
+                      ) : refundDetail.refund.status === "requested" ? (
                         <div className="space-y-3">
-                          <RefundBankAccountFields value={detailBank} onChange={setDetailBank}
-                            disabled={Boolean(refundBusyId)} idPrefix="refund-detail-bank" />
+                          <RefundBankAccountFields
+                            value={detailBank}
+                            onChange={setDetailBank}
+                            disabled={Boolean(refundBusyId)}
+                            idPrefix="refund-detail-bank"
+                            prefillHint={
+                              detailPayOsPrefill
+                                ? "Đã tự động điền thông tin tài khoản đối ứng từ giao dịch PayOS — vui lòng kiểm tra lại và bổ sung tên chủ tài khoản."
+                                : null
+                            }
+                          />
                           {bankError ? <p role="alert" className="text-sm text-red-700">{bankError}</p> : null}
                           <Button type="button" onClick={() => void saveDetailBank()}
                             disabled={Boolean(refundBusyId) || !isRefundBankReady(detailBank)} className="min-h-11">
@@ -946,8 +992,17 @@ export default function PaymentsHistoryPage() {
               </div>
             </div>
 
-            <RefundBankAccountFields value={refundBank} onChange={setRefundBank}
-              disabled={Boolean(refundBusyId)} idPrefix="refund-bank" />
+            <RefundBankAccountFields
+              value={refundBank}
+              onChange={setRefundBank}
+              disabled={Boolean(refundBusyId)}
+              idPrefix="refund-bank"
+              prefillHint={
+                payOsPrefill
+                  ? "Đã tự động điền thông tin tài khoản đối ứng từ giao dịch PayOS — vui lòng kiểm tra lại và bổ sung tên chủ tài khoản."
+                  : null
+              }
+            />
 
             <div className="space-y-1.5">
               <Label htmlFor="refund-reason-detail" className="text-sm font-bold">

@@ -53,6 +53,9 @@ export interface PaymentDto extends VietQrFields {
   fullName?: string;
   eventId?: string;
   bibNumber?: string;
+  counterAccountBankId?: string | null;
+  counterAccountNumber?: string | null;
+  counterAccountName?: string | null;
 }
 
 export interface PaymentStatusDto {

@@ -6,6 +6,8 @@ export interface PackageDurationOption {
   name?: string;
   months: number;
   price: number;
+  effectiveFromUtc?: string | null;
+  effectiveToUtc?: string | null;
 }
 
 export interface PackageCapacityOption {
@@ -13,6 +15,8 @@ export interface PackageCapacityOption {
   name?: string;
   maxParticipants: number;
   addOnFee: number;
+  effectiveFromUtc?: string | null;
+  effectiveToUtc?: string | null;
 }
 
 /** Mã KM do Admin hệ thống tạo — Active + chưa hết hạn */

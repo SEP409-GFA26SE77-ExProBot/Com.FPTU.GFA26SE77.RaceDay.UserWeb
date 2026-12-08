@@ -1,661 +1,127 @@
-"use client";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { resolveStoredFileUrl } from "@/lib/media-url";
+import { backendOrigin } from "@/lib/server-auth";
+import PhotosClient from "./PhotosClient";
 
-import { getAuthUser } from "@/stores/auth-store";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import {
-  AlertCircle,
-  Camera,
-  Download,
-  Eye,
-  Flag,
-  Loader2,
-  Search,
-  Ticket,
-} from "lucide-react";
-import { getEvents, getMyRegistrations } from "@/api/events";
-import {
-  createPhotoDispute,
-  listMyPhotoDisputes,
-  searchPhotos,
-} from "@/api/photos";
-import type { RaceEventListItemDto, RegistrationDto } from "@/dto/event.dto";
-import type { PhotoDisputeDto, PhotoListItemDto } from "@/dto/photo.dto";
-import { downloadPhotoById } from "@/lib/download-photo";
-import { isEventEnded, isEventStarted } from "@/lib/event-lifecycle";
-import { getApiErrorMessage } from "@/lib/error";
-import { mediaDisplayUrl } from "@/lib/media-url";
-import { PAGE_SHELL } from "@/lib/page-shell";
-import { toastError, toastSuccess } from "@/lib/toast";
-import PageLoading from "@/components/ui/PageLoading";
-import Pagination from "@/components/ui/Pagination";
-import PhotoDisputeModal from "@/components/photos/PhotoDisputeModal";
-import PhotoViewerModal from "@/components/photos/PhotoViewerModal";
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const PAGE_SIZE = 10;
+type SearchParams = Promise<{
+  eventId?: string;
+  bib?: string;
+  photoId?: string;
+  page?: string;
+}>;
 
-type EventOption = { id: string; name: string };
-
-/** Giải đã diễn ra hoặc đang diễn ra (mới có ảnh), bỏ giải đã huỷ. */
-function eventHasPhotos(ev: RaceEventListItemDto): boolean {
-  const st = (ev.status || "").toLowerCase();
-  if (st.includes("cancel")) return false;
-  return isEventStarted(ev) || isEventEnded(ev);
-}
-
-type BibOption = {
-  key: string;
+type PublicPhotoShare = {
+  id: string;
   eventId: string;
-  eventName: string;
-  bibNumber: string;
+  url: string;
+  bibs?: string[];
 };
 
-function PhotosInner() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const bibFromUrl = (searchParams.get("bib") || "").trim();
-  const eventFromUrl = (searchParams.get("eventId") || "").trim();
-  const pageFromUrl = Math.max(
-    1,
-    Number.parseInt(searchParams.get("page") || "1", 10) || 1
-  );
+type PublicEventSummary = {
+  id?: string;
+  name?: string;
+  title?: string;
+};
 
-  const loggedIn = Boolean(getAuthUser());
-  const [regs, setRegs] = useState<RegistrationDto[]>([]);
-  const [publicEvents, setPublicEvents] = useState<RaceEventListItemDto[]>([]);
-  const [loadingRegs, setLoadingRegs] = useState(true);
+async function fetchJsonSafe<T>(url: string): Promise<T | null> {
+  try {
+    const res = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
 
-  const [eventId, setEventId] = useState(eventFromUrl);
-  const [bib, setBib] = useState(bibFromUrl);
-  const [page, setPage] = useState(pageFromUrl);
-  const [photos, setPhotos] = useState<PhotoListItemDto[]>([]);
-  const [total, setTotal] = useState(0);
-  const [searching, setSearching] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [disputePhoto, setDisputePhoto] = useState<PhotoListItemDto | null>(
-    null
-  );
-  const [viewPhoto, setViewPhoto] = useState<PhotoListItemDto | null>(null);
-  const [reporting, setReporting] = useState(false);
-  const [myDisputes, setMyDisputes] = useState<PhotoDisputeDto[]>([]);
+async function resolvePublicRequestOrigin(): Promise<string> {
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+  if (configured) return configured;
+  try {
+    const h = await headers();
+    const host = h.get("x-forwarded-host") || h.get("host") || "";
+    const proto = h.get("x-forwarded-proto") || "https";
+    if (host) return `${proto}://${host}`;
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}): Promise<Metadata> {
+  const sp = await searchParams;
+  const photoId = (sp.photoId || "").trim();
+  const bibHint = (sp.bib || "").trim();
+  let eventId = (sp.eventId || "").trim();
 
-  const bibOptions = useMemo((): BibOption[] => {
-    const map = new Map<string, BibOption>();
-    for (const r of regs) {
-      const b = (r.bibNumber || "").trim();
-      if (!b || !r.eventId) continue;
-      const key = `${r.eventId}:${b.toUpperCase()}`;
-      if (!map.has(key)) {
-        map.set(key, {
-          key,
-          eventId: r.eventId,
-          eventName: r.eventName || "Giải",
-          bibNumber: b,
-        });
-      }
-    }
-    return Array.from(map.values());
-  }, [regs]);
+  const origin = backendOrigin();
+  const photo =
+    origin && UUID_RE.test(photoId)
+      ? await fetchJsonSafe<PublicPhotoShare>(
+          `${origin}/api/v1/photo/public/photos/${photoId}`,
+        )
+      : null;
 
-  /** Giải của tôi (có BIB) trước, sau đó các giải công khai đã/đang diễn ra. */
-  const myEventOptions = useMemo((): EventOption[] => {
-    const map = new Map<string, EventOption>();
-    for (const o of bibOptions) {
-      if (!map.has(o.eventId)) map.set(o.eventId, { id: o.eventId, name: o.eventName });
-    }
-    return Array.from(map.values());
-  }, [bibOptions]);
-
-  const otherEventOptions = useMemo((): EventOption[] => {
-    const mine = new Set(myEventOptions.map((o) => o.id));
-    return publicEvents
-      .filter((ev) => ev.id && !mine.has(ev.id) && eventHasPhotos(ev))
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
-      .map((ev) => ({ id: ev.id, name: ev.name || "Giải" }));
-  }, [publicEvents, myEventOptions]);
-
-  const selectedEventName = useMemo(() => {
-    const hit = [...myEventOptions, ...otherEventOptions].find(
-      (o) => o.id === eventId
-    );
-    return hit?.name || "";
-  }, [myEventOptions, otherEventOptions, eventId]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [events, list, disputes] = await Promise.all([
-          getEvents().catch(() => [] as RaceEventListItemDto[]),
-          loggedIn ? getMyRegistrations() : Promise.resolve([] as RegistrationDto[]),
-          loggedIn
-            ? listMyPhotoDisputes().catch(() => [] as PhotoDisputeDto[])
-            : Promise.resolve([] as PhotoDisputeDto[]),
-        ]);
-        if (cancelled) return;
-        setPublicEvents(Array.isArray(events) ? events : []);
-        setRegs(
-          (Array.isArray(list) ? list : []).filter((r) => Boolean(r.bibNumber))
-        );
-        setMyDisputes(Array.isArray(disputes) ? disputes : []);
-        setError(null);
-      } catch (e) {
-        if (!cancelled) {
-          setError(getApiErrorMessage(e, "Không tải được đăng ký."));
-          setRegs([]);
-        }
-      } finally {
-        if (!cancelled) setLoadingRegs(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [loggedIn]);
-
-  // URL chỉ có bib → map event từ đăng ký
-  useEffect(() => {
-    if (!bibFromUrl || eventFromUrl || bibOptions.length === 0) return;
-    const hit = bibOptions.find(
-      (o) => o.bibNumber.toUpperCase() === bibFromUrl.toUpperCase()
-    );
-    if (hit) {
-      setEventId(hit.eventId);
-      setBib(hit.bibNumber);
-    }
-  }, [bibFromUrl, eventFromUrl, bibOptions]);
-
-  const runSearch = useCallback(
-    async (
-      nextEventId: string,
-      nextBib: string,
-      nextPage = 1,
-      syncUrl = true
-    ) => {
-      const eId = nextEventId.trim();
-      const b = nextBib.trim();
-      if (!eId || !b) {
-        setError("Chọn giải và nhập số BIB.");
-        return;
-      }
-      let safePage = Math.max(1, nextPage);
-      setSearching(true);
-      setError(null);
-      setSearched(true);
-      try {
-        let result = await searchPhotos({
-          eventId: eId,
-          bib: b,
-          page: safePage,
-          pageSize: PAGE_SIZE,
-        });
-        // Hết trang (sau dispute / URL page quá lớn) → về trang cuối còn ảnh.
-        const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
-        if (result.total > 0 && safePage > pages) {
-          safePage = pages;
-          result = await searchPhotos({
-            eventId: eId,
-            bib: b,
-            page: safePage,
-            pageSize: PAGE_SIZE,
-          });
-        }
-        setPage(safePage);
-        setPhotos(result.items);
-        setTotal(result.total);
-        if (syncUrl) {
-          const qs = new URLSearchParams({
-            eventId: eId,
-            bib: b,
-            page: String(safePage),
-          });
-          router.replace(`/photos?${qs.toString()}`, { scroll: false });
-        }
-      } catch (e) {
-        setPhotos([]);
-        setTotal(0);
-        setError(getApiErrorMessage(e, "Không tìm được ảnh."));
-      } finally {
-        setSearching(false);
-      }
-    },
-    [router]
-  );
-
-  // Auto-search một lần khi đã có eventId + bib
-  useEffect(() => {
-    if (loadingRegs || searched || searching) return;
-    const eId = eventId.trim();
-    const b = bib.trim();
-    if (!eId || !b) return;
-    void runSearch(eId, b, pageFromUrl);
-  }, [
-    loadingRegs,
-    eventId,
-    bib,
-    pageFromUrl,
-    searched,
-    searching,
-    runSearch,
-  ]);
-
-  const pickBib = (opt: BibOption) => {
-    setEventId(opt.eventId);
-    setBib(opt.bibNumber);
-    void runSearch(opt.eventId, opt.bibNumber, 1);
-  };
-
-  const goToPage = (next: number) => {
-    if (next < 1 || next === page || searching) return;
-    void runSearch(eventId, bib, next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleDownload = async (photo: PhotoListItemDto) => {
-    try {
-      const bibPart =
-        photo.tags?.map((t) => t.bib).filter(Boolean).join("-") ||
-        bib ||
-        "photo";
-      await downloadPhotoById(photo.id, `raceday-bib-${bibPart}.jpg`);
-      toastSuccess("Đã tải ảnh.");
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Tải ảnh thất bại."));
-    }
-  };
-
-  const submitDispute = async (reason: string, kind: "wrong-tag" | "removal") => {
-    if (!disputePhoto) return;
-    setReporting(true);
-    try {
-      await createPhotoDispute(disputePhoto.id, reason, kind);
-      toastSuccess(
-        kind === "removal"
-          ? "Đã gửi yêu cầu gỡ ảnh — ảnh tạm ẩn trong lúc photographer xem xét."
-          : "Đã gửi khiếu nại — photographer và BTC sẽ xem lại.",
-      );
-      setDisputePhoto(null);
-      const updatedDisputes = await listMyPhotoDisputes().catch(() => []);
-      if (Array.isArray(updatedDisputes)) setMyDisputes(updatedDisputes);
-      // Reload trang hiện tại (nếu trống sẽ tự lùi trang trong runSearch).
-      await runSearch(eventId, bib, page, true);
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Gửi khiếu nại thất bại."));
-    } finally {
-      setReporting(false);
-    }
-  };
-
-  /** Khiếu nại ảnh cần đăng nhập (để nhận phản hồi); xem / tải ảnh thì không. */
-  const goLoginToReport = () => {
-    const qs = new URLSearchParams();
-    if (eventId) qs.set("eventId", eventId);
-    if (bib) qs.set("bib", bib);
-    const from = `/photos${qs.toString() ? `?${qs.toString()}` : ""}`;
-    router.push(`/login?from=${encodeURIComponent(from)}`);
-  };
-
-  if (loadingRegs) {
-    return (
-      <PageLoading
-        title="Đang tải…"
-        description="Đang tải danh sách giải…"
-        icon={Camera}
-      />
-    );
+  if (!eventId && photo?.eventId) {
+    eventId = photo.eventId;
   }
 
-  return (
-    <div className={`${PAGE_SHELL} space-y-6 py-7`}>
-      <div>
-        <p className="mb-1 text-xs font-bold uppercase tracking-widest text-orange-500">
-          Ảnh sự kiện
-        </p>
-        <h1 className="text-3xl font-extrabold tracking-tight">
-          Tìm ảnh theo BIB
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Chọn giải và nhập số BIB để xem ảnh sự kiện, không cần đăng nhập.
-          Chỉ hiển thị ảnh đã sẵn sàng xem — ảnh đang xử lý sẽ xuất hiện sau khi
-          BTC hoàn tất.
-        </p>
-        {!loggedIn ? (
-          <p className="mt-2 text-sm text-muted-foreground">
-            <Link
-              href="/login?from=/photos"
-              className="font-semibold text-orange-600 hover:underline"
-            >
-              Đăng nhập
-            </Link>{" "}
-            để chọn nhanh BIB của bạn và gửi khiếu nại ảnh.
-          </p>
-        ) : null}
-      </div>
+  const event =
+    origin && UUID_RE.test(eventId)
+      ? await fetchJsonSafe<PublicEventSummary>(
+          `${origin}/api/v1/event/${eventId}`,
+        )
+      : null;
 
-      <form
-        className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-4 sm:flex-row sm:items-end"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void runSearch(eventId, bib, 1);
-        }}
-      >
-        <label className="min-w-0 flex-1 space-y-1.5 text-sm">
-          <span className="font-semibold text-foreground">Giải</span>
-          <select
-            value={eventId}
-            onChange={(e) => setEventId(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-orange-400"
-          >
-            <option value="">— Chọn giải —</option>
-            {myEventOptions.length > 0 ? (
-              <optgroup label="Giải bạn đã đăng ký">
-                {myEventOptions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {otherEventOptions.length > 0 ? (
-              myEventOptions.length > 0 ? (
-                <optgroup label="Giải khác">
-                  {otherEventOptions.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : (
-                otherEventOptions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.name}
-                  </option>
-                ))
-              )
-            ) : null}
-            {eventId &&
-            !myEventOptions.some((o) => o.id === eventId) &&
-            !otherEventOptions.some((o) => o.id === eventId) ? (
-              <option value={eventId}>Giải đã chọn</option>
-            ) : null}
-          </select>
-        </label>
-        <label className="w-full space-y-1.5 text-sm sm:w-40">
-          <span className="font-semibold text-foreground">Số BIB</span>
-          <input
-            value={bib}
-            onChange={(e) => setBib(e.target.value)}
-            placeholder="vd. A1001"
-            className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-orange-400"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={searching || !eventId.trim() || !bib.trim()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
-        >
-          {searching ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Search className="h-4 w-4" />
-          )}
-          Tìm
-        </button>
-      </form>
+  const eventName = (event?.title || event?.name || "RaceDay").trim();
+  const bibs = photo?.bibs?.filter(Boolean).join(", ") || bibHint;
+  const ogImage = photo?.url ? resolveStoredFileUrl(photo.url) : "";
 
-      {bibOptions.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 font-bold">
-            <Ticket className="h-4 w-4 text-orange-500" />
-            BIB của bạn
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {bibOptions.map((o) => (
-              <li key={o.key}>
-                <button
-                  type="button"
-                  onClick={() => pickBib(o)}
-                  className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
-                    eventId === o.eventId &&
-                    bib.toUpperCase() === o.bibNumber.toUpperCase()
-                      ? "border-orange-500 bg-orange-500/10 text-orange-700"
-                      : ""
-                  }`}
-                >
-                  BIB {o.bibNumber} · {o.eventName}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+  const title = photo
+    ? `BIB ${bibs || "RaceDay"} — ${eventName}`
+    : "Tìm ảnh theo BIB | RaceDay";
+  const description = photo
+    ? `Xem và tải ảnh RaceDay chính thức tại ${eventName}${bibs ? ` (BIB ${bibs})` : ""}.`
+    : "Tìm kiếm, xem và tải ảnh giải chạy RaceDay theo số BIB.";
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          {error}
-        </div>
-      )}
+  const siteOrigin = await resolvePublicRequestOrigin();
+  const qs = new URLSearchParams();
+  if (eventId) qs.set("eventId", eventId);
+  if (bibs) qs.set("bib", bibs.split(",")[0].trim());
+  if (photoId) qs.set("photoId", photoId);
+  const canonicalUrl = siteOrigin
+    ? `${siteOrigin}/photos${qs.toString() ? `?${qs.toString()}` : ""}`
+    : undefined;
 
-      {searching && (
-        <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin text-orange-500" />
-          Đang tìm ảnh…
-        </div>
-      )}
-
-      {!searching && searched && photos.length === 0 && !error && (
-        <div className="space-y-3 rounded-2xl border border-dashed bg-muted/20 p-10 text-center">
-          <Camera className="mx-auto h-10 w-10 text-muted-foreground" />
-          <h2 className="text-lg font-bold">Chưa có ảnh cho BIB này</h2>
-          <p className="mx-auto max-w-md text-sm text-muted-foreground">
-            Có thể ảnh chưa được tải lên hoặc đang xử lý. Thử lại sau, hoặc kiểm
-            tra lại số BIB và giải bạn đã chọn.
-          </p>
-        </div>
-      )}
-
-      {!searching && photos.length > 0 && (
-        <section className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            <Flag className="mr-1 inline h-3.5 w-3.5 text-orange-500" />
-            {total} ảnh · BIB <span className="font-semibold">{bib}</span>
-            {totalPages > 1 ? (
-              <span>
-                {" "}
-                · trang {page}/{totalPages}
-              </span>
-            ) : null}
-          </p>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {photos.map((p) => {
-              const src = mediaDisplayUrl(p.url);
-              return (
-                <li
-                  key={p.id}
-                  className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setViewPhoto(p)}
-                    className="relative aspect-[4/3] w-full bg-muted text-left"
-                    aria-label="Xem ảnh đầy đủ"
-                  >
-                    {src ? (
-                      <Image
-                        src={src}
-                        alt={`Ảnh BIB ${bib}`}
-                        fill
-                        className="object-cover"
-                        sizes="(max-width:640px) 100vw, 33vw"
-                        unoptimized
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-muted-foreground">
-                        <Camera className="h-8 w-8" />
-                      </div>
-                    )}
-                  </button>
-                  <div className="space-y-2 p-3">
-                    <p className="text-xs text-muted-foreground">
-                      {p.tags?.map((t) => t.bib).filter(Boolean).join(", ") ||
-                        bib}
-                      {p.zone ? ` · ${p.zone}` : ""}
-                    </p>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setViewPhoto(p)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-semibold hover:border-orange-400 hover:text-orange-700"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        Xem chi tiết
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDownload(p)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-xs font-semibold hover:border-orange-400 hover:text-orange-700"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        Tải ảnh
-                      </button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            totalItems={total}
-            pageSize={PAGE_SIZE}
-            onChange={goToPage}
-            disabled={searching}
-          />
-        </section>
-      )}
-
-      {myDisputes.length > 0 && (
-        <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-base font-bold">
-              <Flag className="h-4 w-4 text-orange-500" />
-              Phản hồi khiếu nại ảnh của bạn ({myDisputes.length})
-            </h2>
-          </div>
-          <ul className="space-y-2.5">
-            {myDisputes.slice(0, 10).map((d) => {
-              const st = (d.status || "").toLowerCase();
-              const statusLabel =
-                st === "approved"
-                  ? "Đã chấp nhận"
-                  : st === "rejected"
-                    ? "Từ chối"
-                    : "Đang chờ xử lý";
-              const statusBadgeClass =
-                st === "approved"
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                  : st === "rejected"
-                    ? "border-red-300 bg-red-50 text-red-800"
-                    : "border-amber-300 bg-amber-50 text-amber-800";
-              const kindLabel =
-                d.kind === "removal" ? "Yêu cầu gỡ ảnh" : "Sai BIB / nhầm ảnh";
-              return (
-                <li
-                  key={d.id}
-                  className="rounded-xl border border-border/60 bg-background p-3.5 text-sm space-y-1.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full border border-border bg-muted/40 px-2.5 py-0.5 text-[11px] font-semibold">
-                        {kindLabel}
-                      </span>
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        #{d.photoId.slice(0, 8)}
-                      </span>
-                    </div>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${statusBadgeClass}`}
-                    >
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <p className="text-foreground">
-                    <span className="font-semibold">Lý do gửi:</span>{" "}
-                    {d.reason || "—"}
-                  </p>
-                  {d.reviewNote ? (
-                    <p className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-foreground">
-                      <span className="font-bold">Phản hồi từ Photographer:</span>{" "}
-                      {d.reviewNote}
-                    </p>
-                  ) : null}
-                  <p className="text-[11px] text-muted-foreground">
-                    Gửi lúc{" "}
-                    {new Date(d.createdAtUtc).toLocaleString("vi-VN")}
-                    {d.reviewedAtUtc
-                      ? ` · Xử lý lúc ${new Date(d.reviewedAtUtc).toLocaleString("vi-VN")}`
-                      : ""}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      <PhotoViewerModal
-        open={Boolean(viewPhoto)}
-        photo={viewPhoto}
-        bibHint={bib}
-        eventName={selectedEventName}
-        onClose={() => setViewPhoto(null)}
-        onReport={() => {
-          if (!viewPhoto) return;
-          if (!loggedIn) {
-            setViewPhoto(null);
-            goLoginToReport();
-            return;
-          }
-          setDisputePhoto(viewPhoto);
-          setViewPhoto(null);
-        }}
-      />
-
-      <PhotoDisputeModal
-        open={Boolean(disputePhoto)}
-        photoId={disputePhoto?.id || ""}
-        photoUrl={disputePhoto?.url || ""}
-        bibHint={bib}
-        busy={reporting}
-        onClose={() => !reporting && setDisputePhoto(null)}
-        onSubmit={submitDispute}
-      />
-    </div>
-  );
+  return {
+    title: { absolute: title },
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      ...(canonicalUrl ? { url: canonicalUrl } : {}),
+      ...(ogImage ? { images: [{ url: ogImage, alt: title }] } : {}),
+    },
+    twitter: {
+      card: ogImage ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(ogImage ? { images: [ogImage] } : {}),
+    },
+  };
 }
 
 export default function PhotosPage() {
-  return (
-    <Suspense
-      fallback={
-        <PageLoading
-          title="Đang tải…"
-          description="Chuẩn bị trang ảnh."
-          icon={Camera}
-        />
-      }
-    >
-      <PhotosInner />
-    </Suspense>
-  );
+  return <PhotosClient />;
 }
