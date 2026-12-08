@@ -27,6 +27,8 @@ export interface BankAccountDto {
   /** Gợi ý nội dung CK khi Manager giải ngân — optional */
   transferNote?: string;
   bin?: string;
+  verifiedAtUtc?: string;
+  verificationToken?: string;
 }
 
 /** Túi tiền escrow của một giải */

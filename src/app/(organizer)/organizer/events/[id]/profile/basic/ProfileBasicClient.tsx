@@ -21,7 +21,7 @@ import { getMyProfile } from "@/api/auth";
 import { getEventById } from "@/api/events";
 import { uploadOrganizerFile } from "@/api/organizer";
 import { updateEventProfile } from "@/api/event-packages";
-import { getOrganizerWallet, saveOrganizerBankAccount } from "@/api/finance";
+import { getOrganizerWallet } from "@/api/finance";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import OrganizerLocationFields from "@/components/organizer/OrganizerLocationFields";
 import type { RaceEventDto } from "@/dto/event.dto";
@@ -364,17 +364,13 @@ export default function ProfileBasicClient() {
         });
       }
 
-      // Đồng bộ cùng API Ví & giải ngân
-      if (bankName.trim() && accountNumber.trim()) {
-        await saveOrganizerBankAccount({
-          bankName: bankName.trim(),
-          accountNumber: accountNumber.trim(),
-          accountHolderName: accountHolder.trim(),
-          branch: branch.trim() || undefined,
-          transferNote: transferNote.trim() || undefined,
+      if (!editable) {
+        await updateEventProfile(eventId, {
+          setRegistrationWindow: true,
+          registrationOpensAtUtc: opensIso,
+          registrationClosesAtUtc: closesIso,
         });
       }
-
       const refreshed = await getEventById(eventId);
       setEvent(refreshed);
       toastSuccess("Đã lưu thông tin cơ bản.");
