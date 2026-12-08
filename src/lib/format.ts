@@ -222,6 +222,8 @@ export function getRefundStatusLabel(status: string): string {
       return "Có thể hoàn";
     case "requested":
       return "Chờ duyệt";
+    case "approved":
+      return "Đã duyệt — chờ chuyển khoản";
     case "processing":
       return "Đang xử lý";
     case "refunded":

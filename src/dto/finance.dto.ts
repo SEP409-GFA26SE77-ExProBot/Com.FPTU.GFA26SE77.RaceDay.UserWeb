@@ -9,6 +9,7 @@ export type PayoutRequestStatus =
 export type RefundRequestStatus =
   | "none"
   | "eligible"
+  | "approved"
   | "requested"
   | "processing"
   | "refunded"
@@ -110,9 +111,14 @@ export interface RefundRequestDto {
   paidAmount?: number;
   refundPercent?: number;
   userId?: string;
+  bankAccount?: BankAccountDto | null;
+  receiptUrl?: string | null;
+  approvedAt?: string | null;
+  transferredAt?: string | null;
 }
 
 export interface CreateRefundRequestDto {
+  bankAccount: BankAccountDto;
   paymentId: string;
   reason: string;
   eventId?: string;

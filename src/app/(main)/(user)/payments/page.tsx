@@ -18,6 +18,7 @@ import { getMyPayments, getPaymentStatus } from "@/api/payments";
 import { getMyRegistrations, uploadHealthCert } from "@/api/events";
 import {
   createRefundRequest,
+  saveRefundBankAccount,
   listMyRefundRequests,
 } from "@/api/finance";
 import { PaymentDto, PaymentStatusDto } from "@/dto/payment.dto";
@@ -42,6 +43,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import FilterChip from "@/components/events/FilterChip";
 import { isRefundReasonReady } from "@/lib/refund-reasons";
+
+import RefundBankAccountFields, { emptyRefundBank, isRefundBankReady } from "@/components/runner/RefundBankAccountFields";
 
 const PAGE_SIZE = 5;
 
@@ -76,6 +79,7 @@ function isRegistrationPayment(p: Row): boolean {
 function refundStatusClass(status: string) {
   switch ((status || "").toLowerCase()) {
     case "requested":
+    case "approved":
     case "processing":
       return "border-amber-500/30 bg-amber-500/10 text-amber-800";
     case "refunded":
@@ -143,6 +147,9 @@ export default function PaymentsHistoryPage() {
   const [refundTarget, setRefundTarget] = useState<Row | null>(null);
   const [refundDetail, setRefundDetail] = useState<RefundDetailView | null>(null);
   const [refundReasonDetail, setRefundReasonDetail] = useState("");
+  const [refundBank, setRefundBank] = useState({ ...emptyRefundBank });
+  const [detailBank, setDetailBank] = useState({ ...emptyRefundBank });
+  const [bankError, setBankError] = useState<string | null>(null);
   const [refundFiles, setRefundFiles] = useState<File[]>([]);
   const [refundError, setRefundError] = useState<string | null>(null);
   const [filter, setFilter] = useState<PaymentFilter>("all");
@@ -227,7 +234,7 @@ export default function PaymentsHistoryPage() {
   }, [loadAttempt]);
 
   const refundByPayment = useMemo(
-    () => new Map(refunds.map((r) => [r.paymentId, r] as const)),
+    () => new Map([...refunds].reverse().map((r) => [r.paymentId, r] as const)),
     [refunds]
   );
 
@@ -268,6 +275,7 @@ export default function PaymentsHistoryPage() {
 
   const openRefund = (row: Row) => {
     setRefundTarget(row);
+    setRefundBank({ ...emptyRefundBank });
     setRefundReasonDetail("");
     setRefundFiles([]);
     setRefundError(null);
@@ -281,7 +289,7 @@ export default function PaymentsHistoryPage() {
   };
 
   const submitRefund = async () => {
-    if (!refundTarget || !isRefundReasonReady("system_error", refundReasonDetail)) {
+    if (!refundTarget || !isRefundReasonReady("system_error", refundReasonDetail) || !isRefundBankReady(refundBank)) {
       return;
     }
     const paymentId = refundTarget.id;
@@ -304,6 +312,7 @@ export default function PaymentsHistoryPage() {
         reason,
         eventId: refundTarget.eventId,
         systemErrorClaim: true,
+        bankAccount: refundBank,
       });
       setRefunds((prev) => [
         row,
@@ -322,6 +331,22 @@ export default function PaymentsHistoryPage() {
       );
       setRefundError(message);
       toastError(message);
+    } finally {
+      setRefundBusyId(null);
+    }
+  };
+
+  const saveDetailBank = async () => {
+    if (!refundDetail || !isRefundBankReady(detailBank)) return;
+    setRefundBusyId(refundDetail.payment.id);
+    setBankError(null);
+    try {
+      const row = await saveRefundBankAccount(refundDetail.refund.id, detailBank);
+      setRefunds((prev) => prev.map((r) => r.id === row.id ? row : r));
+      setRefundDetail((prev) => prev ? { ...prev, refund: row } : prev);
+      toastSuccess("Đã lưu tài khoản nhận hoàn tiền.");
+    } catch (e) {
+      setBankError(getApiErrorMessage(e, "Không lưu được tài khoản nhận hoàn."));
     } finally {
       setRefundBusyId(null);
     }
@@ -550,6 +575,8 @@ export default function PaymentsHistoryPage() {
                               onClick={(event) => {
                                 refundDetailTriggerRef.current =
                                   event.currentTarget;
+                                setDetailBank(existingRefund.bankAccount ?? { ...emptyRefundBank });
+                                setBankError(null);
                                 setRefundDetail({
                                   payment: p,
                                   refund: existingRefund,
@@ -557,12 +584,12 @@ export default function PaymentsHistoryPage() {
                               }}
                               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors hover:brightness-[0.98] ${refundStatusClass(existingRefund.status)}`}
                             >
-                              <span>{getRefundStatusLabel(existingRefund.status)}</span>
+                              <span>{existingRefund.status === "requested" && !existingRefund.bankAccount ? "Cần bổ sung tài khoản nhận hoàn" : getRefundStatusLabel(existingRefund.status)}</span>
                               <span aria-hidden="true" className="opacity-50">
                                 ·
                               </span>
                               <span className="underline underline-offset-2">
-                                Lý do chi tiết
+                                Xem chi tiết
                               </span>
                             </button>
                           ) : null}
@@ -591,7 +618,7 @@ export default function PaymentsHistoryPage() {
       <Dialog
         open={Boolean(refundDetail)}
         onOpenChange={(open) => {
-          if (!open) setRefundDetail(null);
+          if (!open && !refundBusyId) setRefundDetail(null);
         }}
       >
         <DialogContent
@@ -630,6 +657,7 @@ export default function PaymentsHistoryPage() {
               </DialogHeader>
               <button
                 type="button"
+                disabled={Boolean(refundBusyId)}
                 onClick={() => setRefundDetail(null)}
                 aria-label="Đóng"
                 className="absolute right-3 top-4 rounded-lg p-1.5 text-muted-foreground hover:bg-muted"
@@ -797,6 +825,31 @@ export default function PaymentsHistoryPage() {
                         )}
                       </div>
 
+                      {refundDetail.refund.status === "requested" ? (
+                        <div className="space-y-3">
+                          <RefundBankAccountFields value={detailBank} onChange={setDetailBank}
+                            disabled={Boolean(refundBusyId)} idPrefix="refund-detail-bank" />
+                          {bankError ? <p role="alert" className="text-sm text-red-700">{bankError}</p> : null}
+                          <Button type="button" onClick={() => void saveDetailBank()}
+                            disabled={Boolean(refundBusyId) || !isRefundBankReady(detailBank)} className="min-h-11">
+                            {refundBusyId ? "Đang lưu…" : "Lưu tài khoản nhận hoàn"}
+                          </Button>
+                        </div>
+                      ) : refundDetail.refund.bankAccount ? (
+                        <div className="space-y-1 rounded-xl border p-3 text-sm break-words">
+                          <p className="font-bold">Tài khoản nhận hoàn</p>
+                          <p>{refundDetail.refund.bankAccount.bankName}</p>
+                          <p>{refundDetail.refund.bankAccount.accountNumber}</p>
+                          <p>{refundDetail.refund.bankAccount.accountHolderName}</p>
+                        </div>
+                      ) : null}
+                      {refundDetail.refund.approvedAt ? <p className="text-xs text-muted-foreground">Duyệt lúc: {formatDateTime(refundDetail.refund.approvedAt)}</p> : null}
+                      {refundDetail.refund.transferredAt ? <p className="text-xs text-muted-foreground">Chuyển khoản lúc: {formatDateTime(refundDetail.refund.transferredAt)}</p> : null}
+                      {refundDetail.refund.receiptUrl ? (
+                        <a href={refundDetail.refund.receiptUrl} target="_blank" rel="noreferrer"
+                          className="inline-flex min-h-11 items-center text-sm font-semibold text-orange-700 underline">Xem biên nhận hoàn tiền</a>
+                      ) : null}
+
                       {refundDetail.refund.rejectReason ? (
                         <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
                           <p className="text-xs font-bold uppercase tracking-wide text-red-700">
@@ -816,7 +869,8 @@ export default function PaymentsHistoryPage() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setRefundDetail(null)}
+                  disabled={Boolean(refundBusyId)}
+                onClick={() => setRefundDetail(null)}
                   className="min-h-11 rounded-xl px-4 font-semibold"
                 >
                   Đóng
@@ -887,10 +941,13 @@ export default function PaymentsHistoryPage() {
                   đa 7 ngày làm việc.
                 </p>
                 <p className="text-xs text-amber-900/90">
-                  Lưu ý: Khi yêu cầu hoàn tiền được duyệt, vé đăng ký và số BIB liên quan sẽ bị hủy vĩnh viễn.
+                  Khi được duyệt, vé và BIB sẽ bị hủy. Yêu cầu chuyển sang chờ chuyển khoản; chỉ hiển thị đã hoàn sau khi Manager xác nhận chuyển tiền kèm biên nhận.
                 </p>
               </div>
             </div>
+
+            <RefundBankAccountFields value={refundBank} onChange={setRefundBank}
+              disabled={Boolean(refundBusyId)} idPrefix="refund-bank" />
 
             <div className="space-y-1.5">
               <Label htmlFor="refund-reason-detail" className="text-sm font-bold">
@@ -1004,7 +1061,7 @@ export default function PaymentsHistoryPage() {
               type="button"
               disabled={
                 !isRefundReasonReady("system_error", refundReasonDetail) ||
-                Boolean(refundBusyId)
+                !isRefundBankReady(refundBank) || Boolean(refundBusyId)
               }
               onClick={() => void submitRefund()}
               className={`min-h-11 rounded-xl px-4 font-bold text-white shadow-sm disabled:opacity-60 ${

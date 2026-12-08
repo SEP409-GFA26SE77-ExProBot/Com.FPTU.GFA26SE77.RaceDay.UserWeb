@@ -5,7 +5,7 @@ const labels: Record<string, string> = {
   rejected: "Từ chối",
   "registration-open": "Đang mở đăng ký",
   closed: "Đã đóng đăng ký",
-  completed: "Đã hoàn thành",
+  completed: "Đã kết thúc",
   cancelled: "Đã hủy",
   suspended: "Tạm đình chỉ",
   pending_payment: "Chờ thanh toán",
@@ -33,7 +33,7 @@ export function groupedDashboardStatuses(items: Count[], kind: "event" | "regist
         { label: "Chờ duyệt", statuses: ["pending"] },
         { label: "Đang mở đăng ký", statuses: ["registration-open"] },
         { label: "Đã đóng đăng ký", statuses: ["closed"] },
-        { label: "Đã hoàn thành", statuses: ["completed"] },
+        { label: "Đã kết thúc", statuses: ["completed"] },
         { label: "Cần chú ý", statuses: ["rejected", "suspended", "cancelled"] },
       ]
     : [
