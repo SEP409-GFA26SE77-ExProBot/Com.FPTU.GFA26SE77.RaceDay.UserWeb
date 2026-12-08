@@ -48,10 +48,11 @@ export default function OrganizerDashboard() {
       <p className="text-xs text-muted-foreground">Dòng tiền: {dateLabel(range.from)} – {dateLabel(range.to)} (UTC+7). Các chỉ số và ví là số liệu hiện tại.{FINANCE_USE_MOCK && " Tài chính đang mô phỏng; chưa hỗ trợ xuất báo cáo."}</p>
       <ResourceState loading={dashboard.loading} error={dashboard.error} retry={dashboard.reload} />
       {data && <>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           {[
             { label: "Tổng giải", value: data.totalEvents, href: "/my-events?tab=events&filter=all" },
             { label: "Giải mở đăng ký", value: data.eventsByStatus.find((item) => item.status === "registration-open")?.count ?? 0, href: "/my-events?tab=events&filter=registration-open" },
+            { label: "Giải đã kết thúc", value: data.eventsByStatus.find((item) => item.status === "completed")?.count ?? 0, href: "/my-events?tab=events&filter=ended" },
             { label: "Đăng ký chờ duyệt", value: data.pendingRegistrations, href: "/my-events/tasks" },
             { label: "Khiếu nại chờ xử lý", value: data.pendingComplaints, href: "/organizer/disputes" },
           ].map((item) => <Link key={item.label} href={item.href} scroll={false} className="rounded-2xl transition-colors hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-orange-600"><Metric compact label={item.label} value={item.value} /></Link>)}
