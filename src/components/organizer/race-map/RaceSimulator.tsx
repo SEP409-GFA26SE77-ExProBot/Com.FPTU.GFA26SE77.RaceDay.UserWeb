@@ -9,6 +9,7 @@ import {
   Clock,
   Flag,
   Loader2,
+  DoorOpen,
   Pause,
   Play,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
   getSimulationSnapshot,
   markAthleteDnf,
   markAthleteSos,
+  openSimulationCheckIn,
   pauseSimulationRun,
   resetSimulationRun,
   resumeSimulationRun,
@@ -396,6 +398,28 @@ export default function RaceSimulator() {
     }
   };
 
+  const onOpenCheckIn = async () => {
+    if (!eventId || !distanceId) return;
+    if (
+      !window.confirm(
+        "Mở check-in ngay: đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ + 1 giờ (giờ Việt Nam)? Check-in nhân sự mở từ 1 giờ trước giờ xuất phát."
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await openSimulationCheckIn(eventId, distanceId);
+      toastSuccess(
+        `Đã mở check-in. Giờ xuất phát mới ${res.startAt} ngày ${res.eventDate.split("-").reverse().join("/")} (giờ Việt Nam).`
+      );
+    } catch (e) {
+      toastError(e, "Không mở được check-in.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onCommit = async () => {
     if (!snapshot || snapshot.phase !== "Finished" || pendingDqCount > 0 || !realtimeReady) return;
     setBusy(true);
@@ -670,6 +694,15 @@ export default function RaceSimulator() {
               >
                 <Play className="h-3.5 w-3.5" />
                 {phase === "Paused" ? "Tiếp tục" : "Bắt đầu"}
+              </button>
+              <button
+                type="button"
+                disabled={busy || phase === "Running"}
+                onClick={() => void onOpenCheckIn()}
+                title="Đặt giờ xuất phát của cự ly = bây giờ + 1 giờ để check-in nhân sự mở ngay (giờ Việt Nam)"
+                className="inline-flex items-center gap-1.5 rounded-full border border-orange-300 px-3 py-2 text-xs font-bold text-orange-600 hover:bg-orange-50 disabled:opacity-50"
+              >
+                <DoorOpen className="h-3.5 w-3.5" /> Mở check-in
               </button>
               <button
                 type="button"

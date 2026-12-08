@@ -234,6 +234,23 @@ export async function setSimulationStartNow(
   }
 }
 
+/**
+ * Mở check-in nhân sự ngay: ngày giải = hôm nay, giờ xuất phát cự ly = bây giờ + 1 giờ (Asia/Ho_Chi_Minh).
+ * Check-in nhân sự mở từ 1 giờ trước giờ xuất phát.
+ */
+export async function openSimulationCheckIn(
+  eventId: string,
+  distanceId: string
+): Promise<SimulationStartNowDto> {
+  try {
+    return (await api.post(
+      `api/v1/event/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/simulation/open-check-in`
+    )) as SimulationStartNowDto;
+  } catch (e) {
+    throw simError(e, "Không mở được check-in.");
+  }
+}
+
 export const startSimulationRun = (runId: string) => postRun(runId, "start");
 export const pauseSimulationRun = (runId: string) => postRun(runId, "pause");
 export const resumeSimulationRun = (runId: string) => postRun(runId, "resume");
