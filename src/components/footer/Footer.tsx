@@ -101,7 +101,7 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-2.5 text-sm text-muted-foreground">
                 <Mail className="h-4 w-4 text-orange-500 shrink-0" />
-                <a href="mailto:support@raceday.vn" className="inline-flex min-h-11 items-center break-all hover:text-orange-700">support@raceday.vn</a>
+                <a href="mailto:raceday.system@gmail.com" className="inline-flex min-h-11 items-center break-all hover:text-orange-700">raceday.system@gmail.com</a>
               </li>
             </ul>
           </div>
