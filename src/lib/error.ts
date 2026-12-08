@@ -56,6 +56,11 @@ export function getApiErrorMessage(err: unknown, fallback: string = "Đã xảy 
     }
   }
 
+  // 429 từ rate limiter của BE không có body, tránh hiện "Request failed with status code 429".
+  if (anyErr?.response?.status === 429) {
+    return "Hệ thống đang nhận quá nhiều yêu cầu. Vui lòng đợi khoảng 1 phút rồi thử lại.";
+  }
+
   if (anyErr?.message && typeof anyErr.message === "string") {
     return anyErr.message;
   }
