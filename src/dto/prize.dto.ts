@@ -1,141 +1,109 @@
-export type PrizeGenderGroup = "All" | "Male" | "Female";
+/** Giải thưởng và trao thưởng — BE bảng event.event_prizes / event.event_prize_awards. */
 
-export type PrizeAwardStatus =
-  | "awarded"
-  | "bank_submitted"
-  | "paid"
-  | "confirmed"
-  | "cancelled";
+/** Giải chỉ xét theo giới tính (không có chung cuộc / nhóm tuổi). */
+export type PrizeGender = "male" | "female";
 
-export type PrizePaymentMethod = "bank_transfer" | "cash" | "in_kind";
-
-export interface EventPrizeTierDto {
+/** Một hạng giải thưởng của một cự ly + giới tính (đọc qua GET /event/{id} → prizes). */
+export interface EventPrizeDto {
   id: string;
-  eventId: string;
-  distanceId: string | null;
-  distanceName: string | null;
-  genderGroup: PrizeGenderGroup;
+  distanceId: string;
+  gender: PrizeGender;
+  /** Top N, bắt đầu từ 1. */
+  rank: number;
+  /** Tên hạng, mặc định "Top N". */
+  title: string;
+  /** Tiền thưởng VNĐ (số nguyên). 0 = chỉ hiện vật. */
+  amount: number;
+  /** Phần thưởng khác ngoài tiền (cúp, huy chương…). */
+  reward?: string | null;
+}
+
+/** Body PUT /event/organizer/{eventId}/prizes — thay toàn bộ. */
+export interface EventPrizeInput {
+  distanceId: string;
+  gender: PrizeGender;
   rank: number;
   title: string;
-  cashAmount: number;
-  itemReward: string | null;
-  currency: string;
-  sortOrder: number;
+  amount: number;
+  reward?: string | null;
 }
 
-export interface EventPrizeTiersResponseDto {
-  eventId: string;
-  plannedBudget: number;
-  currency: string;
-  items: EventPrizeTierDto[];
+/**
+ * Trạng thái trao thưởng:
+ * - not_eligible: cự ly đã công bố nhưng VĐV không trúng giải (không có nút gì)
+ * - notified: trúng giải có tiền, chờ VĐV nhập STK / BTC chuyển (A)
+ * - paid: BTC xác nhận đã chuyển (B)
+ * - not_received: VĐV báo chưa nhận được tiền (C)
+ * - received: VĐV xác nhận đã nhận, hoặc giải chỉ có hiện vật (trạng thái cuối)
+ */
+export type PrizeAwardStatus = "not_eligible" | "notified" | "paid" | "not_received" | "received";
+
+/** `prize` trong RegistrationDto của chính VĐV. Null khi cự ly chưa công bố kết quả. */
+export interface RegistrationPrizeDto {
+  status: PrizeAwardStatus;
+  awardId?: string | null;
+  title?: string | null;
+  rank?: number | null;
+  gender?: PrizeGender | null;
+  amount?: number | null;
+  reward?: string | null;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountHolder?: string | null;
+  notifiedAtUtc?: string | null;
+  bankUpdatedAtUtc?: string | null;
+  paidAtUtc?: string | null;
+  notReceivedAtUtc?: string | null;
+  receivedAtUtc?: string | null;
+  canSubmitBankAccount: boolean;
+  canConfirmReceived: boolean;
+  canReportNotReceived: boolean;
 }
 
-export interface SavePrizeTierInput {
-  distanceId: string | null;
-  genderGroup: PrizeGenderGroup;
+export interface PrizeBankAccountInput {
+  bankName: string;
+  accountNumber: string;
+  accountHolder: string;
+}
+
+/** Một VĐV trúng giải trên trang "Trao giải" của BTC. */
+export interface OrganizerPrizeAwardDto {
+  id: string;
+  registrationId: string;
+  distanceId: string;
+  distanceName: string;
+  gender: PrizeGender;
   rank: number;
   title: string;
-  cashAmount: number;
-  itemReward: string | null;
-}
-
-export interface EventPrizeSummaryDto {
-  eventId: string;
-  eventName: string;
-  currency: string;
-  plannedBudget: number;
-  awardedTotal: number;
-  paidTotal: number;
-  pendingPayTotal: number;
-  tierCount: number;
-  awardCount: number;
-  bankSubmittedCount: number;
-  paidCount: number;
-  confirmedCount: number;
-}
-
-export interface EventPrizeAwardDto {
-  id: string;
-  eventId: string;
-  eventName: string;
-  distanceId: string;
-  prizeTierId: string | null;
-  registrationId: string;
-  runnerUserId: string;
+  amount: number;
+  reward?: string | null;
+  status: Exclude<PrizeAwardStatus, "not_eligible">;
   runnerName: string;
-  runnerEmail: string;
-  bibNumber: string | null;
-  distanceName: string;
-  gender: string | null;
-  rank: number;
-  prizeTitle: string;
-  cashAmount: number;
-  itemReward: string | null;
-  currency: string;
-  status: PrizeAwardStatus | string;
-  bankName: string | null;
-  bankAccountNumber: string | null;
-  bankAccountHolder: string | null;
-  bankNote: string | null;
-  bankSubmittedAtUtc: string | null;
-  paymentMethod: PrizePaymentMethod | string | null;
-  transferReference: string | null;
-  receiptUrl: string | null;
-  paidNote: string | null;
-  paidAtUtc: string | null;
-  runnerConfirmedAtUtc: string | null;
-  runnerConfirmNote: string | null;
-  cancelReason: string | null;
-  cancelledAtUtc: string | null;
-  awardedAtUtc: string;
+  bibNumber?: string | null;
+  email: string;
+  phone: string;
+  bankName?: string | null;
+  bankAccountNumber?: string | null;
+  bankAccountHolder?: string | null;
+  notifiedAtUtc: string;
+  bankUpdatedAtUtc?: string | null;
+  paidAtUtc?: string | null;
+  notReceivedAtUtc?: string | null;
+  notReceivedCount: number;
+  receivedAtUtc?: string | null;
+  canConfirmPaid: boolean;
 }
 
-export interface OrganizerPrizeAwardsPagedDto {
-  items: EventPrizeAwardDto[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  summary: EventPrizeSummaryDto;
-}
-
-export interface RunnerPrizeAwardsPagedDto {
-  items: EventPrizeAwardDto[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
-  totalReceivedAmount: number;
-  pendingAmount: number;
-  totalAwards: number;
-  paidCount: number;
-  confirmedCount: number;
-  awaitingBankCount: number;
-  currency: string;
-}
-
-export interface SuggestedPrizeAwardDto {
-  prizeTierId: string | null;
+export interface OrganizerPrizeDistanceDto {
   distanceId: string;
-  distanceName: string;
-  registrationId: string;
-  runnerUserId: string;
-  runnerName: string;
-  runnerEmail: string;
-  bibNumber: string | null;
-  gender: string | null;
-  rank: number;
-  resultSeconds: number | null;
-  prizeTitle: string;
-  cashAmount: number;
-  itemReward: string | null;
-  alreadyAwarded: boolean;
+  name: string;
+  distanceKm: number;
+  resultsPublished: boolean;
+  resultsPublishedAtUtc?: string | null;
+  prizeCount: number;
 }
 
-export interface GrantPrizeAwardInput {
-  prizeTierId: string | null;
-  distanceId: string;
-  registrationId: string;
-  rank: number;
-  prizeTitle: string;
-  cashAmount: number;
-  itemReward: string | null;
+export interface OrganizerPrizeAwardsDto {
+  items: OrganizerPrizeAwardDto[];
+  distances: OrganizerPrizeDistanceDto[];
 }

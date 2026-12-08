@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   LogIn,
   MapPin,
-  MessageSquareText,
   PlusCircle,
   Users,
   ChevronRight,
@@ -33,7 +32,6 @@ import Pagination from "@/components/ui/Pagination";
 import { usePagedList } from "@/hooks/usePagedList";
 import OrganizerEventStatusModal from "@/components/events/OrganizerEventStatusModal";
 import OrganizerDashboard from "@/components/dashboard/OrganizerDashboard";
-import OrganizerComplaints from "@/components/complaints/OrganizerComplaints";
 import { recentRange } from "@/lib/dashboard";
 
 const PAGE_SIZE = 6;
@@ -185,13 +183,7 @@ function distanceChipLabels(event: RaceEventListItemDto): string[] {
 export default function MyEventsClient() {
   const searchParams = useSearchParams();
   const isOrganizer = mapAppRole(getAuthUser()?.roleName) === "ORGANIZER";
-  const tabParam = searchParams.get("tab");
-  const tab =
-    isOrganizer && tabParam === "complaints"
-      ? "complaints"
-      : isOrganizer && tabParam !== "events"
-        ? "dashboard"
-        : "events";
+  const tab = isOrganizer && searchParams.get("tab") !== "events" ? "dashboard" : "events";
   const changeTab = (value: string) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set("tab", value);
@@ -325,21 +317,10 @@ export default function MyEventsClient() {
             <Flag aria-hidden="true" className="h-4 w-4" />
             Danh sách giải
           </Tabs.Trigger>
-          {isOrganizer && (
-            <Tabs.Trigger value="complaints" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-bold text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-orange-600 data-[state=active]:bg-orange-500/15 data-[state=active]:text-orange-700">
-              <MessageSquareText aria-hidden="true" className="h-4 w-4" />
-              Khiếu nại tất cả giải
-            </Tabs.Trigger>
-          )}
         </Tabs.List>
         {isOrganizer && (
           <Tabs.Content value="dashboard" className="mt-4 min-w-0 focus-visible:outline-2 focus-visible:outline-orange-600">
             <OrganizerDashboard />
-          </Tabs.Content>
-        )}
-        {isOrganizer && (
-          <Tabs.Content value="complaints" className="mt-4 min-w-0 focus-visible:outline-2 focus-visible:outline-orange-600">
-            <OrganizerComplaints scope="all" embedded />
           </Tabs.Content>
         )}
         <Tabs.Content value="events" className="min-w-0 focus-visible:outline-2 focus-visible:outline-orange-600">

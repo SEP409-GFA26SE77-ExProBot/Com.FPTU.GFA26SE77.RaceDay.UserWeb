@@ -3,20 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import {
-  ArrowLeft,
-  AlertCircle,
-  Flag,
-  Loader2,
-  MessageSquareText,
-  Send,
-  Ticket,
-  Timer,
-  Trophy,
-} from "lucide-react";
+import { ArrowLeft, AlertCircle, Info, Loader2, Send } from "lucide-react";
 import { createComplaint } from "@/api/complaints";
 import { getMyRegistrations } from "@/api/events";
-import type { ComplaintCategory } from "@/dto/complaint.dto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,34 +25,26 @@ import {
   COMPLAINT_CATEGORY_OPTIONS,
   complaintDetailHref,
   complaintFormError,
-  getComplaintCategoryConfig,
+  isComplaintCategory,
   isComplaintId,
-  normalizeComplaintCategory,
 } from "@/lib/complaints";
 import { getApiErrorMessage } from "@/lib/error";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import type { RegistrationDto } from "@/dto/event.dto";
+import type { ComplaintCategory } from "@/dto/complaint.dto";
 
-const CATEGORY_ICONS: Record<ComplaintCategory, typeof Timer> = {
-  timing_result: Timer,
-  bib_checkin: Ticket,
-  course_organization: Flag,
-  prize_award: Trophy,
-  other: MessageSquareText,
-};
+const CATEGORY_GROUPS = [
+  { key: "result", title: "Kết quả thi đấu" },
+  { key: "operation", title: "Đăng ký và vận hành" },
+  { key: "other", title: "Khác" },
+] as const;
 
 export default function CreateComplaintForm({
   eventId,
   distanceId,
-  initialCategory,
-  initialPrizeTitle,
-  initialExpectedAmount,
 }: {
   eventId: string;
   distanceId?: string;
-  initialCategory?: string;
-  initialPrizeTitle?: string;
-  initialExpectedAmount?: string;
 }) {
   if (!isComplaintId(eventId))
     return (
@@ -76,12 +57,9 @@ export default function CreateComplaintForm({
     );
   return (
     <CreateComplaintContext
-      key={`${eventId}:${distanceId ?? ""}:${initialCategory ?? ""}`}
+      key={`${eventId}:${distanceId ?? ""}`}
       eventId={eventId}
       distanceId={distanceId}
-      initialCategory={initialCategory}
-      initialPrizeTitle={initialPrizeTitle}
-      initialExpectedAmount={initialExpectedAmount}
     />
   );
 }
@@ -89,15 +67,9 @@ export default function CreateComplaintForm({
 function CreateComplaintContext({
   eventId,
   distanceId,
-  initialCategory,
-  initialPrizeTitle,
-  initialExpectedAmount,
 }: {
   eventId: string;
   distanceId?: string;
-  initialCategory?: string;
-  initialPrizeTitle?: string;
-  initialExpectedAmount?: string;
 }) {
   const registrations = useComplaintResource(
     "create-registration",
@@ -129,12 +101,7 @@ function CreateComplaintContext({
           onRetry={registrations.reload}
         />
       ) : selected ? (
-        <ComplaintForm
-          registration={selected}
-          initialCategory={initialCategory}
-          initialPrizeTitle={initialPrizeTitle}
-          initialExpectedAmount={initialExpectedAmount}
-        />
+        <ComplaintForm registration={selected} />
       ) : (
         <Card className="shadow-none">
           <CardHeader>
@@ -152,11 +119,7 @@ function CreateComplaintContext({
             {eligible.map((registration) => (
               <Button key={registration.id} variant="outline" asChild>
                 <Link
-                  href={`/dispute/${eventId}?distanceId=${registration.distanceId}${
-                    initialCategory
-                      ? `&category=${encodeURIComponent(initialCategory)}`
-                      : ""
-                  }`}
+                  href={`/dispute/${eventId}?distanceId=${registration.distanceId}`}
                 >
                   {registration.distanceName || "Cự ly đã đăng ký"}
                 </Link>
@@ -174,50 +137,19 @@ function CreateComplaintContext({
   );
 }
 
-function ComplaintForm({
-  registration,
-  initialCategory,
-  initialPrizeTitle,
-  initialExpectedAmount,
-}: {
-  registration: RegistrationDto;
-  initialCategory?: string;
-  initialPrizeTitle?: string;
-  initialExpectedAmount?: string;
-}) {
+function ComplaintForm({ registration }: { registration: RegistrationDto }) {
   const router = useRouter();
-  const [category, setCategory] = useState<ComplaintCategory>(() =>
-    initialCategory
-      ? normalizeComplaintCategory(initialCategory)
-      : "timing_result",
-  );
-  const [title, setTitle] = useState(() =>
-    initialCategory === "prize_award" && initialPrizeTitle
-      ? `Khiếu nại giải thưởng: ${initialPrizeTitle}`
-      : "",
-  );
+  const [category, setCategory] = useState<ComplaintCategory | "">("");
+  const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [details, setDetails] = useState<Record<string, string>>(() => ({
-    bibNumber: (registration.bibNumber || "").trim(),
-    ...(initialPrizeTitle ? { prizeTitle: initialPrizeTitle } : {}),
-    ...(initialExpectedAmount ? { expectedAmount: initialExpectedAmount } : {}),
-  }));
   const [evidenceLinks, setEvidenceLinks] = useState(["", "", "", "", ""]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  const activeConfig = getComplaintCategoryConfig(category);
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
-    const cleanDetails: Record<string, string> = {};
-    for (const field of activeConfig.extraFields) {
-      const value = (details[field.key] || "").trim();
-      if (value) cleanDetails[field.key] = value;
-    }
-
     const input = {
+      category,
       title: title.trim(),
       content: content.trim(),
       evidenceLinks: evidenceLinks.map((link) => link.trim()).filter(Boolean),
@@ -227,13 +159,13 @@ function ComplaintForm({
       setError(validation);
       return;
     }
+    if (!isComplaintCategory(input.category)) return;
     setError("");
     setSubmitting(true);
     try {
       const complaint = await createComplaint({
         ...input,
-        category,
-        details: Object.keys(cleanDetails).length > 0 ? cleanDetails : undefined,
+        category: input.category,
         eventId: registration.eventId,
         distanceId: registration.distanceId,
       });
@@ -248,160 +180,129 @@ function ComplaintForm({
       setSubmitting(false);
     }
   }
-
   return (
     <Card className="shadow-none">
       <CardHeader>
-        <CardTitle className="text-xl">Gửi khiếu nại tới Ban tổ chức</CardTitle>
+        <CardTitle className="text-xl">Gửi khiếu nại</CardTitle>
         <CardDescription>
           {registration.eventName || "Giải chạy đã tham gia"} ·{" "}
           {registration.distanceName || "Cự ly đã đăng ký"}
-          {registration.bibNumber ? ` · BIB ${registration.bibNumber}` : ""}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="space-y-6">
-          <fieldset disabled={submitting} className="space-y-6">
-            {/* Bước 1: Chọn loại biểu mẫu khiếu nại */}
-            <div className="space-y-2.5">
-              <div>
-                <Label className="text-sm font-semibold">
-                  1. Chọn loại biểu mẫu khiếu nại{" "}
-                  <span className="text-destructive">*</span>
-                </Label>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Chọn đúng loại vấn đề để Ban tổ chức phân loại và xử lý nhanh hơn.
-                </p>
-              </div>
-              <div
-                role="radiogroup"
-                aria-label="Loại khiếu nại"
-                className="grid gap-2.5 sm:grid-cols-2"
-              >
-                {COMPLAINT_CATEGORY_OPTIONS.map((option) => {
-                  const Icon = CATEGORY_ICONS[option.value];
-                  const selected = category === option.value;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => setCategory(option.value)}
-                      className={`flex min-h-11 items-start gap-3 rounded-xl border p-3.5 text-left transition ${
-                        selected
-                          ? "border-orange-500 bg-orange-50/70 ring-1 ring-orange-500/30"
-                          : "border-border bg-background hover:border-orange-300 hover:bg-muted/30"
-                      }`}
-                    >
-                      <span
-                        className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg ${
-                          selected
-                            ? "bg-orange-500 text-white"
-                            : "bg-muted text-muted-foreground"
+          <fieldset disabled={submitting} className="space-y-5">
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium">
+                Danh mục khiếu nại <span className="text-destructive">*</span>
+              </legend>
+              <p className="text-xs text-muted-foreground">
+                Khiếu nại được gửi tới Ban tổ chức (BTC) của giải.
+              </p>
+              {CATEGORY_GROUPS.map((group) => (
+                <div key={group.key} className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {group.title}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {COMPLAINT_CATEGORY_OPTIONS.filter(
+                      (option) => option.group === group.key,
+                    ).map((option) => (
+                      <label
+                        key={option.value}
+                        className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-orange-600 ${
+                          category === option.value
+                            ? "border-orange-500 bg-orange-50"
+                            : "hover:bg-muted/50"
                         }`}
                       >
-                        <Icon className="size-4" aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-sm font-semibold text-foreground">
-                          {option.label}
+                        <input
+                          type="radio"
+                          name="complaint-category"
+                          value={option.value}
+                          checked={category === option.value}
+                          onChange={() => setCategory(option.value)}
+                          required
+                          className="mt-1 accent-orange-600"
+                        />
+                        <span className="space-y-1">
+                          <span className="block font-medium">
+                            {option.label}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {option.description}
+                          </span>
                         </span>
-                        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
-                          {option.description}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <Separator />
-
-            {/* Bước 2: Thông tin chi tiết theo loại biểu mẫu */}
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-sm font-semibold">
-                  2. Nội dung biểu mẫu · {activeConfig.label}
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {activeConfig.description}
-                </p>
-              </div>
-
-              {activeConfig.extraFields.length > 0 && (
-                <div className="grid gap-4 rounded-xl border border-border/70 bg-muted/25 p-4 sm:grid-cols-2">
-                  {activeConfig.extraFields.map((field) => (
-                    <div key={field.key} className="space-y-1.5">
-                      <Label
-                        htmlFor={`complaint-detail-${field.key}`}
-                        className="text-xs font-semibold"
-                      >
-                        {field.label}
-                        <span className="font-normal text-muted-foreground">
-                          {" "}
-                          (khuyến nghị)
-                        </span>
-                      </Label>
-                      <Input
-                        id={`complaint-detail-${field.key}`}
-                        value={details[field.key] ?? ""}
-                        maxLength={field.maxLength ?? 200}
-                        placeholder={field.placeholder}
-                        onChange={(e) =>
-                          setDetails((prev) => ({
-                            ...prev,
-                            [field.key]: e.target.value,
-                          }))
-                        }
-                      />
-                    </div>
-                  ))}
+                      </label>
+                    ))}
+                  </div>
                 </div>
-              )}
-
-              <div className="space-y-2">
-                <Label htmlFor="complaint-title">
-                  Tiêu đề <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="complaint-title"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  maxLength={200}
-                  required
-                  placeholder={activeConfig.titlePlaceholder}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="complaint-content">
-                  Nội dung chi tiết <span className="text-destructive">*</span>
-                </Label>
-                <Textarea
-                  id="complaint-content"
-                  value={content}
-                  onChange={(event) => setContent(event.target.value)}
-                  maxLength={2000}
-                  required
-                  rows={6}
-                  placeholder={activeConfig.contentPlaceholder}
-                />
-                <p className="text-right text-xs text-muted-foreground">
-                  {content.length}/2000 ký tự
-                </p>
-              </div>
-            </div>
-
+              ))}
+              <Alert>
+                <Info />
+                <AlertTitle>Không thấy danh mục phù hợp?</AlertTitle>
+                <AlertDescription>
+                  <p>
+                    Vấn đề an toàn, gian lận hoặc thông tin giải sai sự thật:
+                    gửi{" "}
+                    <Link
+                      href={`/events/${registration.eventId}#bao-cao-vi-pham`}
+                      className="font-medium underline"
+                    >
+                      báo cáo vi phạm
+                    </Link>{" "}
+                    tới Manager RaceDay.
+                  </p>
+                  <p>
+                    Bị trừ tiền sai do lỗi hệ thống (trừ 2 lần, sai số tiền, đã
+                    thanh toán nhưng đăng ký không được xác nhận): gửi yêu cầu
+                    hoàn tiền tại{" "}
+                    <Link href="/payments" className="font-medium underline">
+                      Lịch sử thanh toán
+                    </Link>
+                    .
+                  </p>
+                </AlertDescription>
+              </Alert>
+            </fieldset>
             <Separator />
-
-            {/* Bước 3: Bằng chứng */}
+            <div className="space-y-2">
+              <Label htmlFor="complaint-title">
+                Tiêu đề <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="complaint-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={200}
+                required
+                placeholder="Ví dụ: Sai kết quả thời gian chạy"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="complaint-content">
+                Nội dung <span className="text-destructive">*</span>
+              </Label>
+              <Textarea
+                id="complaint-content"
+                value={content}
+                onChange={(event) => setContent(event.target.value)}
+                maxLength={2000}
+                required
+                rows={6}
+                placeholder="Mô tả vấn đề và thông tin cần ban tổ chức kiểm tra."
+              />
+              <p className="text-right text-xs text-muted-foreground">
+                {content.length}/2000 ký tự
+              </p>
+            </div>
+            <Separator />
             <div className="space-y-4">
               <div>
-                <h2 className="text-sm font-semibold">3. Link bằng chứng</h2>
+                <h2 className="text-sm font-semibold">Link bằng chứng</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Cần ít nhất 1 link, tối đa 5 link (Google Drive, Strava, ảnh chụp sao kê/đồng hồ…). Đảm bảo ban tổ chức có quyền xem tài liệu.
+                  Cần ít nhất 1 link, tối đa 5 link. Đảm bảo ban tổ chức có
+                  quyền xem tài liệu.
                 </p>
               </div>
               {evidenceLinks.map((link, index) => (
@@ -443,21 +344,18 @@ function ComplaintForm({
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <div className="flex flex-wrap justify-end gap-3 pt-2">
-            <Button type="button" variant="outline" asChild>
-              <Link href="/disputes">Hủy</Link>
-            </Button>
+          <div className="flex justify-end gap-3">
             <Button
-              type="submit"
+              variant="outline"
+              type="button"
               disabled={submitting}
-              className="bg-orange-600 text-white hover:bg-orange-700"
+              onClick={() => router.push("/disputes")}
             >
-              {submitting ? (
-                <Loader2 className="animate-spin" />
-              ) : (
-                <Send />
-              )}
-              {submitting ? "Đang gửi..." : "Gửi khiếu nại"}
+              Hủy
+            </Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? <Loader2 className="animate-spin" /> : <Send />}
+              {submitting ? "Đang gửi…" : "Gửi khiếu nại"}
             </Button>
           </div>
         </form>

@@ -19,7 +19,14 @@ import type {
   EventReconciliationDto,
   EventSettlementDto,
 } from "@/dto/finance.dto";
-import { formatDateTime, formatPrice, getPayoutStatusLabel } from "@/lib/format";
+import {
+  formatDateTime,
+  formatPrice,
+  getPaymentStatusLabel,
+  getPayoutStatusLabel,
+  getRefundStatusLabel,
+  getRegistrationStatusLabel,
+} from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Pagination from "@/components/ui/Pagination";
@@ -45,7 +52,7 @@ function settlementStatusBadge(status: string) {
       };
     case "advance_open":
       return {
-        label: "Mở tạm ứng T-4 tuần",
+        label: "Đang mở tạm ứng (trước giải 4 tuần)",
         cls: "border-orange-300 bg-orange-50 text-orange-800",
       };
     case "no_revenue":
@@ -68,7 +75,7 @@ function matchBadge(matchStatus: string) {
     case "pending_refund":
       return { label: "Chờ hoàn tiền", cls: "bg-amber-50 text-amber-800 border-amber-200" };
     case "stale_pending":
-      return { label: "Chờ PayOS quá hạn", cls: "bg-slate-50 text-slate-700 border-slate-200" };
+      return { label: "Chờ cổng thanh toán quá hạn", cls: "bg-slate-50 text-slate-700 border-slate-200" };
     default:
       return { label: "Lệch dữ liệu", cls: "bg-red-50 text-red-700 border-red-200" };
   }
@@ -130,7 +137,7 @@ export default function OrganizerReconciliationSettlement({
       onLedgerUpdated?.();
       toastSuccess(
         updated.isBalanced
-          ? "Đã đối soát xong — sổ cái khớp hoàn toàn với PayOS."
+          ? "Đã đối soát xong — sổ cái khớp hoàn toàn với cổng thanh toán."
           : `Đã đối soát — còn ${updated.discrepancyCount} cảnh báo cần lưu ý.`
       );
     } catch (e) {
@@ -182,7 +189,7 @@ export default function OrganizerReconciliationSettlement({
                 Bảng quyết toán giải
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Tổng hợp doanh thu PayOS, phí nền tảng ({settlement.platformFeePercent}%), hoàn tiền VĐV và lịch sử giải ngân.
+                Tổng hợp doanh thu qua cổng thanh toán, phí nền tảng ({settlement.platformFeePercent}%), hoàn tiền VĐV và lịch sử giải ngân.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -204,7 +211,7 @@ export default function OrganizerReconciliationSettlement({
                 ) : (
                   <RefreshCw className="h-3.5 w-3.5" />
                 )}
-                {reconciling ? "Đang đối soát…" : "Chạy đối soát PayOS"}
+                {reconciling ? "Đang đối soát…" : "Chạy đối soát với cổng thanh toán"}
               </button>
             </div>
           </div>
@@ -212,18 +219,18 @@ export default function OrganizerReconciliationSettlement({
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {(
               [
-                ["Doanh thu gộp (PayOS)", formatPrice(settlement.grossRevenue)],
+                ["Doanh thu gộp", formatPrice(settlement.grossRevenue)],
                 [
                   `Phí nền tảng (${settlement.platformFeePercent}%)`,
                   formatPrice(settlement.platformFeeAmount),
                 ],
                 ["Đã hoàn VĐV", formatPrice(settlement.refundedTotal)],
-                ["Thực nhận BTC", formatPrice(settlement.netToOrganizer)],
+                ["Thực nhận của BTC", formatPrice(settlement.netToOrganizer)],
                 ["Đã giải ngân", formatPrice(settlement.withdrawnTotal)],
-                ["Chờ duyệt giải ngân", formatPrice(settlement.payoutPending)],
-                ["Escrow đang giữ", formatPrice(settlement.escrowHeld)],
+                ["Giải ngân chờ duyệt", formatPrice(settlement.payoutPending)],
+                ["Đang tạm giữ", formatPrice(settlement.escrowHeld)],
                 [
-                  "Chờ hoàn tiền (claim)",
+                  "Yêu cầu hoàn tiền đang chờ",
                   `${settlement.pendingRefundCount} đơn · ${formatPrice(settlement.pendingRefundAmount)}`,
                 ],
               ] as const
@@ -300,10 +307,10 @@ export default function OrganizerReconciliationSettlement({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-foreground">
-                Đối soát chi tiết giao dịch PayOS ↔ Đăng ký
+                Đối soát chi tiết giao dịch thanh toán ↔ đăng ký
               </h3>
               <p className="text-xs text-muted-foreground">
-                PayOS đã thu: <strong>{formatPrice(reconciliation.payOsPaidTotal)}</strong> ({reconciliation.paidOrderCount} vé giữ hiệu lực, {reconciliation.refundedOrderCount} vé đã hoàn) · Sổ cái:{" "}
+                Cổng thanh toán đã thu: <strong>{formatPrice(reconciliation.payOsPaidTotal)}</strong> ({reconciliation.paidOrderCount} vé giữ hiệu lực, {reconciliation.refundedOrderCount} vé đã hoàn) · Sổ cái:{" "}
                 <strong>{formatPrice(reconciliation.ledgerGrossRevenue)}</strong>
               </p>
             </div>
@@ -351,14 +358,14 @@ export default function OrganizerReconciliationSettlement({
                 <table className="w-full min-w-[780px] border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-border bg-muted/40 text-left text-[11px] uppercase text-muted-foreground">
-                      <th className="px-3 py-2 font-semibold">OrderCode</th>
+                      <th className="px-3 py-2 font-semibold">Mã đơn</th>
                       <th className="px-3 py-2 font-semibold">VĐV</th>
                       <th className="px-3 py-2 font-semibold">Cự ly</th>
                       <th className="px-3 py-2 font-semibold">Số tiền</th>
-                      <th className="px-3 py-2 font-semibold">PayOS</th>
+                      <th className="px-3 py-2 font-semibold">Thanh toán</th>
                       <th className="px-3 py-2 font-semibold">Đăng ký</th>
                       <th className="px-3 py-2 font-semibold">Hoàn tiền</th>
-                      <th className="px-3 py-2 font-semibold">Trạng thái</th>
+                      <th className="px-3 py-2 font-semibold">Đối soát</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -384,9 +391,15 @@ export default function OrganizerReconciliationSettlement({
                           <td className="px-3 py-2 font-bold whitespace-nowrap">
                             {formatPrice(row.amount)}
                           </td>
-                          <td className="px-3 py-2 uppercase">{row.paymentStatus}</td>
-                          <td className="px-3 py-2">{row.registrationStatus}</td>
-                          <td className="px-3 py-2">{row.refundStatus || "—"}</td>
+                          <td className="px-3 py-2">
+                            {getPaymentStatusLabel((row.paymentStatus || "").toLowerCase())}
+                          </td>
+                          <td className="px-3 py-2">
+                            {getRegistrationStatusLabel(row.registrationStatus)}
+                          </td>
+                          <td className="px-3 py-2">
+                            {row.refundStatus ? getRefundStatusLabel(row.refundStatus) : "—"}
+                          </td>
                           <td className="px-3 py-2">
                             <span
                               className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${mb.cls}`}

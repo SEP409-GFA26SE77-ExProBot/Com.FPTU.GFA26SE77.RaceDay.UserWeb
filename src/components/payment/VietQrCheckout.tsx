@@ -72,7 +72,7 @@ export function VietQrCheckout({
   return (
     <div className="p-4 sm:p-5 space-y-4">
       <p className="text-sm text-muted-foreground leading-snug">
-        Mở app ngân hàng để <strong className="text-foreground">quét VietQR</strong> hoặc{" "}
+        Mở app ngân hàng để <strong className="text-foreground">quét mã QR</strong> hoặc{" "}
         <strong className="text-foreground">chuyển khoản đúng</strong> số tiền / nội dung bên dưới.
       </p>
 

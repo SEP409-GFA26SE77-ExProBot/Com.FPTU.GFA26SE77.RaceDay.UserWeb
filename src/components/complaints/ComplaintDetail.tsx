@@ -34,13 +34,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import ComplaintStatusBadge from "./ComplaintStatusBadge";
-import ComplaintCategoryBadge from "./ComplaintCategoryBadge";
 import { ComplaintError, ComplaintLoading } from "./ComplaintFeedback";
 import { useComplaintResource } from "./use-complaint-resource";
 import {
   formatComplaintDate,
-  getComplaintDetailFieldLabel,
   isComplaintId,
+  complaintCategoryLabel,
   safeEvidenceUrl,
 } from "@/lib/complaints";
 import { getApiErrorMessage } from "@/lib/error";
@@ -143,12 +142,9 @@ function DetailContent({
         <CardHeader className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-                  Chi tiết khiếu nại
-                </p>
-                <ComplaintCategoryBadge category={complaint.category} />
-              </div>
+              <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
+                Chi tiết khiếu nại
+              </p>
               <CardTitle className="break-words text-2xl leading-snug">
                 {complaint.title}
               </CardTitle>
@@ -165,6 +161,10 @@ function DetailContent({
         <CardContent className="space-y-6">
           <dl className="grid gap-4 rounded-xl bg-muted/50 p-4 text-sm sm:grid-cols-2">
             <div>
+              <dt className="text-xs text-muted-foreground">Danh mục</dt>
+              <dd className="mt-1">{complaintCategoryLabel(complaint.category)}</dd>
+            </div>
+            <div>
               <dt className="text-xs text-muted-foreground">Ngày gửi</dt>
               <dd className="mt-1">
                 <time dateTime={complaint.createdAtUtc}>
@@ -178,17 +178,6 @@ function DetailContent({
                 {complaint.id}
               </dd>
             </div>
-            {complaint.details &&
-              Object.entries(complaint.details).map(([key, value]) => (
-                <div key={key}>
-                  <dt className="text-xs text-muted-foreground">
-                    {getComplaintDetailFieldLabel(key)}
-                  </dt>
-                  <dd className="mt-1 font-medium text-foreground break-words">
-                    {value}
-                  </dd>
-                </div>
-              ))}
           </dl>
           <section className="space-y-3">
             <h2 className="font-semibold">Nội dung</h2>

@@ -4,178 +4,40 @@ import type {
   CreateComplaintDto,
 } from "@/dto/complaint.dto";
 
-export interface ComplaintExtraField {
-  key: string;
-  label: string;
-  placeholder: string;
-  maxLength?: number;
-}
-
-export interface ComplaintCategoryConfig {
+export const COMPLAINT_CATEGORY_OPTIONS: ReadonlyArray<{
   value: ComplaintCategory;
   label: string;
-  shortLabel: string;
   description: string;
-  titlePlaceholder: string;
-  contentPlaceholder: string;
-  extraFields: ComplaintExtraField[];
-}
+  /** "photo": chỉ hệ thống tạo (bản sao khiếu nại ảnh), không hiện trong form VĐV. */
+  group: "result" | "operation" | "photo" | "other";
+}> = [
+  { value: "result-time", group: "result", label: "Sai thời gian thi đấu", description: "Thời gian chip hoặc gun time không khớp thực tế. Nên đính kèm link GPS/Strava, ảnh hoặc video lúc về đích." },
+  { value: "ranking", group: "result", label: "Sai thứ hạng / giới tính", description: "Xếp sai hạng tổng hoặc hạng theo giới tính. Nên đính kèm link trang kết quả, ảnh hồ sơ." },
+  { value: "missing-checkpoint", group: "result", label: "Thiếu checkpoint / bị ghi DNF sai", description: "Đã chạy qua checkpoint nhưng hệ thống không ghi nhận. Nên đính kèm GPS track, ảnh tại checkpoint." },
+  { value: "disqualification", group: "result", label: "Phản đối quyết định DQ", description: "Không đồng ý với quyết định truất quyền thi đấu. Nên đính kèm GPS track, ảnh hoặc video." },
+  { value: "certificate", group: "result", label: "Sai giấy chứng nhận", description: "Sai tên, cự ly hoặc thời gian trên giấy chứng nhận." },
+  { value: "registration-info", group: "operation", label: "Sai thông tin đăng ký / BIB", description: "Sai họ tên, cự ly, số BIB hoặc size áo." },
+  { value: "checkin-kit", group: "operation", label: "Check-in / nhận race kit", description: "Không check-in được, thiếu hoặc sai race kit." },
+  { value: "organization", group: "operation", label: "Tổ chức và vận hành giải", description: "Đường chạy, nước uống, y tế, giờ xuất phát khác thông báo. Không dẫn đến hoàn tiền." },
+  { value: "photo", group: "photo", label: "Ảnh sự kiện", description: "Khiếu nại ảnh (sai BIB / nhầm ảnh hoặc yêu cầu gỡ ảnh) VĐV gửi photographer, BTC nhận bản sao." },
+  { value: "other", group: "other", label: "Khác", description: "Vấn đề khác liên quan đến giải mà BTC cần kiểm tra." },
+];
 
-export const COMPLAINT_CATEGORY_OPTIONS: readonly ComplaintCategoryConfig[] = [
-  {
-    value: "timing_result",
-    label: "Kết quả & Thành tích",
-    shortLabel: "Kết quả / Timing",
-    description:
-      "Sai giờ về đích, thiếu mốc checkpoint, nhầm trạng thái DNF/DQ hoặc sai thứ hạng BXH.",
-    titlePlaceholder: "Ví dụ: Thiếu ghi nhận mốc CP2 / Sai chip time về đích",
-    contentPlaceholder:
-      "Mô tả rõ thời gian xuất phát, thời điểm qua các mốc và thành tích thực tế từ đồng hồ/Strava để BTC đối chiếu.",
-    extraFields: [
-      {
-        key: "bibNumber",
-        label: "Số BIB",
-        placeholder: "Ví dụ: 50001",
-        maxLength: 20,
-      },
-      {
-        key: "checkpoint",
-        label: "Mốc checkpoint / Hạng mục bị lệch",
-        placeholder: "Ví dụ: CP2 (10km) hoặc Vạch đích",
-        maxLength: 100,
-      },
-      {
-        key: "expectedTime",
-        label: "Thành tích đối chiếu (đồng hồ / Strava)",
-        placeholder: "Ví dụ: 01:42:15",
-        maxLength: 60,
-      },
-    ],
-  },
-  {
-    value: "bib_checkin",
-    label: "BIB, Check-in & Race-kit",
-    shortLabel: "BIB / Race-kit",
-    description:
-      "Sai thông tin in trên BIB, lỗi quét QR check-in, thiếu vật phẩm hoặc sai size áo trong bộ kit.",
-    titlePlaceholder: "Ví dụ: Sai thông tin cự ly trên BIB / Thiếu áo finisher",
-    contentPlaceholder:
-      "Nêu rõ hạng mục bị thiếu/sai và thời điểm bạn nhận race-kit hoặc làm thủ tục check-in.",
-    extraFields: [
-      {
-        key: "bibNumber",
-        label: "Số BIB",
-        placeholder: "Ví dụ: 50001",
-        maxLength: 20,
-      },
-      {
-        key: "issueType",
-        label: "Vấn đề cụ thể",
-        placeholder: "Ví dụ: Thiếu vật phẩm kit / Sai size áo / Lỗi QR check-in",
-        maxLength: 120,
-      },
-    ],
-  },
-  {
-    value: "course_organization",
-    label: "Đường chạy & Tổ chức",
-    shortLabel: "Đường chạy / Tổ chức",
-    description:
-      "Thiếu trạm nước/tiếp tế, biển chỉ dẫn sai, vấn đề an toàn giao thông, y tế hoặc trọng tài.",
-    titlePlaceholder: "Ví dụ: Trạm nước Km 15 hết nước sớm / Biển rẽ chưa rõ",
-    contentPlaceholder:
-      "Mô tả vị trí, thời điểm xảy ra sự việc và ảnh hưởng tới quá trình thi đấu của bạn.",
-    extraFields: [
-      {
-        key: "locationKm",
-        label: "Vị trí / Km xảy ra sự việc",
-        placeholder: "Ví dụ: Km 12.5 gần ngã tư Trần Phú",
-        maxLength: 120,
-      },
-      {
-        key: "issueType",
-        label: "Hạng mục phản ánh",
-        placeholder: "Ví dụ: Tiếp tế nước / Chỉ dẫn đường / An toàn y tế",
-        maxLength: 120,
-      },
-    ],
-  },
-  {
-    value: "prize_award",
-    label: "Giải thưởng & Tiền thưởng",
-    shortLabel: "Giải thưởng",
-    description:
-      "Sai hạng nhận giải, chưa nhận được tiền/quà thưởng sau thời hạn hoặc sai số tiền chuyển khoản.",
-    titlePlaceholder: "Ví dụ: Chưa nhận được tiền thưởng Giải Nhất 21K Nam",
-    contentPlaceholder:
-      "Nêu rõ hạng giải đạt được, thông tin tài khoản nhận thưởng và đính kèm ảnh sao kê / thông báo trao giải.",
-    extraFields: [
-      {
-        key: "bibNumber",
-        label: "Số BIB",
-        placeholder: "Ví dụ: 50001",
-        maxLength: 20,
-      },
-      {
-        key: "prizeTitle",
-        label: "Giải thưởng / Hạng liên quan",
-        placeholder: "Ví dụ: Giải Nhất 21K Nam",
-        maxLength: 120,
-      },
-      {
-        key: "expectedAmount",
-        label: "Số tiền thưởng theo thông báo",
-        placeholder: "Ví dụ: 5.000.000 VND",
-        maxLength: 60,
-      },
-    ],
-  },
-  {
-    value: "other",
-    label: "Khiếu nại khác",
-    shortLabel: "Khác",
-    description:
-      "Các vấn đề khác liên quan đến giải chạy cần Ban tổ chức xem xét và phản hồi.",
-    titlePlaceholder: "Ví dụ: Đề nghị kiểm tra thông tin đăng ký",
-    contentPlaceholder: "Mô tả chi tiết vấn đề và thông tin cần ban tổ chức kiểm tra.",
-    extraFields: [],
-  },
-] as const;
-
-const DETAIL_FIELD_LABELS: Record<string, string> = {
-  bibNumber: "Số BIB",
-  checkpoint: "Mốc checkpoint / Hạng mục",
-  expectedTime: "Thành tích đối chiếu",
-  issueType: "Vấn đề cụ thể",
-  locationKm: "Vị trí / Km",
-  prizeTitle: "Giải thưởng liên quan",
-  expectedAmount: "Số tiền thưởng theo thông báo",
-};
-
-export function normalizeComplaintCategory(
-  value?: string | null,
-): ComplaintCategory {
-  const v = (value ?? "").trim().toLowerCase();
-  const match = COMPLAINT_CATEGORY_OPTIONS.find((item) => item.value === v);
-  return match ? match.value : "other";
-}
-
-export function getComplaintCategoryConfig(
-  value?: string | null,
-): ComplaintCategoryConfig {
-  const normalized = normalizeComplaintCategory(value);
+/** Danh mục VĐV được chọn khi tạo khiếu nại ("photo" do hệ thống tạo nên không tính). */
+export function isComplaintCategory(value: unknown): value is ComplaintCategory {
   return (
-    COMPLAINT_CATEGORY_OPTIONS.find((item) => item.value === normalized) ??
-    COMPLAINT_CATEGORY_OPTIONS[COMPLAINT_CATEGORY_OPTIONS.length - 1]
+    typeof value === "string" &&
+    COMPLAINT_CATEGORY_OPTIONS.some(
+      (option) => option.value === value && option.group !== "photo",
+    )
   );
 }
 
-export function getComplaintCategoryLabel(value?: string | null): string {
-  return getComplaintCategoryConfig(value).label;
-}
-
-export function getComplaintDetailFieldLabel(key: string): string {
-  return DETAIL_FIELD_LABELS[key] ?? key;
+export function complaintCategoryLabel(value: string | null | undefined): string {
+  return (
+    COMPLAINT_CATEGORY_OPTIONS.find((option) => option.value === value)?.label ??
+    "Khác"
+  );
 }
 
 export function normalizeComplaintStatus(status: string): ComplaintStatus {
@@ -211,8 +73,12 @@ export function isComplaintId(value: string): boolean {
 }
 
 export function complaintFormError(
-  input: Pick<CreateComplaintDto, "title" | "content" | "evidenceLinks">,
+  input: Pick<CreateComplaintDto, "title" | "content" | "evidenceLinks"> & {
+    category?: string | null;
+  },
 ): string | null {
+  if (!isComplaintCategory(input.category))
+    return "Vui lòng chọn danh mục khiếu nại.";
   if (!input.title.trim() || input.title.trim().length > 200)
     return "Tiêu đề phải có từ 1 đến 200 ký tự.";
   if (!input.content.trim() || input.content.trim().length > 2000)

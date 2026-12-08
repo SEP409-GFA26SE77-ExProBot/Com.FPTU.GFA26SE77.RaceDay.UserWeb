@@ -458,7 +458,7 @@ export default function ProfileDistancesClient() {
                   )}
                   <div className="mt-4 border-t border-border/60 pt-3">
                     <p className="mb-3 text-xs font-semibold text-muted-foreground">
-                      Giá áp dụng cho {selected.length} cự ly đã chọn (VND)
+                      Giá áp dụng cho {selected.length} cự ly đã chọn (đ)
                     </p>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                       {selected.map((row) => {
@@ -472,12 +472,11 @@ export default function ProfileDistancesClient() {
                             <Field
                               label={`${row.type} · ${row.name || "Chưa đặt tên"}`}
                             >
+                              <div className="relative">
                               <input
-                                type="number"
-                                min={0}
-                                max={100000000}
-                                step="any"
-                                value={priceType.price}
+                                type="text"
+                                inputMode="numeric"
+                                value={formatMoneyInput(priceType.price)}
                                 disabled={disabled}
                                 placeholder="Nhập giá vé"
                                 aria-invalid={!!typeError}
@@ -487,10 +486,18 @@ export default function ProfileDistancesClient() {
                                     : undefined
                                 }
                                 onChange={(e) =>
-                                  updatePrice(row, index, e.target.value)
+                                  updatePrice(
+                                    row,
+                                    index,
+                                    moneyDigits(e.target.value)
+                                  )
                                 }
-                                className={inputClass}
+                                className={`${inputClass} pr-7`}
                               />
+                              <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-muted-foreground">
+                                đ
+                              </span>
+                              </div>
                             </Field>
                             {typeError && (
                               <p
@@ -663,6 +670,17 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </label>
   );
+}
+
+/** Chỉ giữ chữ số của giá vé (người dùng có thể gõ "150,000"). */
+function moneyDigits(text: string): string {
+  return text.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 9);
+}
+
+/** "150000" → "150,000" để hiển thị trong ô giá vé. Chuỗi rỗng giữ nguyên. */
+function formatMoneyInput(value: string): string {
+  const digits = moneyDigits(value.split(".")[0] ?? "");
+  return digits ? new Intl.NumberFormat("en-US").format(Number(digits)) : "";
 }
 
 const inputClass =

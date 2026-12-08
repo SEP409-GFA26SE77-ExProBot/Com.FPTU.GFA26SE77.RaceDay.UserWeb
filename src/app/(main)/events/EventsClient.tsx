@@ -6,10 +6,16 @@ import { RaceEventListItemDto } from "@/dto/event.dto";
 import { getEvents } from "@/api/events";
 import EventCard from "@/components/events/EventCard";
 import EventCardSkeleton from "@/components/events/EventCardSkeleton";
-import FilterChip from "@/components/events/FilterChip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Search,
   X,
@@ -321,68 +327,76 @@ function EventsClientInner() {
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:w-24 sm:pt-2 shrink-0">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="filter-distance"
+                className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+              >
                 Cự ly
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <FilterChip
-                  active={distanceFilter === "all"}
-                  onClick={() => setDistanceFilter("all")}
-                >
-                  Mọi cự ly
-                </FilterChip>
-                {DISTANCE_BUCKETS.map((f) => (
-                  <FilterChip
-                    key={f.key}
-                    active={distanceFilter === f.key}
-                    onClick={() => setDistanceFilter(f.key)}
-                  >
-                    {f.label}
-                  </FilterChip>
-                ))}
-              </div>
+              </Label>
+              <Select
+                value={distanceFilter}
+                onValueChange={(v) => setDistanceFilter(v as DistanceBucketKey)}
+              >
+                <SelectTrigger id="filter-distance" className="h-11 w-full rounded-xl bg-background">
+                  <SelectValue placeholder="Mọi cự ly" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Mọi cự ly</SelectItem>
+                  {DISTANCE_BUCKETS.map((f) => (
+                    <SelectItem key={f.key} value={f.key}>
+                      {f.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:w-24 sm:pt-2 shrink-0">
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="filter-province"
+                className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+              >
                 Tỉnh / thành
-              </span>
-              <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
-                <FilterChip
-                  active={provinceFilter === "all"}
-                  onClick={() => setProvinceFilter("all")}
-                >
-                  Mọi nơi
-                </FilterChip>
-                {provinceOptions.map((p) => (
-                  <FilterChip
-                    key={p.key}
-                    active={provinceFilter === p.key}
-                    onClick={() => setProvinceFilter(p.key)}
-                  >
-                    {p.count > 0 ? `${p.label} (${p.count})` : p.label}
-                  </FilterChip>
-                ))}
-              </div>
+              </Label>
+              <Select value={provinceFilter} onValueChange={setProvinceFilter}>
+                <SelectTrigger id="filter-province" className="h-11 w-full rounded-xl bg-background">
+                  <SelectValue placeholder="Mọi nơi" />
+                </SelectTrigger>
+                <SelectContent className="max-h-72">
+                  <SelectItem value="all">Mọi nơi</SelectItem>
+                  {provinceOptions.map((p) => (
+                    <SelectItem key={p.key} value={p.key}>
+                      {p.count > 0 ? `${p.label} (${p.count})` : p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground sm:w-24 sm:pt-2 shrink-0">
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="filter-price"
+                className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
+              >
                 Giá từ
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {PRICE_FILTERS.map((f) => (
-                  <FilterChip
-                    key={f.key}
-                    active={priceFilter === f.key}
-                    onClick={() => setPriceFilter(f.key)}
-                  >
-                    {f.label}
-                  </FilterChip>
-                ))}
-              </div>
+              </Label>
+              <Select
+                value={priceFilter}
+                onValueChange={(v) => setPriceFilter(v as PriceKey)}
+              >
+                <SelectTrigger id="filter-price" className="h-11 w-full rounded-xl bg-background">
+                  <SelectValue placeholder="Mọi giá" />
+                </SelectTrigger>
+                <SelectContent>
+                  {PRICE_FILTERS.map((f) => (
+                    <SelectItem key={f.key} value={f.key}>
+                      {f.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
         </div>

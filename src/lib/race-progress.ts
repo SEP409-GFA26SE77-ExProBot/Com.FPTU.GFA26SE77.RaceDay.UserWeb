@@ -53,6 +53,12 @@ export function buildRaceProgress(reg: RegistrationDto): RaceProgress {
   };
 }
 
+/** Đã tới bước «Công bố» (về đích + BTC công bố kết quả cự ly) — lúc này mới có nút «Tìm ảnh». */
+export function isResultPublished(reg: RegistrationDto): boolean {
+  if (!hasRaceProgress(reg)) return false;
+  return buildRaceProgress(reg).steps.find((s) => s.key === "result")?.done === true;
+}
+
 /** Nút «Chưa nhận kit»: sau khi staff xác nhận phát kit, ẩn khi đã báo hoặc đã chuyển Running. */
 export function canShowKitNotReceived(reg: RegistrationDto): boolean {
   if (typeof reg.canReportKitNotReceived === "boolean") return reg.canReportKitNotReceived;
@@ -62,15 +68,4 @@ export function canShowKitNotReceived(reg: RegistrationDto): boolean {
     !reg.kitNotReceivedReportedAtUtc &&
     (reg.raceStatus ?? "not_started") === "not_started"
   );
-}
-
-/** Tiêu đề cố định của báo cáo tự động «Chưa nhận thưởng» (gửi Manager + BTC). */
-export const PRIZE_NOT_RECEIVED_TITLE = "Người chạy chưa nhận thưởng";
-
-/** Nút «Chưa nhận thưởng?»: hiện ở bước Hoàn thành và Công bố (đã về đích, không DNS/DNF/DQ). */
-export function canShowPrizeNotReceived(reg: RegistrationDto): boolean {
-  if (!hasRaceProgress(reg)) return false;
-  const progress = buildRaceProgress(reg);
-  if (progress.stopped) return false;
-  return progress.steps.find((s) => s.key === "finished")?.done === true;
 }

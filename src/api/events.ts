@@ -45,9 +45,31 @@ function withResolvedReg(reg: RegistrationDto): RegistrationDto {
 // ─── Public ────────────────────────────────────────────
 
 /** List public events (approved / registration-open…) */
+/**
+ * Cache danh sách giải public trong bộ nhớ (theo tab) — trang chủ, /events,
+ * /results, /photos… dùng chung, chuyển trang không gọi lại API.
+ * Reload trang (F5) sẽ lấy mới.
+ */
+const EVENT_LIST_CACHE_TTL_MS = 60_000;
+let eventListCache: { at: number; promise: Promise<RaceEventListItemDto[]> } | null =
+  null;
+
 export async function getEvents(): Promise<RaceEventListItemDto[]> {
-  const data = (await api.get(EVENT_API)) as RaceEventListItemDto[];
-  return (Array.isArray(data) ? data : []).map(withResolvedBanner);
+  const now = Date.now();
+  if (eventListCache && now - eventListCache.at < EVENT_LIST_CACHE_TTL_MS) {
+    return eventListCache.promise;
+  }
+  const promise = (async () => {
+    try {
+      const data = (await api.get(EVENT_API)) as RaceEventListItemDto[];
+      return (Array.isArray(data) ? data : []).map(withResolvedBanner);
+    } catch (e) {
+      eventListCache = null;
+      throw e;
+    }
+  })();
+  eventListCache = { at: now, promise };
+  return promise;
 }
 
 /** Short TTL cache — tránh shell + page gọi đôi → 429 rate limit. */
@@ -60,6 +82,8 @@ const EVENT_CACHE_TTL_MS = 20_000;
 export function invalidateEventCache(eventId?: string) {
   if (eventId) eventDetailCache.delete(eventId);
   else eventDetailCache.clear();
+  // Thông tin giải đổi → danh sách public cũng có thể đổi
+  eventListCache = null;
 }
 
 /** Get event detail by ID (public) */

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import {
-  ArrowUpRight,
   ChevronRight,
   Home,
   ListFilter,
@@ -14,12 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { getComplaintEvents, getOrganizerComplaints } from "@/api/complaints";
-import {
-  COMPLAINT_STATUSES,
-  type ComplaintCategory,
-  type ComplaintSource,
-  type ComplaintStatus,
-} from "@/dto/complaint.dto";
+import { COMPLAINT_STATUSES, type ComplaintStatus } from "@/dto/complaint.dto";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,7 +34,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import ComplaintCategoryBadge from "./ComplaintCategoryBadge";
 import ComplaintStatusBadge from "./ComplaintStatusBadge";
 import ComplaintPagination from "./ComplaintPagination";
 import {
@@ -50,129 +43,77 @@ import {
 } from "./ComplaintFeedback";
 import { useComplaintResource } from "./use-complaint-resource";
 import {
-  COMPLAINT_CATEGORY_OPTIONS,
   complaintDetailHref,
   formatComplaintDate,
+  complaintCategoryLabel,
   isComplaintId,
 } from "@/lib/complaints";
 
 export default function OrganizerComplaints({
   eventId: initialEventId,
-  scope,
-  embedded = false,
 }: {
   eventId?: string;
-  /**
-   * "event": khóa cứng theo 1 giải đang mở trong OrganizerShell (ẩn chọn giải & cột giải).
-   * "all": xem tổng hợp nhiều giải (dùng trong /my-events?tab=complaints hoặc /organizer/disputes không có eventId).
-   */
-  scope?: "event" | "all";
-  /** Ẩn breadcrumb ngoài khi nhúng thành 1 tab trong /my-events. */
-  embedded?: boolean;
 }) {
   const router = useRouter();
-  const hasValidInitialEvent = Boolean(
-    initialEventId && isComplaintId(initialEventId),
-  );
-  const resolvedScope: "event" | "all" =
-    scope ?? (hasValidInitialEvent ? "event" : "all");
-  const isEventScoped = resolvedScope === "event" && hasValidInitialEvent;
-
-  const [selectedEventId, setSelectedEventId] = useState<string>(
-    hasValidInitialEvent ? initialEventId! : "all",
-  );
-  const eventId = isEventScoped ? initialEventId! : selectedEventId;
-
-  const [category, setCategory] = useState<ComplaintCategory | "all">("all");
-  const [source, setSource] = useState<ComplaintSource | "all">("all");
+  const eventId =
+    initialEventId && isComplaintId(initialEventId) ? initialEventId : "all";
   const [status, setStatus] = useState<ComplaintStatus | "all">("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-
   const fetchList = useCallback(async () => {
     if (fromDate && toDate && fromDate > toDate)
       throw new Error("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
     return getOrganizerComplaints({
       eventId: eventId === "all" ? null : eventId,
-      category: category === "all" ? null : category,
-      source: source === "all" ? null : source,
       status: status === "all" ? null : status,
       fromDate: fromDate ? `${fromDate}T00:00:00.000Z` : null,
       toDate: toDate ? `${toDate}T23:59:59.999Z` : null,
       page,
       pageSize,
     });
-  }, [eventId, category, source, status, fromDate, toDate, page, pageSize]);
-
+  }, [eventId, status, fromDate, toDate, page, pageSize]);
   const list = useComplaintResource(
-    `${eventId}:${category}:${source}:${status}:${fromDate}:${toDate}:${page}:${pageSize}`,
+    `${eventId}:${status}:${fromDate}:${toDate}:${page}:${pageSize}`,
     fetchList,
   );
-  const events = useComplaintResource(
-    isEventScoped ? "organizer-events-skip" : "organizer-events",
-    useCallback(
-      () => (isEventScoped ? Promise.resolve([]) : getComplaintEvents()),
-      [isEventScoped],
-    ),
-  );
-
-  const filtered =
-    (!isEventScoped && eventId !== "all") ||
-    category !== "all" ||
-    source !== "all" ||
-    status !== "all" ||
-    Boolean(fromDate) ||
-    Boolean(toDate);
+  const events = useComplaintResource("organizer-events", getComplaintEvents);
+  const filtered = eventId !== "all" || status !== "all" || fromDate || toDate;
 
   function changeEvent(value: string) {
     setPage(1);
-    setSelectedEventId(value);
-    if (!embedded) {
-      router.replace(
-        value === "all"
-          ? "/organizer/disputes"
-          : `/organizer/disputes?eventId=${encodeURIComponent(value)}`,
-      );
-    }
+    router.replace(
+      value === "all"
+        ? "/organizer/disputes"
+        : `/organizer/disputes?eventId=${encodeURIComponent(value)}`,
+    );
   }
 
   function clearFilters() {
-    setCategory("all");
-    setSource("all");
     setStatus("all");
     setFromDate("");
     setToDate("");
     setPage(1);
-    if (!isEventScoped) {
-      setSelectedEventId("all");
-      if (!embedded && eventId !== "all") {
-        router.replace("/organizer/disputes");
-      }
-    }
+    if (eventId !== "all") router.replace("/organizer/disputes");
   }
 
   return (
-    <div className={embedded ? "space-y-4" : "space-y-5 py-2"}>
-      {!embedded && (
-        <nav
-          aria-label="Đường dẫn"
-          className="flex items-center gap-2 text-xs text-muted-foreground"
+    <div className="space-y-5 py-2">
+      <nav
+        aria-label="Đường dẫn"
+        className="flex items-center gap-2 text-xs text-muted-foreground"
+      >
+        <Link
+          href="/my-events"
+          className="inline-flex items-center gap-1.5 hover:text-foreground"
         >
-          <Link
-            href="/my-events"
-            className="inline-flex items-center gap-1.5 hover:text-foreground"
-          >
-            <Home className="size-3.5" />
-            Quản lý giải
-          </Link>
-          <ChevronRight className="size-3" />
-          <span className="font-medium text-foreground">
-            {isEventScoped ? "Khiếu nại của giải" : "Tất cả khiếu nại"}
-          </span>
-        </nav>
-      )}
+          <Home className="size-3.5" />
+          Quản lý giải
+        </Link>
+        <ChevronRight className="size-3" />
+        <span className="font-medium text-foreground">Khiếu nại</span>
+      </nav>
       <Card className="overflow-hidden border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4 px-6 pt-6 pb-5">
           <div className="flex items-center gap-3">
@@ -181,127 +122,59 @@ export default function OrganizerComplaints({
             </div>
             <div>
               <h1 className="text-xl font-semibold tracking-tight">
-                {isEventScoped
-                  ? "Khiếu nại của giải đang mở"
-                  : "Danh sách khiếu nại tất cả giải"}
+                Danh sách khiếu nại
               </h1>
               <p className="mt-1 text-xs text-muted-foreground">
                 {list.data
                   ? `${list.data.totalCount} khiếu nại · ${list.data.pendingCount ?? 0} chờ xử lý`
-                  : "Theo dõi, phân loại và phản hồi khiếu nại của vận động viên & Race-staff"}
+                  : "Theo dõi và phản hồi khiếu nại của vận động viên"}
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {isEventScoped && (
-              <Button variant="ghost" size="sm" asChild>
-                <Link href="/my-events?tab=complaints">
-                  Xem tất cả giải
-                  <ArrowUpRight className="size-3.5" />
-                </Link>
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={list.reload}
-              disabled={list.loading}
-            >
-              <RefreshCw className={list.loading ? "animate-spin" : ""} />
-              Làm mới
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={list.reload}
+            disabled={list.loading}
+          >
+            <RefreshCw className={list.loading ? "animate-spin" : ""} />
+            Làm mới
+          </Button>
         </div>
         <CardContent className="space-y-5 p-0">
           <div className="flex flex-wrap items-end gap-3 px-6">
-            {!isEventScoped && (
-              <div className="min-w-44 flex-1 space-y-1.5">
-                <Label
-                  htmlFor="complaints-event"
-                  className="text-xs text-muted-foreground"
-                >
-                  Giải chạy
-                </Label>
-                <Select
-                  value={eventId}
-                  onValueChange={changeEvent}
-                  disabled={events.loading}
-                >
-                  <SelectTrigger
-                    id="complaints-event"
-                    className="w-full max-w-80"
-                  >
-                    <SelectValue placeholder="Tất cả giải" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Tất cả giải</SelectItem>
-                    {(events.data ?? []).map((event) => (
-                      <SelectItem key={event.id} value={event.id}>
-                        {event.name}
-                      </SelectItem>
-                    ))}
-                    {eventId !== "all" &&
-                      !events.data?.some((event) => event.id === eventId) && (
-                        <SelectItem value={eventId}>Giải đang chọn</SelectItem>
-                      )}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
+            <div className="min-w-44 flex-1 space-y-1.5">
               <Label
-                htmlFor="complaints-category"
+                htmlFor="complaints-event"
                 className="text-xs text-muted-foreground"
               >
-                Loại khiếu nại
+                Giải chạy
               </Label>
               <Select
-                value={category}
-                onValueChange={(value) => {
-                  setCategory(value as ComplaintCategory | "all");
-                  setPage(1);
-                }}
+                value={eventId}
+                onValueChange={changeEvent}
+                disabled={events.loading}
               >
-                <SelectTrigger id="complaints-category" className="w-48">
-                  <SelectValue />
+                <SelectTrigger
+                  id="complaints-event"
+                  className="w-full max-w-80"
+                >
+                  <SelectValue placeholder="Tất cả giải" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tất cả loại</SelectItem>
-                  {COMPLAINT_CATEGORY_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
+                  <SelectItem value="all">Tất cả giải</SelectItem>
+                  {(events.data ?? []).map((event) => (
+                    <SelectItem key={event.id} value={event.id}>
+                      {event.name}
                     </SelectItem>
                   ))}
+                  {eventId !== "all" &&
+                    !events.data?.some((event) => event.id === eventId) && (
+                      <SelectItem value={eventId}>Giải đang chọn</SelectItem>
+                    )}
                 </SelectContent>
               </Select>
             </div>
-
-            <div className="space-y-1.5">
-              <Label
-                htmlFor="complaints-source"
-                className="text-xs text-muted-foreground"
-              >
-                Nguồn gửi
-              </Label>
-              <Select
-                value={source}
-                onValueChange={(value) => {
-                  setSource(value as ComplaintSource | "all");
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger id="complaints-source" className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Tất cả nguồn</SelectItem>
-                  <SelectItem value="runner">Vận động viên</SelectItem>
-                  <SelectItem value="race-staff">Race-staff</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
             <div className="space-y-1.5">
               <Label
                 htmlFor="complaints-status"
@@ -323,17 +196,12 @@ export default function OrganizerComplaints({
                   <SelectItem value="all">Tất cả trạng thái</SelectItem>
                   {COMPLAINT_STATUSES.map((value) => (
                     <SelectItem key={value} value={value}>
-                      {value === "Pending"
-                        ? "Chờ xử lý"
-                        : value === "Accepted"
-                          ? "Chấp nhận"
-                          : "Từ chối"}
+                      {value}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-
             <div className="space-y-1.5">
               <Label
                 htmlFor="complaints-from"
@@ -352,7 +220,6 @@ export default function OrganizerComplaints({
                 className="w-40"
               />
             </div>
-
             <div className="space-y-1.5">
               <Label
                 htmlFor="complaints-to"
@@ -372,7 +239,6 @@ export default function OrganizerComplaints({
                 className="w-40"
               />
             </div>
-
             {filtered && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 <X />
@@ -380,13 +246,11 @@ export default function OrganizerComplaints({
               </Button>
             )}
           </div>
-
-          {!isEventScoped && events.error && (
+          {events.error && (
             <div className="px-6">
               <ComplaintError message={events.error} onRetry={events.reload} />
             </div>
           )}
-
           {list.loading ? (
             <ComplaintLoading />
           ) : list.error ? (
@@ -398,9 +262,7 @@ export default function OrganizerComplaints({
               message={
                 filtered
                   ? "Không có khiếu nại khớp bộ lọc hiện tại."
-                  : isEventScoped
-                    ? "Giải này chưa có khiếu nại nào."
-                    : "Các khiếu nại gửi đến giải bạn quản lý sẽ xuất hiện tại đây."
+                  : "Các khiếu nại gửi đến giải bạn quản lý sẽ xuất hiện tại đây."
               }
             />
           ) : (
@@ -408,13 +270,10 @@ export default function OrganizerComplaints({
               <Table>
                 <TableHeader>
                   <TableRow className="border-y bg-slate-50/80 hover:bg-slate-50/80">
-                    <TableHead className="pl-6">Loại</TableHead>
-                    <TableHead className="min-w-52">Tiêu đề</TableHead>
-                    {!isEventScoped && (
-                      <TableHead className="min-w-44">Giải chạy</TableHead>
-                    )}
+                    <TableHead className="min-w-56 pl-6">Tiêu đề</TableHead>
+                    <TableHead className="min-w-48">Giải chạy</TableHead>
                     <TableHead>Cự ly</TableHead>
-                    <TableHead className="min-w-36">Ngày gửi</TableHead>
+                    <TableHead className="min-w-40">Ngày gửi</TableHead>
                     <TableHead>Trạng thái</TableHead>
                     <TableHead className="w-14 pr-6">
                       <span className="sr-only">Thao tác</span>
@@ -433,13 +292,7 @@ export default function OrganizerComplaints({
                         key={complaint.id}
                         className="hover:bg-orange-50/40"
                       >
-                        <TableCell className="pl-6 py-4">
-                          <ComplaintCategoryBadge
-                            category={complaint.category}
-                            compact
-                          />
-                        </TableCell>
-                        <TableCell className="max-w-80 whitespace-normal py-4">
+                        <TableCell className="max-w-80 whitespace-normal py-4 pl-6">
                           <Link
                             href={href}
                             className="line-clamp-2 font-medium hover:text-orange-600 hover:underline"
@@ -449,25 +302,24 @@ export default function OrganizerComplaints({
                           <p className="mt-1 font-mono text-[10px] text-muted-foreground">
                             #{complaint.id.slice(0, 8)}
                           </p>
+                          <span className="inline-flex rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-800">
+                            {complaintCategoryLabel(complaint.category)}
+                          </span>
                           {complaint.source === "race-staff" ? (
                             <span className="mt-1 inline-flex rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">
                               Race-staff báo lỗi thời gian
-                              {complaint.bibNumber
-                                ? ` · BIB ${complaint.bibNumber}`
-                                : ""}
+                              {complaint.bibNumber ? ` · BIB ${complaint.bibNumber}` : ""}
                             </span>
                           ) : null}
                         </TableCell>
-                        {!isEventScoped && (
-                          <TableCell className="max-w-60 whitespace-normal">
-                            <Badge
-                              variant="outline"
-                              className="h-auto rounded-lg py-1 whitespace-normal font-normal"
-                            >
-                              {complaint.eventName}
-                            </Badge>
-                          </TableCell>
-                        )}
+                        <TableCell className="max-w-64 whitespace-normal">
+                          <Badge
+                            variant="outline"
+                            className="h-auto rounded-lg py-1 whitespace-normal font-normal"
+                          >
+                            {complaint.eventName}
+                          </Badge>
+                        </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           {complaint.distanceName}
                         </TableCell>

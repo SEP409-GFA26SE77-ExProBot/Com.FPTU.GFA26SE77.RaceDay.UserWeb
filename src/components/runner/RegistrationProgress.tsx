@@ -1,17 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, Loader2, PackageCheck, PackageX, Trophy } from "lucide-react";
+import { useState } from "react";
+import { Check, Loader2, PackageCheck, PackageX } from "lucide-react";
 import type { RegistrationDto } from "@/dto/event.dto";
-import {
-  PRIZE_NOT_RECEIVED_TITLE,
-  buildRaceProgress,
-  canShowKitNotReceived,
-  canShowPrizeNotReceived,
-} from "@/lib/race-progress";
+import { buildRaceProgress, canShowKitNotReceived } from "@/lib/race-progress";
 import { reportKitNotReceived } from "@/api/events";
-import { createEventReport, getMyEventReports } from "@/api/event-reports";
-import { createComplaint } from "@/api/complaints";
+import PrizeAwardPanel from "@/components/runner/PrizeAwardPanel";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
@@ -38,7 +32,7 @@ const STOP_LABEL = { dns: "Không xuất phát", dnf: "Không hoàn thành", dq:
 
 /**
  * Tiến trình dạng chấm tròn trong thẻ «Đăng ký của tôi»: Xác nhận → Check-in → Running → Hoàn thành → Công bố,
- * kèm trạng thái nhận kit, nút «Chưa nhận kit» và «Chưa nhận thưởng?». DNS: thanh bị làm mờ.
+ * kèm trạng thái nhận kit, nút «Chưa nhận kit» và giải thưởng (PrizeAwardPanel). DNS: thanh bị làm mờ.
  */
 export default function RegistrationProgress({
   reg,
@@ -52,66 +46,6 @@ export default function RegistrationProgress({
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const dns = progress.stopped === "dns";
-
-  const showPrize = canShowPrizeNotReceived(reg);
-  const [prizeOpen, setPrizeOpen] = useState(false);
-  const [prizeNote, setPrizeNote] = useState("");
-  const [prizeSending, setPrizeSending] = useState(false);
-  const [prizeReported, setPrizeReported] = useState(false);
-  /** Báo cáo Manager đã tạo ở lần gửi trước (lần gửi lại chỉ tạo phần khiếu nại BTC còn thiếu). */
-  const [managerReportDone, setManagerReportDone] = useState(false);
-
-  // Đã từng báo «chưa nhận thưởng» cho giải này thì ẩn nút.
-  useEffect(() => {
-    if (!showPrize) return;
-    let cancelled = false;
-    getMyEventReports(reg.eventId)
-      .then((res) => {
-        if (!cancelled && res.items.some((r) => r.title === PRIZE_NOT_RECEIVED_TITLE)) setPrizeReported(true);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [showPrize, reg.eventId]);
-
-  const sendPrize = async () => {
-    setPrizeSending(true);
-    const evidence = [`${window.location.origin}/results/${reg.eventId}`];
-    const content = [
-      `VĐV ${reg.fullName}${reg.bibNumber ? ` (BIB ${reg.bibNumber})` : ""} đã hoàn thành cự ly ${reg.distanceName ?? ""} tại giải ${reg.eventName ?? ""} nhưng chưa nhận được thưởng.`,
-      prizeNote.trim() ? `Ghi chú: ${prizeNote.trim()}` : "",
-      `Mã đăng ký: ${reg.id}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-    try {
-      if (!managerReportDone) {
-        await createEventReport(reg.eventId, {
-          category: "organization",
-          title: PRIZE_NOT_RECEIVED_TITLE,
-          content,
-          evidenceLinks: evidence,
-        });
-        setManagerReportDone(true);
-      }
-      await createComplaint({
-        eventId: reg.eventId,
-        distanceId: reg.distanceId,
-        title: PRIZE_NOT_RECEIVED_TITLE,
-        content,
-        evidenceLinks: evidence,
-      });
-      setPrizeReported(true);
-      setPrizeOpen(false);
-      setPrizeNote("");
-      toastSuccess("Đã gửi báo cáo tới Manager và BTC. Bạn có thể theo dõi tại mục Khiếu nại.");
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Không gửi được. Vui lòng thử lại."));
-    } finally {
-      setPrizeSending(false);
-    }
-  };
 
   const send = async () => {
     setSending(true);
@@ -219,56 +153,7 @@ export default function RegistrationProgress({
         </div>
       ) : null}
 
-      {showPrize ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {prizeReported ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-              <Trophy className="h-3.5 w-3.5" aria-hidden /> Đã báo chưa nhận thưởng · Manager và BTC đang xử lý
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setPrizeOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-            >
-              <Trophy className="h-3.5 w-3.5" aria-hidden />
-              Chưa nhận thưởng?
-            </button>
-          )}
-        </div>
-      ) : null}
-
-      <Dialog open={prizeOpen} onOpenChange={(v) => !prizeSending && setPrizeOpen(v)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Báo chưa nhận thưởng</DialogTitle>
-            <DialogDescription>
-              Báo cáo «{PRIZE_NOT_RECEIVED_TITLE}» sẽ được gửi tự động tới Manager RaceDay và BTC của giải. Bạn có thể
-              theo dõi phản hồi của BTC tại mục Khiếu nại.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor={`prize-note-${reg.id}`}>Ghi chú (không bắt buộc)</Label>
-            <Textarea
-              id={`prize-note-${reg.id}`}
-              value={prizeNote}
-              onChange={(e) => setPrizeNote(e.target.value.slice(0, 500))}
-              rows={3}
-              placeholder="VD: Chưa nhận huy chương / phần quà hạng"
-              disabled={prizeSending}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPrizeOpen(false)} disabled={prizeSending}>
-              Huỷ
-            </Button>
-            <Button type="button" onClick={() => void sendPrize()} disabled={prizeSending} className="bg-amber-600 text-white hover:bg-amber-700">
-              {prizeSending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              {prizeSending ? "Đang gửi…" : "Gửi báo cáo"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PrizeAwardPanel reg={reg} onChanged={onChanged} />
 
       <Dialog open={open} onOpenChange={(v) => !sending && setOpen(v)}>
         <DialogContent>

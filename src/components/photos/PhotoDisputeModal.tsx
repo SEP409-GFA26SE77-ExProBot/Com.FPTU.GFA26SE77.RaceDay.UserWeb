@@ -202,8 +202,8 @@ function PhotoDisputeModalInner({
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {preset === "privacy"
-                    ? "Ảnh được tạm ẩn trong lúc chờ. Photographer duyệt thì ảnh bị gỡ khỏi thư viện công khai; từ chối thì ảnh hiển thị lại."
-                    : "Photographer sẽ nhận khiếu nại và xử lý (duyệt → sửa BIB hoặc từ chối)."}
+                    ? "Ảnh được tạm ẩn trong lúc chờ. Photographer duyệt thì ảnh bị gỡ khỏi thư viện công khai; từ chối thì ảnh hiển thị lại. Ban tổ chức (BTC) cũng nhận được khiếu nại này."
+                    : "Photographer sẽ nhận khiếu nại và xử lý (duyệt → sửa BIB hoặc từ chối). Ban tổ chức (BTC) cũng nhận được khiếu nại này."}
                 </p>
               )}
             </div>
