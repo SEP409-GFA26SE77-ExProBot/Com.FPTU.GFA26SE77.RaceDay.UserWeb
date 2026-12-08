@@ -326,18 +326,60 @@ function validDate(value: string): boolean {
   );
 }
 
+export type RegistrationDateWindow = {
+  /** YYYY-MM-DD (ngày lịch VN / local của thời điểm mở đăng ký) */
+  from: string;
+  /** YYYY-MM-DD (ngày lịch VN / local của thời điểm đóng đăng ký) */
+  to: string;
+};
+
+function isoToVnYmd(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  // Quy đổi nhất quán theo múi giờ Việt Nam (UTC+7), khớp BE TicketPricingValidator.
+  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}`;
+}
+
+export function extractRegistrationDateWindow(
+  opensAtUtc?: string | null,
+  closesAtUtc?: string | null
+): RegistrationDateWindow | null {
+  const from = isoToVnYmd(opensAtUtc);
+  const to = isoToVnYmd(closesAtUtc);
+  if (!from || !to || from > to) return null;
+  return { from, to };
+}
+
+export function formatYmdVi(ymd: string): string {
+  const [y, m, d] = ymd.split("-");
+  if (!y || !m || !d) return ymd;
+  return `${d}/${m}/${y}`;
+}
+
 export function maxYmd(a: string, b: string): string {
   return a >= b ? a : b;
+}
+
+export function minYmd(a: string, b: string): string {
+  return a <= b ? a : b;
 }
 
 export function getPriceTypeDateError(
   type: PriceType,
   regular: PriceType,
   regularDatesRequired: boolean,
+  registrationWindow: RegistrationDateWindow | null = null,
   today = todayYmdLocal()
 ): string | null {
+  if (!registrationWindow) {
+    return "Cần thiết lập đầy đủ thời điểm mở và đóng đăng ký ở Thông tin cơ bản trước.";
+  }
   const key = type.key.trim().toLowerCase();
   const isRegularType = key === "regular";
+  const windowLabel = `${formatYmdVi(registrationWindow.from)} – ${formatYmdVi(registrationWindow.to)}`;
   if (
     (type.dateFrom && !validDate(type.dateFrom)) ||
     (type.dateTo && !validDate(type.dateTo))
@@ -346,9 +388,11 @@ export function getPriceTypeDateError(
   }
   if (!type.dateFrom || !type.dateTo) {
     if (isRegularType && regularDatesRequired) {
-      return "Nhập khoảng ngày Regular để thiết lập thứ tự Early → Regular → Late.";
+      return `Nhập khoảng ngày Regular (trong ${windowLabel}) để thiết lập thứ tự Early → Regular → Late.`;
     }
-    if (!isRegularType) return "Nhập đầy đủ khoảng ngày áp dụng.";
+    if (!isRegularType) {
+      return `Nhập đầy đủ khoảng ngày áp dụng trong thời gian mở bán (${windowLabel}).`;
+    }
     if (type.dateFrom || type.dateTo) return "Nhập cả ngày bắt đầu và kết thúc.";
     return null;
   }
@@ -360,6 +404,12 @@ export function getPriceTypeDateError(
   }
   if (type.dateTo < today) {
     return "Ngày kết thúc không được trước hôm nay.";
+  }
+  if (type.dateFrom < registrationWindow.from) {
+    return `Ngày bắt đầu không được trước ngày mở đăng ký (${formatYmdVi(registrationWindow.from)}).`;
+  }
+  if (type.dateTo > registrationWindow.to) {
+    return `Ngày kết thúc không được sau ngày đóng đăng ký (${formatYmdVi(registrationWindow.to)}).`;
   }
   if (!isRegularType && (key.includes("early") || key.includes("late"))) {
     if (
@@ -409,8 +459,13 @@ export function getPriceTypeError(
 
 export function validateDistanceRows(
   rows: DistanceRow[],
-  packageCap?: number
+  packageCap?: number,
+  registrationWindow: RegistrationDateWindow | null = null,
+  today = todayYmdLocal()
 ): string | null {
+  if (!registrationWindow) {
+    return "Vui lòng thiết lập đầy đủ thời điểm mở và đóng đăng ký ở mục Thông tin cơ bản trước khi cấu hình cự ly và giá vé.";
+  }
   const selected = rows.filter((r) => r.selected);
   if (!selected.length) return "Chọn ít nhất một cự ly.";
   const names = new Set<string>();
@@ -470,8 +525,13 @@ export function validateDistanceRows(
         );
       }
       const error =
-        getPriceTypeDateError(type, regular, requiresRegularDates(row.types)) ??
-        getPriceTypeError(type, regular.price);
+        getPriceTypeDateError(
+          type,
+          regular,
+          requiresRegularDates(row.types),
+          registrationWindow,
+          today
+        ) ?? getPriceTypeError(type, regular.price);
       if (error) return prefix + `${type.name || "Loại giá"}: ${error}`;
     }
   }

@@ -11,10 +11,10 @@
 
 ## Nhóm trạng thái và xuất báo cáo
 
-- Trạng thái giải gom 6 nhóm: đang chuẩn bị, chờ duyệt, đang mở đăng ký, đã đóng đăng ký, đã hoàn thành và cần chú ý.
+- Trạng thái giải gom 6 nhóm: đang chuẩn bị, chờ duyệt, đang mở đăng ký, đã đóng đăng ký, đã kết thúc và cần chú ý.
 - Đăng ký gom 4 nhóm: chờ thanh toán, chờ duyệt, đã xác nhận (Confirmed + Finished), hủy/từ chối. DNS/DNF/DQ ở phần thi đấu vẫn tách riêng.
 - Ẩn nhóm 0; dashboard tổng dùng thanh tỷ lệ ngang và số lượng. Dashboard từng giải vẫn có **Xem tất cả trạng thái**. Các mã trạng thái backend giữ nguyên.
-- Dashboard tổng có 4 chỉ số: tổng giải, giải đang mở đăng ký, đăng ký chờ duyệt và khiếu nại chờ xử lý.
+- Dashboard tổng có 5 chỉ số: tổng giải, giải đang mở đăng ký, giải đã kết thúc, đăng ký chờ duyệt và khiếu nại chờ xử lý.
 - **Excel / PDF** ở thanh công cụ dashboard tổng và **Xuất Excel / Xuất PDF** ở trang chi tiết/từng giải gọi `GET /api/v1/event/organizer/dashboard/export` hoặc `GET /api/v1/event/organizer/{eventId}/dashboard/export`.
 - Tham số `format=xlsx|pdf`, `from`, `to`; dashboard một giải truyền `distanceId` theo cự ly đang chọn. Cự ly chỉ lọc biểu đồ đăng ký, các chỉ số khác và dòng tiền vẫn tính toàn giải.
 - File là số liệu được backend tải lại khi xuất, theo quyền chủ giải. Mỗi phần ghi rõ số liệu hiện tại hoặc theo kỳ. Không hỗ trợ xuất khi dùng dữ liệu tài chính mô phỏng.
@@ -30,12 +30,13 @@
 - `/my-events/tasks`: trang **Việc cần xử lý**, hiển thị đầy đủ các giải có việc chờ và liên kết duyệt đăng ký/xử lý khiếu nại. Hai trang chi tiết yêu cầu đăng nhập bằng tài khoản Organizer.
 - `/my-events?tab=events&filter=upcoming`: bộ lọc **Sắp diễn ra**, lấy mọi giải đã duyệt/mở/đóng đăng ký có ngày tổ chức từ hôm nay (UTC+7), sắp theo ngày tăng dần và phân trang. Không giới hạn 5 giải như khối lịch cũ.
 - `/my-events?tab=events&filter=registration-open`: bộ lọc **Mở đăng ký**, được mở khi bấm chỉ số tương ứng. Các bộ lọc danh sách dùng URL để tải lại/quay lại đúng trạng thái.
+- `/my-events?tab=events&filter=ended`: bấm **Giải đã kết thúc** để xem danh sách tương ứng. Tính giải `completed` hoặc giải đã duyệt/mở/đóng đăng ký đã qua `endDate` (thiếu thì dùng ngày tổ chức), theo ngày Việt Nam. Không tính giải nháp, chờ duyệt, bị từ chối, bị hủy hay hết hạn gói; đóng đăng ký trước ngày tổ chức chưa phải kết thúc. Nhóm trạng thái dashboard dùng cùng cách tính, không sửa trạng thái lưu trong database.
 - Các luồng duyệt đăng ký, khiếu nại và giải ngân dùng màn hình hiện có.
 
 ## Bố cục tổng quan gọn
 
 1. Thanh công cụ: kỳ dòng tiền, áp dụng/chọn nhanh ngày, làm mới, Excel/PDF. Tên nút xuất vẫn được đọc là **Xuất Excel/PDF** bằng công cụ hỗ trợ.
-2. Một hàng 4 chỉ số trên desktop (2 cột trên mobile), bấm để mở danh sách hoặc việc cần xử lý.
+2. Một hàng 5 chỉ số trên desktop (2 cột trên mobile), bấm để mở danh sách hoặc việc cần xử lý.
 3. Hai cột khoảng 60/40: **Dòng tiền vé** và **Việc cần xử lý**. Biểu đồ cao 200px từ tablet; mobile dùng tỷ lệ tự nhiên. Công việc tối đa 5 dòng, **Xem tất cả** mở trang đầy đủ.
 4. Hàng cuối: **Ví ban tổ chức** và **Trạng thái các giải**. Không lặp tiêu đề Dashboard hoặc khối lịch giải trên trang tổng quan.
 

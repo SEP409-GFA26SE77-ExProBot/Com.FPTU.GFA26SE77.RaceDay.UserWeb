@@ -18,6 +18,8 @@ import {
   getEventFinanceSummary,
   getOrganizerWallet,
   saveOrganizerBankAccount,
+  getPayoutBanks,
+  verifyPayoutBank,
 } from "@/api/finance";
 import type {
   BankAccountDto,
@@ -47,6 +49,31 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
     branch: "",
     transferNote: "",
   });
+  const [banks, setBanks] = useState<{ bin: string; name: string }[]>([]);
+  const [bankError, setBankError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const loadBanks = async () => {
+    try { setBanks(await getPayoutBanks()); setBankError(""); }
+    catch (e) { setBankError(getApiErrorMessage(e, "Không tải được danh sách ngân hàng.")); }
+  };
+  useEffect(() => {
+    let cancelled = false;
+    getPayoutBanks().then(items => { if (!cancelled) setBanks(items); })
+      .catch(e => { if (!cancelled) setBankError(getApiErrorMessage(e, "Không tải được danh sách ngân hàng.")); });
+    return () => { cancelled = true; };
+  }, []);
+  const checkBank = async () => {
+    setChecking(true);
+    setBankError("");
+    const bin = bank.bin || "";
+    const number = bank.accountNumber.trim();
+    try {
+      const verified = await verifyPayoutBank(bin, number);
+      setBank(current => current.bin === bin && current.accountNumber.trim() === number
+        ? { ...current, ...verified } : current);
+    } catch (e) { setBankError(getApiErrorMessage(e, "Chưa kiểm tra được tài khoản.")); }
+    finally { setChecking(false); }
+  };
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
 
@@ -85,6 +112,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
     try {
       const w = await saveOrganizerBankAccount(bank);
       setWallet(w);
+      if (w.bankAccount) setBank(w.bankAccount);
       toastSuccess("Đã lưu tài khoản nhận giải ngân.");
     } catch (e) {
       toastError(e, "Lưu TK thất bại.");
@@ -93,7 +121,11 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
     }
   };
 
+  const bankSaved = Boolean(wallet?.bankAccount?.verifiedAtUtc && bank.verifiedAtUtc
+    && wallet.bankAccount.bin === bank.bin && wallet.bankAccount.accountNumber === bank.accountNumber.trim()
+    && wallet.bankAccount.accountHolderName === bank.accountHolderName);
   const submitPayout = async () => {
+    if (!bankSaved) { toastError("Vui lòng kiểm tra và lưu tài khoản nhận tiền trước."); return; }
     const value = Number(amount.replace(/\D/g, ""));
     if (value < MIN_PAYOUT_AMOUNT) {
       toastError(`Số tiền rút tối thiểu ${formatPrice(MIN_PAYOUT_AMOUNT)}.`);
@@ -184,7 +216,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </li>
           <li>
             <strong className="text-foreground">Hoa hồng / phí nền tảng:</strong>{" "}
-            {ledger ? `${ledger.platformFeePercent}%` : "5%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
+            {ledger ? `${ledger.platformFeePercent}%` : "10%"} trên doanh thu vé (đã khấu trừ trong mục Thực nhận BTC).
           </li>
           <li>
             <strong className="text-foreground">Rút tiền BTC:</strong> chỉ từ túi
@@ -252,13 +284,14 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1 text-xs sm:col-span-2">
               <span className="font-semibold text-muted-foreground">Ngân hàng</span>
-              <input
-                value={bank.bankName}
-                onChange={(e) =>
-                  setBank((b) => ({ ...b, bankName: e.target.value }))
-                }
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-              />
+              <select aria-label="Ngân hàng" value={bank.bin || ""} disabled={checking || busy}
+                onChange={e => setBank(b => ({ ...b, bin: e.target.value,
+                  bankName: banks.find(item => item.bin === e.target.value)?.name || "",
+                  accountHolderName: "", verifiedAtUtc: undefined, verificationToken: undefined }))}
+                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm">
+                <option value="">Chọn ngân hàng</option>
+                {banks.map(item => <option key={item.bin} value={item.bin}>{item.name}</option>)}
+              </select>
             </label>
             <label className="block space-y-1 text-xs">
               <span className="font-semibold text-muted-foreground">
@@ -266,8 +299,11 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
               </span>
               <input
                 value={bank.accountNumber}
+                disabled={checking || busy}
+                inputMode="numeric"
+                maxLength={19}
                 onChange={(e) =>
-                  setBank((b) => ({ ...b, accountNumber: e.target.value }))
+                  setBank((b) => ({ ...b, accountNumber: e.target.value, accountHolderName: "", verifiedAtUtc: undefined, verificationToken: undefined }))
                 }
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
               />
@@ -278,9 +314,8 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
               </span>
               <input
                 value={bank.accountHolderName}
-                onChange={(e) =>
-                  setBank((b) => ({ ...b, accountHolderName: e.target.value }))
-                }
+                readOnly
+                placeholder="Tên hiện sau khi kiểm tra tài khoản"
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
               />
             </label>
@@ -311,9 +346,18 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
               />
             </label>
           </div>
+          <div className="space-y-2">
+            {bankError && <p role="alert" className="text-sm text-red-600">{bankError} {!banks.length && <button type="button" onClick={() => void loadBanks()} className="underline">Tải lại danh sách</button>}</p>}
+            <button type="button" disabled={checking || busy || !bank.bin || !/^[0-9]{6,19}$/.test(bank.accountNumber.trim())}
+              onClick={() => void checkBank()} className="min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-40">
+              {checking ? "Đang kiểm tra…" : "Kiểm tra tài khoản"}
+            </button>
+            {bank.verifiedAtUtc ? <p role="status" className="text-sm text-emerald-700">Đã xác minh. Kiểm tra tên người nhận trước khi lưu tài khoản.</p>
+              : <p className="text-xs text-muted-foreground">Tài khoản cần được kiểm tra trước khi gửi yêu cầu giải ngân.</p>}
+          </div>
           <button
             type="button"
-            disabled={busy || !bank.bankName || !bank.accountNumber}
+            disabled={busy || checking || !bank.verifiedAtUtc}
             onClick={() => void saveBank()}
             className="rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
           >
@@ -357,7 +401,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
           </div>
           <button
             type="button"
-            disabled={busy || !amount}
+            disabled={busy || checking || !amount || !bankSaved}
             onClick={() => void submitPayout()}
             className="rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
           >

@@ -47,11 +47,11 @@ const SEED_LEDGERS: EventLedgerDto[] = [
     eventStatus: "registration-open",
     ticketsSold: 186,
     grossRevenue: 48_500_000,
-    platformFeePercent: 5,
-    platformFeeAmount: 2_425_000,
+    platformFeePercent: 10,
+    platformFeeAmount: 4_850_000,
     refundedTotal: 500_000,
-    netToOrganizer: 45_575_000,
-    escrowHeld: 28_075_000,
+    netToOrganizer: 43_150_000,
+    escrowHeld: 25_650_000,
     withdrawnTotal: 5_000_000,
     payoutPending: 2_500_000,
     availableToWithdraw: 18_000_000,
@@ -68,11 +68,11 @@ const SEED_LEDGERS: EventLedgerDto[] = [
     eventStatus: "approved",
     ticketsSold: 42,
     grossRevenue: 12_600_000,
-    platformFeePercent: 5,
-    platformFeeAmount: 630_000,
+    platformFeePercent: 10,
+    platformFeeAmount: 1_260_000,
     refundedTotal: 0,
-    netToOrganizer: 11_970_000,
-    escrowHeld: 8_970_000,
+    netToOrganizer: 11_340_000,
+    escrowHeld: 8_340_000,
     withdrawnTotal: 0,
     payoutPending: 0,
     availableToWithdraw: 5_985_000,
@@ -218,7 +218,7 @@ export async function getEventFinanceMock(
     eventStatus: "approved",
     ticketsSold: 0,
     grossRevenue: 0,
-    platformFeePercent: 5,
+    platformFeePercent: 10,
     platformFeeAmount: 0,
     refundedTotal: 0,
     netToOrganizer: 0,
@@ -247,26 +247,9 @@ export async function createRefundRequestMock(
   }
 
   const amount = body.amount && body.amount > 0 ? body.amount : 500_000;
-  if (body.eventId) {
-    const ledgers = getLedgers();
-    const idx = ledgers.findIndex((e) => e.eventId === body.eventId);
-    if (idx >= 0) {
-      const b = ledgers[idx];
-      const next: EventLedgerDto = {
-        ...b,
-        refundedTotal: b.refundedTotal + amount,
-        escrowHeld: Math.max(0, b.escrowHeld - amount),
-        availableToWithdraw: Math.max(0, b.availableToWithdraw - amount),
-        netToOrganizer: Math.max(0, b.netToOrganizer - amount),
-      };
-      const nextLedgers = [...ledgers];
-      nextLedgers[idx] = next;
-      saveLedgers(nextLedgers);
-    }
-  }
-
   const row: RefundRequestDto = {
     id: `rf-${Date.now()}`,
+    bankAccount: { ...body.bankAccount },
     paymentId: body.paymentId,
     registrationId: "",
     eventId: body.eventId,
@@ -310,4 +293,13 @@ export async function getRefundQuoteMock(
       "Mock: không hoàn lý do cá nhân. Chỉ yêu cầu hoàn khi lỗi hệ thống.",
     daysUntilEvent: 120,
   };
+}
+
+export async function saveRefundBankAccountMock(id: string, bankAccount: BankAccountDto): Promise<RefundRequestDto> {
+  const list = await listMyRefundsMock();
+  const row = list.find((r) => r.id === id);
+  if (!row || row.status !== "requested") throw new Error("Yêu cầu không còn chờ duyệt.");
+  const next = { ...row, bankAccount: { ...bankAccount }, updatedAt: new Date().toISOString() };
+  writeJson(LS_REFUNDS, list.map((r) => r.id === id ? next : r));
+  return next;
 }

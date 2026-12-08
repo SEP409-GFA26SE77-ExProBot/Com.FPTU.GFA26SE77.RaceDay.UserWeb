@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   AlertCircle,
+  CalendarRange,
   ChevronDown,
   ChevronRight,
   Loader2,
@@ -27,6 +28,8 @@ import {
   addSharedPriceType,
   buildDistancesPayload,
   createDistanceRows,
+  extractRegistrationDateWindow,
+  formatYmdVi,
   getPriceTypeDateError,
   getPriceTypeError,
   maxYmd,
@@ -55,7 +58,14 @@ export default function ProfileDistancesClient() {
       getOrganizerDistances(eventId),
     ]);
     return {
-      event: { ...metadata, status: detail.status },
+      event: {
+        ...metadata,
+        status: detail.status,
+        registrationOpensAtUtc:
+          detail.registrationOpensAtUtc ?? metadata.registrationOpensAtUtc,
+        registrationClosesAtUtc:
+          detail.registrationClosesAtUtc ?? metadata.registrationClosesAtUtc,
+      },
       rows: createDistanceRows(detail),
     };
   }, [eventId]);
@@ -85,7 +95,13 @@ export default function ProfileDistancesClient() {
   }, [eventId, fetchSetup]);
 
   const editable = !!event && canEditProfile(event.status);
+  const registrationWindow = extractRegistrationDateWindow(
+    event?.registrationOpensAtUtc,
+    event?.registrationClosesAtUtc
+  );
+  const hasRegistrationWindow = Boolean(registrationWindow);
   const disabled = !editable || saving;
+  const pricingDisabled = disabled || !hasRegistrationWindow;
   const selected = rows.filter((r) => r.selected);
   const totalCapacity = selected.reduce(
     (sum, r) => sum + (Number(r.capacity) || 0),
@@ -103,7 +119,10 @@ export default function ProfileDistancesClient() {
 
   const sharedTypes = rows[0]?.types ?? [];
   const regularDatesRequired = requiresRegularDates(sharedTypes);
-  const minSelectableDate = todayYmdLocal();
+  const minSelectableDate = registrationWindow
+    ? maxYmd(todayYmdLocal(), registrationWindow.from)
+    : todayYmdLocal();
+  const maxSelectableDate = registrationWindow?.to;
 
   const updateType = (
     index: number,
@@ -120,7 +139,11 @@ export default function ProfileDistancesClient() {
 
   const handleSave = async () => {
     if (!editable || saving) return;
-    const validation = validateDistanceRows(rows, packageCap);
+    const validation = validateDistanceRows(
+      rows,
+      packageCap,
+      registrationWindow
+    );
     if (validation) {
       setError(validation);
       toastError(validation);
@@ -199,7 +222,12 @@ export default function ProfileDistancesClient() {
           editable ? (
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || !hasRegistrationWindow}
+              title={
+                !hasRegistrationWindow
+                  ? "Thiết lập thời điểm mở & đóng đăng ký ở Thông tin cơ bản trước"
+                  : undefined
+              }
               onClick={() => void handleSave()}
               className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50"
             >
@@ -227,6 +255,32 @@ export default function ProfileDistancesClient() {
         <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
           Chỉ có thể chỉnh sửa khi giải ở trạng thái nháp hoặc bị từ chối.
         </p>
+      )}
+      {editable && !hasRegistrationWindow && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
+        >
+          <div className="flex items-start gap-2.5">
+            <CalendarRange className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-bold">
+                Chưa thiết lập thời điểm mở và đóng bán vé
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Vui lòng cài đặt đầy đủ lịch mở/đóng đăng ký tại mục Thông tin
+                cơ bản trước. Tất cả đợt giá vé cự ly sẽ được giới hạn trong
+                khoảng thời gian này.
+              </p>
+            </div>
+          </div>
+          <Link
+            href={`/organizer/events/${eventId}/profile/basic#registration-window`}
+            className="inline-flex shrink-0 items-center rounded-full bg-amber-600 px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-amber-700"
+          >
+            Thiết lập lịch mở bán vé →
+          </Link>
+        </div>
       )}
 
       <section
@@ -302,7 +356,7 @@ export default function ProfileDistancesClient() {
           {editable && (
             <button
               type="button"
-              disabled={saving || !selected.length}
+              disabled={saving || !selected.length || !hasRegistrationWindow}
               onClick={() => setRows((previous) => addSharedPriceType(previous))}
               className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-2 text-xs font-bold text-orange-700 disabled:opacity-50"
             >
@@ -315,12 +369,35 @@ export default function ProfileDistancesClient() {
           Tạo loại giá một lần để áp dụng cho tất cả cự ly đã chọn. Tên,
           key và khoảng ngày dùng chung; nhập giá tiền cho từng cự ly.
         </p>
+        {registrationWindow && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-orange-200/80 bg-orange-50/70 px-3 py-1.5 text-xs font-medium text-orange-900">
+            <CalendarRange className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+            Thời hạn mở đăng ký của giải:{" "}
+            <strong>
+              {formatYmdVi(registrationWindow.from)} →{" "}
+              {formatYmdVi(registrationWindow.to)}
+            </strong>
+            . Mọi đợt giá vé phải nằm trong khoảng ngày này.
+          </p>
+        )}
         <p className="mt-1 text-xs text-muted-foreground">
           Key chứa “early”: giá thấp hơn và kết thúc trước Regular. Key chứa
           “late”: giá cao hơn và bắt đầu sau Regular (không phân biệt
           hoa/thường). Các đợt này không được trùng ngày với Regular.
         </p>
-        {!selected.length ? (
+        {!hasRegistrationWindow ? (
+          <div className="mt-5 rounded-xl border border-dashed border-amber-300 bg-amber-50/40 p-6 text-center text-sm text-amber-900">
+            <p className="font-semibold">
+              Cần cài đặt lịch mở &amp; đóng đăng ký trước khi thiết lập giá vé.
+            </p>
+            <Link
+              href={`/organizer/events/${eventId}/profile/basic#registration-window`}
+              className="mt-3 inline-flex items-center rounded-full bg-orange-600 px-4 py-2 text-xs font-bold text-white hover:bg-orange-700"
+            >
+              Đi tới Thông tin cơ bản →
+            </Link>
+          </div>
+        ) : !selected.length ? (
           <p className="mt-5 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             Chọn cự ly ở trên để thiết lập giá vé.
           </p>
@@ -331,7 +408,8 @@ export default function ProfileDistancesClient() {
               const dateError = getPriceTypeDateError(
                 type,
                 sharedTypes[0],
-                regularDatesRequired
+                regularDatesRequired,
+                registrationWindow
               );
               const dateDescription = dateError
                 ? `price-date-error-${index}`
@@ -371,7 +449,7 @@ export default function ProfileDistancesClient() {
                     <Field label="Tên loại giá">
                       <input
                         value={type.name}
-                        disabled={disabled || regular}
+                        disabled={pricingDisabled || regular}
                         placeholder="VD: Early Bird"
                         onChange={(e) =>
                           updateType(index, { name: e.target.value })
@@ -382,7 +460,7 @@ export default function ProfileDistancesClient() {
                     <Field label="Key">
                       <input
                         value={type.key}
-                        disabled={disabled || regular}
+                        disabled={pricingDisabled || regular}
                         placeholder="VD: early_bird"
                         onChange={(e) =>
                           updateType(index, { key: e.target.value })
@@ -400,8 +478,9 @@ export default function ProfileDistancesClient() {
                       <input
                         type="date"
                         min={minSelectableDate}
+                        max={maxSelectableDate}
                         value={type.dateFrom}
-                        disabled={disabled}
+                        disabled={pricingDisabled}
                         required={!regular || regularDatesRequired}
                         aria-invalid={!!dateError}
                         aria-describedby={dateDescription}
@@ -435,8 +514,9 @@ export default function ProfileDistancesClient() {
                           type.dateFrom || minSelectableDate,
                           minSelectableDate
                         )}
+                        max={maxSelectableDate}
                         value={type.dateTo}
-                        disabled={disabled}
+                        disabled={pricingDisabled}
                         required={!regular || regularDatesRequired}
                         aria-invalid={!!dateError}
                         aria-describedby={dateDescription}
@@ -477,7 +557,7 @@ export default function ProfileDistancesClient() {
                                 type="text"
                                 inputMode="numeric"
                                 value={formatMoneyInput(priceType.price)}
-                                disabled={disabled}
+                                disabled={pricingDisabled}
                                 placeholder="Nhập giá vé"
                                 aria-invalid={!!typeError}
                                 aria-describedby={

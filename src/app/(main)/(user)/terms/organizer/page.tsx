@@ -204,7 +204,7 @@ export default function OrganizerTermsPage() {
             không tự động chuyển tiền cho BTC.
           </li>
           <li>
-            RaceDay thu phí nền tảng theo tỷ lệ phần trăm trên doanh thu vé (hiện là 5%). Số BTC thực nhận
+            RaceDay thu phí nền tảng theo tỷ lệ phần trăm trên doanh thu vé (hiện là 10%). Số BTC thực nhận
             bằng doanh thu từ các đăng ký đã thanh toán thành công, trừ phí nền tảng và các khoản đã hoàn
             cho VĐV.
           </li>

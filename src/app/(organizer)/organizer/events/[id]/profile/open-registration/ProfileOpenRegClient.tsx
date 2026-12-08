@@ -222,18 +222,16 @@ export default function ProfileOpenRegClient() {
       },
       {
         id: "window",
-        label: "Đã đặt lịch mở / đóng ĐK (khuyến nghị)",
+        label: "Đã đặt đầy đủ lịch mở & đóng đăng ký",
         ok: Boolean(
-          event.registrationOpensAtUtc || event.registrationClosesAtUtc
+          event.registrationOpensAtUtc && event.registrationClosesAtUtc
         ),
-        href: `${base}/basic`,
+        href: `${base}/basic#registration-window`,
       },
     ];
   }, [event, eventId, staffCount, mapReady]);
 
-  const requiredReady = checks
-    .filter((c) => c.id !== "window")
-    .every((c) => c.ok);
+  const requiredReady = checks.every((c) => c.ok);
   const sk = event ? statusKey(event.status) : "";
   const isOpen = sk === "registration-open";
   const canOpen = event ? canOpenRegistration(event.status) && requiredReady : false;

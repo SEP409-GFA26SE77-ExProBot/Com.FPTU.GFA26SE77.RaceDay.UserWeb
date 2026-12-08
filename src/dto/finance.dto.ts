@@ -9,6 +9,7 @@ export type PayoutRequestStatus =
 export type RefundRequestStatus =
   | "none"
   | "eligible"
+  | "approved"
   | "requested"
   | "processing"
   | "refunded"
@@ -26,6 +27,8 @@ export interface BankAccountDto {
   /** Gợi ý nội dung CK khi Manager giải ngân — optional */
   transferNote?: string;
   bin?: string;
+  verifiedAtUtc?: string;
+  verificationToken?: string;
 }
 
 /** Túi tiền escrow của một giải */
@@ -110,9 +113,14 @@ export interface RefundRequestDto {
   paidAmount?: number;
   refundPercent?: number;
   userId?: string;
+  bankAccount?: BankAccountDto | null;
+  receiptUrl?: string | null;
+  approvedAt?: string | null;
+  transferredAt?: string | null;
 }
 
 export interface CreateRefundRequestDto {
+  bankAccount: BankAccountDto;
   paymentId: string;
   reason: string;
   eventId?: string;

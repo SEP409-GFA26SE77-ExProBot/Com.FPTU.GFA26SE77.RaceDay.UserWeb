@@ -102,6 +102,14 @@ export async function createRefundRequest(
   return api.post(`${FINANCE_API}/runner/refunds`, body);
 }
 
+export async function saveRefundBankAccount(id: string, bankAccount: BankAccountDto): Promise<RefundRequestDto> {
+  if (FINANCE_USE_MOCK) {
+    const m = await import("./finance.mock");
+    return m.saveRefundBankAccountMock(id, bankAccount);
+  }
+  return api.put(`${FINANCE_API}/runner/refunds/${id}/bank-account`, bankAccount);
+}
+
 export async function getRefundQuote(
   paymentId: string,
   opts?: { systemErrorClaim?: boolean }
@@ -144,4 +152,11 @@ export async function listOrganizerSettlements(
   return api.get(`${FINANCE_API}/organizer/settlements`, {
     params: { page, pageSize },
   });
+}
+
+export function getPayoutBanks(): Promise<{ bin: string; name: string }[]> {
+  return api.get(`${FINANCE_API}/organizer/banks`);
+}
+export function verifyPayoutBank(bin: string, accountNumber: string): Promise<BankAccountDto> {
+  return api.post(`${FINANCE_API}/organizer/bank-account/verify`, { bin, accountNumber });
 }
