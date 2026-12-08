@@ -2,7 +2,7 @@
 import { useOrganizerToastState } from "@/lib/use-organizer-toast-state";
 import { useOrganizerErrorState } from "@/lib/use-organizer-error-state";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Building2,
@@ -62,18 +62,43 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
       .catch(e => { if (!cancelled) setBankError(getApiErrorMessage(e, "Không tải được danh sách ngân hàng.")); });
     return () => { cancelled = true; };
   }, []);
-  const checkBank = async () => {
+  // Tra cứu tài khoản: huỷ request cũ khi có request mới, nhớ cặp bin|số đã tra để không tra lại.
+  const lookupAbortRef = useRef<AbortController | null>(null);
+  const lastLookupRef = useRef("");
+  const checkBank = useCallback(async (bin: string, number: string) => {
+    lookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    lookupAbortRef.current = controller;
+    lastLookupRef.current = `${bin}|${number}`;
     setChecking(true);
     setBankError("");
-    const bin = bank.bin || "";
-    const number = bank.accountNumber.trim();
     try {
-      const verified = await verifyPayoutBank(bin, number);
+      const verified = await verifyPayoutBank(bin, number, controller.signal);
       setBank(current => current.bin === bin && current.accountNumber.trim() === number
         ? { ...current, ...verified } : current);
-    } catch (e) { setBankError(getApiErrorMessage(e, "Chưa kiểm tra được tài khoản.")); }
-    finally { setChecking(false); }
-  };
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setBankError(getApiErrorMessage(e, "Chưa kiểm tra được tài khoản."));
+    } finally {
+      if (lookupAbortRef.current === controller) {
+        lookupAbortRef.current = null;
+        setChecking(false);
+      }
+    }
+  }, []);
+  // Tự tra cứu 1 giây sau khi người dùng ngừng gõ số tài khoản / đổi ngân hàng.
+  useEffect(() => {
+    lookupAbortRef.current?.abort();
+    lookupAbortRef.current = null;
+    setChecking(false);
+    const bin = bank.bin || "";
+    const number = bank.accountNumber.trim();
+    if (!bin || !/^[0-9]{6,19}$/.test(number) || bank.verifiedAtUtc) return;
+    if (lastLookupRef.current === `${bin}|${number}`) return;
+    const timer = setTimeout(() => void checkBank(bin, number), 1000);
+    return () => clearTimeout(timer);
+  }, [bank.bin, bank.accountNumber, bank.verifiedAtUtc, checkBank]);
+  useEffect(() => () => lookupAbortRef.current?.abort(), []);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
 
@@ -299,7 +324,7 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
               </span>
               <input
                 value={bank.accountNumber}
-                disabled={checking || busy}
+                disabled={busy}
                 inputMode="numeric"
                 maxLength={19}
                 onChange={(e) =>
@@ -319,39 +344,9 @@ export default function OrganizerEventWallet({ eventId }: { eventId: string }) {
                 className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
               />
             </label>
-            <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-muted-foreground">
-                Chi nhánh
-              </span>
-              <input
-                value={bank.branch || ""}
-                onChange={(e) =>
-                  setBank((b) => ({ ...b, branch: e.target.value }))
-                }
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                placeholder="Đà Nẵng, Hà Nội,…"
-              />
-            </label>
-            <label className="block space-y-1 text-xs sm:col-span-2">
-              <span className="font-semibold text-muted-foreground">
-                Nội dung CK giải ngân (gợi ý)
-              </span>
-              <input
-                value={bank.transferNote || ""}
-                onChange={(e) =>
-                  setBank((b) => ({ ...b, transferNote: e.target.value }))
-                }
-                className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
-                placeholder="Giai ngan BTC + ten giai"
-              />
-            </label>
           </div>
           <div className="space-y-2">
             {bankError && <p role="alert" className="text-sm text-red-600">{bankError} {!banks.length && <button type="button" onClick={() => void loadBanks()} className="underline">Tải lại danh sách</button>}</p>}
-            <button type="button" disabled={checking || busy || !bank.bin || !/^[0-9]{6,19}$/.test(bank.accountNumber.trim())}
-              onClick={() => void checkBank()} className="min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-40">
-              {checking ? "Đang kiểm tra…" : "Kiểm tra tài khoản"}
-            </button>
             {bank.verifiedAtUtc ? <p role="status" className="text-sm text-emerald-700">Đã xác minh. Kiểm tra tên người nhận trước khi lưu tài khoản.</p>
               : <p className="text-xs text-muted-foreground">Tài khoản cần được kiểm tra trước khi gửi yêu cầu giải ngân.</p>}
           </div>
