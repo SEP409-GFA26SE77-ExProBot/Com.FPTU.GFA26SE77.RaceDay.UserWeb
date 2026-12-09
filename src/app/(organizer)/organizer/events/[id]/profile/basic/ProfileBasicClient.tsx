@@ -731,6 +731,7 @@ export default function ProfileBasicClient() {
           </div>
         </section>
 
+        {/* Tạm ẩn mục "Tài khoản nhận giải ngân (nâng cao)"; dữ liệu ngân hàng đã có vẫn được giữ khi lưu.
         <div className="lg:col-span-2">
           <button
             type="button"
@@ -804,6 +805,7 @@ export default function ProfileBasicClient() {
             </section>
           ) : null}
         </div>
+        */}
       </div>
     </div>
   );
