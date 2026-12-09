@@ -14,7 +14,6 @@ import {
   Hash,
   Ticket,
   AlertCircle,
-  Loader2,
   FileCheck,
 } from "lucide-react";
 import { getEventById, getRegistrationById } from "@/api/events";
@@ -23,6 +22,7 @@ import { RaceEventDto, RegistrationDto } from "@/dto/event.dto";
 import { formatPrice, formatDate } from "@/lib/format";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
+import PaymentSuccessLoading from "@/components/payment/PaymentSuccessLoading";
 
 function ConfirmationContent() {
   const params = useParams();
@@ -157,10 +157,7 @@ function ConfirmationContent() {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-        <Loader2 className="h-8 w-8 text-orange-500 animate-spin" />
-        <p className="text-sm text-muted-foreground">Đang xác thực thông tin đăng ký…</p>
-      </div>
+      <PaymentSuccessLoading description="Đang tải vé, số BIB và mã QR…" />
     );
   }
 
@@ -407,10 +404,7 @@ export default function ConfirmationPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
-          <Loader2 className="h-8 w-8 text-orange-500 animate-spin" />
-          <p className="text-sm text-muted-foreground">Đang xác thực thông tin đăng ký…</p>
-        </div>
+        <PaymentSuccessLoading description="Đang tải vé, số BIB và mã QR…" />
       }
     >
       <ConfirmationContent />

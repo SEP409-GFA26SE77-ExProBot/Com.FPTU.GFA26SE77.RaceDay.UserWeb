@@ -7,7 +7,6 @@ import {
   CreditCard,
   Lock,
   Loader2,
-  CheckCircle2,
   AlertCircle,
 } from "lucide-react";
 import { getEventById, getRegistrationById, cancelRegistration } from "@/api/events";
@@ -25,6 +24,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { PayOsEmbedded } from "@/components/payment/PayOsEmbedded";
 import { VietQrCheckout } from "@/components/payment/VietQrCheckout";
+import PaymentSuccessLoading from "@/components/payment/PaymentSuccessLoading";
 import { BASE_URL } from "@/config/global-config";
 
 type PaymentState = "booting" | "checkout" | "success" | "error";
@@ -336,14 +336,7 @@ function PaymentContent() {
 
   if (paymentState === "success") {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center px-4">
-        <div className="h-20 w-20 rounded-full bg-emerald-500/10 flex items-center justify-center mb-5">
-          <CheckCircle2 className="h-12 w-12 text-emerald-500" />
-        </div>
-        <h2 className="text-xl font-bold text-foreground mb-1">Thanh toán thành công!</h2>
-        <p className="text-sm text-muted-foreground">Đang chuyển tới trang chờ duyệt…</p>
-        <Loader2 className="mt-3 h-5 w-5 text-muted-foreground animate-spin" />
-      </div>
+      <PaymentSuccessLoading />
     );
   }
 
