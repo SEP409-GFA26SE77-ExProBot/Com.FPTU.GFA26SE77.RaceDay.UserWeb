@@ -15,11 +15,12 @@ RUN npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
+ARG NEXT_PUBLIC_API_URL
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     HOSTNAME=0.0.0.0 \
-    PORT=3000
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL 
+    PORT=3000 \
+    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static

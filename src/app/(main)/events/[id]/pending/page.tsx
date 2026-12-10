@@ -23,6 +23,23 @@ import {
 } from "@/lib/registration-display";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import PageLoading from "@/components/ui/PageLoading";
+import PaymentSuccessLoading from "@/components/payment/PaymentSuccessLoading";
+
+/** Sau khi PayOS báo PAID, chờ BE ghi nhận tối đa bấy nhiêu ms rồi mới hiện "Chưa hoàn tất thanh toán". */
+const PAID_CONFIRM_WAIT_MS = 30_000;
+
+/** PayOS redirect thẳng về returnUrl (không có paymentId) → lấy paymentId đã lưu lúc tạo checkout. */
+function readSessionPaymentId(regId: string): string | null {
+  try {
+    const raw = sessionStorage.getItem("confirmation_data");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.registrationId && parsed.registrationId !== regId) return null;
+    return typeof parsed?.paymentId === "string" ? parsed.paymentId : null;
+  } catch {
+    return null;
+  }
+}
 
 type PaidMeta = {
   amount: number | null;
@@ -76,7 +93,16 @@ function PendingInner() {
   const paymentId = searchParams.get("paymentId");
   /** Nộp lại sau reject — không phải vừa thanh toán xong. */
   const fromResubmit = searchParams.get("resubmitted") === "1";
-  const justPaid = Boolean(paymentId) && !fromResubmit;
+  /** goPending thêm status=PAID; PayOS redirect cũng gắn ?status=PAID&code=00. */
+  const paidReturn = (searchParams.get("status") || "").toUpperCase() === "PAID";
+  const justPaid = (Boolean(paymentId) || paidReturn) && !fromResubmit;
+  const [paidWaitOver, setPaidWaitOver] = useState(false);
+
+  useEffect(() => {
+    if (!justPaid) return;
+    const t = window.setTimeout(() => setPaidWaitOver(true), PAID_CONFIRM_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [justPaid]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,13 +142,18 @@ function PendingInner() {
     }
     let cancelled = false;
     let didSync = false;
+    let lastStatus: string | null = null;
+    let timer: number | undefined;
 
     const load = async () => {
       try {
-        if (paymentId && !didSync) {
+        const payId =
+          paymentId || (paidReturn ? readSessionPaymentId(regId) : null);
+        // Sync lại mỗi lượt khi BE còn pending_payment (webhook/PayOS có thể trễ ~1s).
+        if (payId && (!didSync || lastStatus === "pending_payment")) {
           didSync = true;
           try {
-            const payment = await syncPayment(paymentId);
+            const payment = await syncPayment(payId);
             if (!cancelled) {
               setPaidMeta({
                 amount:
@@ -137,6 +168,7 @@ function PendingInner() {
         }
         const api = await getRegistrationById(regId);
         if (cancelled) return;
+        lastStatus = api.status;
         setReg(api);
         if (api.status === "cancelled") {
           const refunds = await listMyRefundRequests().catch(() => [] as RefundRequestDto[]);
@@ -158,15 +190,37 @@ function PendingInner() {
       }
     };
 
-    void load();
-    const id = window.setInterval(() => void load(), 3000);
+    const loop = async () => {
+      await load();
+      if (cancelled) return;
+      // Vừa trả tiền mà BE chưa ghi nhận → poll dày hơn để không phải chờ 3s.
+      const delay = justPaid && lastStatus === "pending_payment" ? 1000 : 3000;
+      timer = window.setTimeout(() => void loop(), delay);
+    };
+    void loop();
     return () => {
       cancelled = true;
-      window.clearInterval(id);
+      window.clearTimeout(timer);
     };
-  }, [regId, eventId, router, paymentId]);
+  }, [regId, eventId, router, paymentId, paidReturn, justPaid]);
 
-  if (reg === undefined) {
+  const waitingPaidConfirm =
+    justPaid && reg?.status === "pending_payment" && !paidWaitOver;
+  const redirectingToTicket = reg?.status === "confirmed" && Boolean(reg.bibNumber);
+
+  if (justPaid && (reg === undefined || waitingPaidConfirm || redirectingToTicket)) {
+    return (
+      <PaymentSuccessLoading
+        description={
+          redirectingToTicket
+            ? "Đã cấp số BIB — đang mở vé và mã QR…"
+            : "Đang xác nhận đơn và cấp số BIB / mã QR…"
+        }
+      />
+    );
+  }
+
+  if (reg === undefined || redirectingToTicket) {
     return (
       <PageLoading
         title="Đang kiểm tra trạng thái…"
@@ -232,7 +286,9 @@ function PendingInner() {
         <Clock className="mx-auto h-10 w-10 text-sky-600" />
         <h1 className="text-2xl font-extrabold">Chưa hoàn tất thanh toán</h1>
         <p className="text-sm text-muted-foreground">
-          Vui lòng thanh toán để gửi hồ sơ cho Ban tổ chức.
+          {justPaid
+            ? "Hệ thống chưa nhận được xác nhận từ PayOS. Nếu bạn đã chuyển khoản, vui lòng tải lại trang sau ít phút hoặc kiểm tra Lịch sử thanh toán."
+            : "Vui lòng thanh toán để gửi hồ sơ cho Ban tổ chức."}
         </p>
         <Link
           href={`/events/${eventId}/payment?regId=${reg.id}`}
