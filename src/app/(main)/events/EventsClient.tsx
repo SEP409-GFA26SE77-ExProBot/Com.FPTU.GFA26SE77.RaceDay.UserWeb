@@ -95,7 +95,7 @@ function EventsClientInner() {
   const [boot, setBoot] = useState(true);
   const [catalog, setCatalog] = useState<RaceEventListItemDto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [distanceFilter, setDistanceFilter] = useState<DistanceBucketKey>("all");
   const [provinceFilter, setProvinceFilter] = useState<string>("all");
   const [priceFilter, setPriceFilter] = useState<PriceKey>("all");

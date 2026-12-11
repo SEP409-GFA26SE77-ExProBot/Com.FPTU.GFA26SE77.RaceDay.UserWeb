@@ -1,118 +1,75 @@
 import Link from "next/link";
-import { Flag, Ticket, Trophy, Mail, MapPin } from "lucide-react";
 import { PAGE_SHELL } from "@/lib/page-shell";
+
+const COLUMNS = [
+  {
+    title: "Khám phá",
+    links: [
+      { label: "Tất cả sự kiện", href: "/events" },
+      { label: "Kết quả thi đấu", href: "/results" },
+      { label: "Tìm ảnh theo BIB", href: "/photos" },
+      { label: "Vé của tôi", href: "/my-registrations" },
+    ],
+  },
+  {
+    title: "Hỗ trợ",
+    links: [
+      { label: "Quy trình tham gia", href: "/#how-it-works" },
+      { label: "Liên hệ chúng tôi", href: "mailto:support@raceday.vn" },
+      { label: "Điều khoản dịch vụ", href: "/terms" },
+    ],
+  },
+];
+
+const LINK_CLASS =
+  "inline-flex min-h-11 items-center rounded text-sm text-gray-300 underline-offset-4 hover:text-white hover:underline focus-visible:outline-2 focus-visible:outline-white";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-border/60 bg-card">
+    <footer className="bg-ink font-brand text-white">
       <div className={PAGE_SHELL}>
-        {/* Main footer content */}
-        <div className="grid grid-cols-1 gap-8 py-12 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Brand column */}
-          <div className="space-y-4">
-            <Link href="/" className="group flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 via-orange-600 to-red-600 text-white shadow-md shadow-orange-500/25">
-                <Flag className="h-5 w-5" />
-              </div>
-              <span className="text-xl font-extrabold tracking-tight bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
-                RaceDay
-              </span>
+        <div className="grid grid-cols-1 gap-x-10 gap-y-8 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
+          <div>
+            <Link
+              href="/"
+              className="inline-flex min-h-11 items-center rounded text-2xl font-extrabold italic tracking-tight focus-visible:outline-2 focus-visible:outline-white"
+            >
+              Race<span className="text-orange-400">Day</span>
             </Link>
-            <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
-              Nền tảng hàng đầu để khám phá và đăng ký các sự kiện chạy bộ trên khắp Việt Nam.
-              Từ Marathon đến chạy địa hình — tìm giải chạy tiếp theo của bạn.
+            <p className="mt-2 max-w-xs text-sm leading-relaxed text-gray-300">
+              Nền tảng khám phá và đăng ký các giải chạy trên khắp Việt Nam, từ marathon đến chạy địa hình.
             </p>
-            {/* Useful links stay available at the end of every page. */}
-            <div className="flex items-center gap-3 pt-2">
-              {[
-                { icon: Flag, label: "Khám phá giải chạy", href: "/events" },
-                { icon: Ticket, label: "Vé của tôi", href: "/my-registrations" },
-                { icon: Trophy, label: "Kết quả thi đấu", href: "/results" },
-              ].map(({ icon: Icon, label, href }) => (
-                <Link
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  title={label}
-                  className="flex size-11 items-center justify-center rounded-xl border border-border/80 bg-background text-muted-foreground transition-colors hover:border-orange-500/40 hover:text-orange-700 hover:bg-orange-50 focus-visible:outline-2 focus-visible:outline-orange-600"
-                >
-                  <Icon className="h-4 w-4" />
-                </Link>
-              ))}
-            </div>
           </div>
 
-          {/* Quick links */}
-          <div>
-            <h2 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4">
-              Khám phá
-            </h2>
-            <ul className="space-y-1">
-              {[
-                { label: "Tất cả sự kiện", href: "/events" },
-                { label: "Kết quả thi đấu", href: "/results" },
-                { label: "Tìm ảnh theo BIB", href: "/photos" },
-                { label: "Vé của tôi", href: "/my-registrations" },
-              ].map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-orange-700"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {COLUMNS.map((column) => (
+            <nav key={column.title} aria-label={column.title}>
+              <h2 className="mb-2 text-sm font-bold">{column.title}</h2>
+              <ul>
+                {column.links.map((link) => (
+                  <li key={link.href}>
+                    <Link href={link.href} className={LINK_CLASS}>
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
 
-          {/* Support */}
           <div>
-            <h2 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4">
-              Hỗ trợ
-            </h2>
-            <ul className="space-y-1">
-              {[
-                { label: "Câu hỏi thường gặp (FAQ)", href: "/#how-it-works" },
-                { label: "Liên hệ chúng tôi", href: "mailto:support@raceday.vn" },
-                { label: "Điều khoản dịch vụ", href: "/terms" },
-              ].map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="inline-flex min-h-11 items-center text-sm text-muted-foreground transition-colors hover:text-orange-700"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h2 className="text-sm font-bold text-foreground uppercase tracking-wider mb-4">
-              Liên hệ
-            </h2>
-            <ul className="space-y-3">
-              <li className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                <MapPin className="h-4 w-4 text-orange-500 mt-0.5 shrink-0" />
-                <span>Đại học FPT, Lô E2a-7, Đường D1, Long Thạnh Mỹ, TP. Thủ Đức, TP.HCM</span>
-              </li>
-              <li className="flex items-center gap-2.5 text-sm text-muted-foreground">
-                <Mail className="h-4 w-4 text-orange-500 shrink-0" />
-                <a href="mailto:raceday.system@gmail.com" className="inline-flex min-h-11 items-center break-all hover:text-orange-700">raceday.system@gmail.com</a>
-              </li>
-            </ul>
+            <h2 className="mb-2 text-sm font-bold">Liên hệ</h2>
+            <address className="text-sm not-italic leading-relaxed text-gray-300">
+              Đại học FPT, Lô E2a-7, Đường D1, Long Thạnh Mỹ, TP. Thủ Đức, TP.HCM
+            </address>
+            <a href="mailto:raceday.system@gmail.com" className={`${LINK_CLASS} break-all`}>
+              raceday.system@gmail.com
+            </a>
           </div>
         </div>
 
-        {/* Bottom bar */}
-        <div className="border-t border-border/60 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-muted-foreground">
-            © {new Date().getFullYear()} RaceDay. Đồng hành cùng cộng đồng chạy bộ Việt Nam.
-          </p>
-        </div>
+        <p className="border-t border-white/15 py-6 text-xs text-gray-400">
+          © {new Date().getFullYear()} RaceDay. Đồng hành cùng cộng đồng chạy bộ Việt Nam.
+        </p>
       </div>
     </footer>
   );

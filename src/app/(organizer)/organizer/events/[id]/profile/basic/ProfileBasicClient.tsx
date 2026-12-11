@@ -373,7 +373,15 @@ export default function ProfileBasicClient() {
       }
       const refreshed = await getEventById(eventId);
       setEvent(refreshed);
-      toastSuccess("Đã lưu thông tin cơ bản.");
+      // BE xóa ngày áp dụng của các loại vé khi BTC chọn lại ngày mở đăng ký.
+      const pricingDatesCleared =
+        JSON.stringify(event.ticketPricing ?? {}) !==
+        JSON.stringify(refreshed.ticketPricing ?? {});
+      toastSuccess(
+        pricingDatesCleared
+          ? "Đã lưu thông tin cơ bản. Ngày mở đăng ký đã thay đổi nên ngày áp dụng của các loại vé đã được xóa, vui lòng chọn lại ở mục Cự ly & giá vé."
+          : "Đã lưu thông tin cơ bản."
+      );
     } catch (e) {
       toastError(e, "Lưu thất bại.");
     } finally {
@@ -631,6 +639,7 @@ export default function ProfileBasicClient() {
             Bắt buộc nhập đủ cả thời điểm mở và đóng trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
             Job hệ thống tự mở ĐK khi tới giờ (giải đã Approved) và tự đóng khi tới hạn.
             Mở/đóng ĐK phải trước ngày tổ chức; đóng sau mở; không sau hạn gói.
+            Chọn lại ngày mở ĐK sẽ xóa ngày áp dụng của các loại vé ở mục Cự ly &amp; giá vé.
           </p>
           {!canEditWindow && (
             <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
