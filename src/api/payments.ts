@@ -73,6 +73,18 @@ export async function createCheckout(data: CheckoutDto): Promise<CheckoutRespons
   }
 }
 
+/** Checkout 1 mã QR cho cả nhóm đăng ký (đăng ký nhóm / đăng ký hộ). */
+export async function createGroupCheckout(data: {
+  groupId: string;
+  returnUrl: string;
+  cancelUrl: string;
+}): Promise<CheckoutResponseDto> {
+  const raw = (await api.post(`${PAYMENT_API}/checkout/group`, data, {
+    timeout: 45000,
+  })) as RawCheckout;
+  return normalizeCheckout(raw);
+}
+
 /** Get my payment history */
 export async function getMyPayments(): Promise<PaymentDto[]> {
   return api.get(`${PAYMENT_API}/mine`);

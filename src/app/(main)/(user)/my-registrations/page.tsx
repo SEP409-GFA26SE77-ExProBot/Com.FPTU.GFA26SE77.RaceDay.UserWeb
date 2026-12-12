@@ -261,6 +261,11 @@ export default function MyRegistrationsPage() {
                                 {reg.distanceName ||
                                   (reg.distanceKm ? `${reg.distanceKm}K` : "—")}{" "}
                                 · {reg.fullName}
+                                {reg.isProxy ? (
+                                  <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground">
+                                    Đăng ký hộ
+                                  </span>
+                                ) : null}
                               </p>
                               <p className="text-xs text-muted-foreground mt-1">
                                 {reg.createdAt
@@ -307,6 +312,14 @@ export default function MyRegistrationsPage() {
                                   >
                                     Đăng ký lại
                                   </Link>
+                                ) : reg.groupId ? (
+                                  <Link
+                                    href={`/events/${reg.eventId}/group-payment?groupId=${reg.groupId}`}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white"
+                                  >
+                                    <CreditCard className="h-3.5 w-3.5" />
+                                    Thanh toán nhóm
+                                  </Link>
                                 ) : (
                                   <Link
                                     href={`/events/${reg.eventId}/payment?regId=${reg.id}`}
@@ -316,6 +329,7 @@ export default function MyRegistrationsPage() {
                                     Thanh toán
                                   </Link>
                                 )}
+                                {reg.groupId ? null : (
                                 <button
                                   type="button"
                                   disabled={cancellingId === reg.id}
@@ -325,6 +339,7 @@ export default function MyRegistrationsPage() {
                                   <XCircle className="h-3.5 w-3.5" />
                                   {cancellingId === reg.id ? "Đang hủy…" : "Hủy đơn"}
                                 </button>
+                                )}
                               </>
                             )}
                             {reg.status === "pending_approval" && (
