@@ -10,6 +10,7 @@ import { mapAppRole } from "@/lib/role";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { DropdownMenu } from "radix-ui";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import PushNotificationButton from "@/components/notifications/PushNotificationButton";
 import { Button } from "@/components/ui/button";
 import {
   User,
@@ -206,6 +207,8 @@ export default function Header() {
 
         <div className="ml-auto hidden items-center gap-3 lg:flex">
           {isLoggedIn ? (
+            <>
+            <PushNotificationButton />
             <DropdownMenu.Root open={userMenuOpen} onOpenChange={setUserMenuOpen}>
               <DropdownMenu.Trigger asChild>
                 <button
@@ -259,6 +262,7 @@ export default function Header() {
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
+            </>
           ) : (
             <>
               <Button asChild variant="ghost" size="touch" className="font-semibold text-ink">
@@ -272,6 +276,7 @@ export default function Header() {
         </div>
 
         <div className="ml-auto flex items-center gap-2 lg:hidden">
+          {isLoggedIn && <PushNotificationButton />}
           {!isLoggedIn && (
             <Button asChild variant="brand" size="touch" className="px-4">
               <Link href="/login" onClick={closeMenus}>Đăng nhập</Link>
