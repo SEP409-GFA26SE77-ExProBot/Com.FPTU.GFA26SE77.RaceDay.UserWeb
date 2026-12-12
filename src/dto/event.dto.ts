@@ -249,6 +249,10 @@ export interface RegistrationDto {
   resultSeconds?: number | null;
   /** Staff bấm «Xác nhận đã nhận kit». */
   kitCollectedAtUtc?: string | null;
+  /** Thuộc đơn đăng ký nhóm (null = đăng ký lẻ). */
+  groupId?: string | null;
+  /** true = người được đăng ký hộ (không phải chủ tài khoản). */
+  isProxy?: boolean;
   /** VĐV đã bấm «Chưa nhận kit». */
   kitNotReceivedReportedAtUtc?: string | null;
   /** BE: được báo chưa nhận kit (đã nhận kit, chưa báo, chưa Running). */

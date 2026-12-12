@@ -2,7 +2,7 @@
 import { getAuthUser } from "@/stores/auth-store";
 
 import { useState, useEffect, useRef } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -38,6 +38,9 @@ import EventReportCard from "@/components/events/EventReportCard";
 import EventPrizeBoard from "@/components/events/EventPrizeBoard";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import GroupDistanceModal from "@/components/registration-group/GroupDistanceModal";
+import type { GroupPlan } from "@/dto/registration-group.dto";
+import { groupDraftKey, saveGroupPlan } from "@/lib/registration-group";
 
 const DEFAULT_GRADIENT =
   "linear-gradient(135deg, #f97316 0%, #ea580c 40%, #dc2626 100%)";
@@ -49,6 +52,8 @@ const SECTION_CARD =
 export default function EventDetailPage() {
   const params = useParams();
   const eventId = params.id as string;
+  const router = useRouter();
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
 
   const [event, setEvent] = useState<RaceEventDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,6 +109,7 @@ export default function EventDetailPage() {
         const match = (Array.isArray(list) ? list : []).find(
           (r) =>
             String(r.eventId) === String(eventId) &&
+            !r.isProxy &&
             r.status !== "rejected" &&
             r.status !== "cancelled"
         );
@@ -191,6 +197,25 @@ export default function EventDetailPage() {
   const publicStatusLabel = getPublicEventStatusLabel(event);
   const canRegister = isPublicRegistrationLive(event) && !myReg;
   const slotsLeft = totalCapacity - totalRegistered;
+  /** Đăng ký nhóm vẫn mở khi chủ tài khoản đã có vé (chỉ đăng ký hộ người khác). */
+  const canRegisterGroup = isPublicRegistrationLive(event) && slotsLeft > 0;
+  const openGroupRegistration = () => {
+    if (!getAuthUser()) {
+      router.push(`/login?from=${encodeURIComponent(`/events/${event.id}`)}`);
+      return;
+    }
+    setGroupModalOpen(true);
+  };
+  const confirmGroupPlan = (plan: GroupPlan) => {
+    saveGroupPlan(event.id, plan);
+    try {
+      sessionStorage.removeItem(groupDraftKey(event.id));
+    } catch {
+      /* ignore */
+    }
+    setGroupModalOpen(false);
+    router.push(`/events/${event.id}/register-group`);
+  };
   const fromTicket =
     distances.length > 0
       ? distances
@@ -787,6 +812,17 @@ export default function EventDetailPage() {
                   </button>
                 )}
 
+                {canRegisterGroup ? (
+                  <button
+                    type="button"
+                    onClick={openGroupRegistration}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-orange-500/70 bg-background py-2.5 text-sm font-bold text-orange-700 transition-all hover:border-orange-500 hover:bg-orange-50 active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-2"
+                  >
+                    <Users className="h-4 w-4" />
+                    Đăng ký nhóm
+                  </button>
+                ) : null}
+
                 <p className="text-[11px] text-muted-foreground text-center">
                   {myReg
                     ? "Bạn đã có đăng ký cho giải này. Trạng thái giải vẫn mở cho VĐV khác."
@@ -877,7 +913,19 @@ export default function EventDetailPage() {
                     ? "Thanh toán"
                     : "Chờ duyệt"}
               </Link>
-            ) : canRegister ? (
+            ) : null}
+            {canRegisterGroup ? (
+              <button
+                type="button"
+                onClick={openGroupRegistration}
+                aria-label="Đăng ký nhóm"
+                className="shrink-0 inline-flex min-h-10 items-center gap-1 rounded-full border-2 border-orange-500/70 bg-background px-3 py-2 text-xs font-bold text-orange-700 active:bg-orange-50 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Nhóm
+              </button>
+            ) : null}
+            {myReg && myRegCtaHref ? null : canRegister ? (
               <Link
                 href={`/events/${event.id}/register`}
                 className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/25"
@@ -893,6 +941,16 @@ export default function EventDetailPage() {
           </div>
         </div>
       )}
+
+      {groupModalOpen ? (
+        <GroupDistanceModal
+          open={groupModalOpen}
+          onOpenChange={setGroupModalOpen}
+          event={event}
+          selfAlreadyRegistered={Boolean(myReg)}
+          onConfirm={confirmGroupPlan}
+        />
+      ) : null}
     </div>
   );
 }

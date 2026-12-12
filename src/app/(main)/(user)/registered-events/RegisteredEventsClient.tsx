@@ -123,7 +123,13 @@ export default function RegisteredEventsClient() {
         for (const r of regs) {
           const id = String(r.eventId);
           const prev = bestReg.get(id);
-          if (!prev || rankRegStatus(r.status) > rankRegStatus(prev.status)) {
+          // Ưu tiên vé của chính chủ hơn vé đăng ký hộ (đăng ký nhóm)
+          const better =
+            !prev ||
+            (Boolean(prev.isProxy) && !r.isProxy) ||
+            (Boolean(prev.isProxy) === Boolean(r.isProxy) &&
+              rankRegStatus(r.status) > rankRegStatus(prev.status));
+          if (better) {
             bestReg.set(id, r);
           }
         }

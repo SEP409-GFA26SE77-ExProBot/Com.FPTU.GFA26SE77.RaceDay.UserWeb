@@ -28,7 +28,7 @@ function withResolvedDocuments(event: RaceEventDto): RaceEventDto {
   });
 }
 
-function withResolvedReg(reg: RegistrationDto): RegistrationDto {
+export function withResolvedReg(reg: RegistrationDto): RegistrationDto {
   const raw = reg as RegistrationDto & { distanceLabel?: string | null };
   const distanceName = reg.distanceName || raw.distanceLabel || undefined;
   const next: RegistrationDto = {
