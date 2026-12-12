@@ -32,13 +32,13 @@ import { toastError, toastSuccess } from "@/lib/toast";
 import { composeLocation, splitLocation } from "@/lib/vn-provinces";
 import {
   canEditProfile,
-  localInputToUtcIso,
-  utcToLocalInput,
+  utcToVnDateInput,
+  vnDateInputToUtcIso,
 } from "../_shared";
 
 const DEFAULT_GRADIENT =
   "linear-gradient(135deg, #f97316 0%, #ea580c 40%, #dc2626 100%)";
-const REGISTRATION_ORDER_ERROR = "Thời điểm đóng đăng ký phải sau thời điểm mở đăng ký.";
+const REGISTRATION_ORDER_ERROR = "Ngày đóng đăng ký phải từ ngày mở đăng ký trở đi.";
 
 export default function ProfileBasicClient() {
   const params = useParams();
@@ -75,19 +75,22 @@ export default function ProfileBasicClient() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
-  const opensIso = localInputToUtcIso(opensAt);
-  const closesIso = localInputToUtcIso(closesAt);
-  const closingTimeInvalid = Boolean(opensIso && closesIso && closesIso <= opensIso);
-  // Advance one calendar minute without shifting the picker's local date or time zone.
-  const minimumClosesAt = opensIso
-    ? new Date(Date.parse(`${opensAt}Z`) + 60_000).toISOString().slice(0, 16)
-    : undefined;
+  // Lịch mở / đóng ĐK chọn theo ngày (giờ VN): mở từ 00:00, đóng lúc 23:59:59 của ngày đã chọn.
+  const opensIso = vnDateInputToUtcIso(opensAt, "startOfDay");
+  const closesEndOfDayIso = vnDateInputToUtcIso(closesAt, "endOfDay");
+  // Đóng đúng ngày hết hạn gói → đóng lúc hết hạn gói thay vì 23:59 (BE không cho đóng sau hạn gói).
+  const closesIso =
+    closesEndOfDayIso &&
+    event?.packageExpiresAtUtc &&
+    new Date(closesEndOfDayIso) > new Date(event.packageExpiresAtUtc) &&
+    utcToVnDateInput(event.packageExpiresAtUtc) === closesAt
+      ? new Date(event.packageExpiresAtUtc).toISOString()
+      : closesEndOfDayIso;
+  const closingTimeInvalid = Boolean(opensAt && closesAt && closesAt < opensAt);
   // Không cho chọn ngày trước hôm nay trong lịch mở / đóng đăng ký.
-  const minimumWindowAt = `${todayYmdLocal()}T00:00`;
+  const minimumWindowAt = todayYmdLocal();
   const minimumClosesPickerAt =
-    minimumClosesAt && minimumClosesAt > minimumWindowAt
-      ? minimumClosesAt
-      : minimumWindowAt;
+    opensAt && opensAt > minimumWindowAt ? opensAt : minimumWindowAt;
 
   useEffect(() => {
     if (!eventId) return;
@@ -109,8 +112,8 @@ export default function ProfileBasicClient() {
         setDescription(data.description || "");
         setBannerImage(data.bannerImage || "");
         setTotalRunners(data.totalRunners || 0);
-        setOpensAt(utcToLocalInput(data.registrationOpensAtUtc));
-        setClosesAt(utcToLocalInput(data.registrationClosesAtUtc));
+        setOpensAt(utcToVnDateInput(data.registrationOpensAtUtc));
+        setClosesAt(utcToVnDateInput(data.registrationClosesAtUtc));
         let nextOrgName = data.organizer?.name || "";
         let nextOrgEmail = isPlaceholderOrgEmail(data.organizer?.email)
           ? ""
@@ -259,7 +262,7 @@ export default function ProfileBasicClient() {
 
     if (editable) {
       if (Boolean(opensIso) !== Boolean(closesIso)) {
-        toastError("Vui lòng nhập đầy đủ cả thời điểm mở và thời điểm đóng đăng ký.");
+        toastError("Vui lòng nhập đầy đủ cả ngày mở và ngày đóng đăng ký.");
         return;
       }
       if (closingTimeInvalid) {
@@ -636,9 +639,10 @@ export default function ProfileBasicClient() {
         >
           <h2 className="mb-3 text-sm font-bold">Lịch mở / đóng đăng ký</h2>
           <p className="mb-3 text-xs text-muted-foreground">
-            Bắt buộc nhập đủ cả thời điểm mở và đóng trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
+            Bắt buộc nhập đủ cả ngày mở và ngày đóng trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
+            Đăng ký mở từ 00:00 ngày mở và đóng lúc 23:59 ngày đóng (giờ Việt Nam).
             Job hệ thống tự mở ĐK khi tới giờ (giải đã Approved) và tự đóng khi tới hạn.
-            Mở/đóng ĐK phải trước ngày tổ chức; đóng sau mở; không sau hạn gói.
+            Mở/đóng ĐK phải trước ngày tổ chức; ngày đóng không trước ngày mở; không sau hạn gói.
             Chọn lại ngày mở ĐK sẽ xóa ngày áp dụng của các loại vé ở mục Cự ly &amp; giá vé.
           </p>
           {!canEditWindow && (
@@ -658,7 +662,7 @@ export default function ProfileBasicClient() {
             <Field label="Mở đăng ký" htmlFor="registration-opens-at" required>
               <input
                 id="registration-opens-at"
-                type="datetime-local"
+                type="date"
                 min={minimumWindowAt}
                 value={opensAt}
                 onChange={(e) => setOpensAt(e.target.value)}
@@ -669,7 +673,7 @@ export default function ProfileBasicClient() {
             <Field label="Đóng đăng ký" htmlFor="registration-closes-at" required>
               <input
                 id="registration-closes-at"
-                type="datetime-local"
+                type="date"
                 min={minimumClosesPickerAt}
                 value={closesAt}
                 onChange={(e) => setClosesAt(e.target.value)}

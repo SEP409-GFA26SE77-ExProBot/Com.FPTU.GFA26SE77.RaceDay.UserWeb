@@ -717,7 +717,6 @@ function DistanceAccordion({
           <Field label="Giờ xuất phát">
             <input
               type="time"
-              step={1}
               value={row.startAt}
               disabled={disabled}
               onChange={(e) => onPatch({ startAt: e.target.value })}
@@ -727,7 +726,6 @@ function DistanceAccordion({
           <Field label="Giờ kết thúc / cutoff">
             <input
               type="time"
-              step={1}
               min={row.startAt || undefined}
               value={row.endAt}
               disabled={disabled}
