@@ -48,7 +48,7 @@ const DEFAULT_GRADIENT =
 
 /** Card trắng giống sidebar đăng ký */
 const SECTION_CARD =
-  "scroll-mt-28 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6";
+  "scroll-mt-36 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6";
 
 export default function EventDetailPage() {
   const params = useParams();
@@ -520,7 +520,7 @@ export default function EventDetailPage() {
               </section>
             )}
 
-            <section id="ao" data-event-section className={`${SECTION_CARD} scroll-mt-36`}>
+            <section id="ao" data-event-section className={SECTION_CARD}>
               <EventApparel key={event.id} eventId={event.id} />
             </section>
 
