@@ -11,7 +11,7 @@ export type Design = {
   imageUrl: string | null;
 };
 
-export type Apparel = {
+export type RaceKit = {
   shirt: (Design & {
     backImageUrl: string | null;
     availableSizes: ShirtSize[] | null;

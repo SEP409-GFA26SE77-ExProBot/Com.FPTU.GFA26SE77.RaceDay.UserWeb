@@ -3,8 +3,8 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Shirt } from "lucide-react";
-import { getPublicApparel } from "@/api/apparel";
-import type { Apparel } from "@/dto/apparel.dto";
+import { getPublicRaceKit } from "@/api/race-kit";
+import type { RaceKit } from "@/dto/race-kit.dto";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,17 +40,17 @@ function DesignTitle({ kind, name, description }: { kind: string; name: string; 
   );
 }
 
-export default function EventApparel({ eventId }: { eventId: string }) {
-  const [apparel, setApparel] = useState<Apparel>();
-  const { shirt, bib } = apparel ?? {};
+export default function EventRaceKit({ eventId }: { eventId: string }) {
+  const [raceKit, setRaceKit] = useState<RaceKit>();
+  const { shirt, bib } = raceKit ?? {};
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    getPublicApparel(eventId, signal).then((data) => {
-      if (!signal.aborted) setApparel(data);
+    getPublicRaceKit(eventId, signal).then((data) => {
+      if (!signal.aborted) setRaceKit(data);
     }).catch((err) => {
       if (!signal.aborted) setError(getApiErrorMessage(err, "Không thể tải thông tin áo và BIB."));
     });
@@ -71,7 +71,7 @@ export default function EventApparel({ eventId }: { eventId: string }) {
             setAttempt(attempt + 1);
           }}>Thử lại</Button>
         </div>
-      ) : !apparel ? (
+      ) : !raceKit ? (
         <div role="status" className="space-y-3">
           <span className="sr-only">Đang tải thông tin áo và BIB…</span>
           <Skeleton className="h-5 w-1/2" />

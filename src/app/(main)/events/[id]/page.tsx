@@ -1,6 +1,6 @@
 "use client";
 import { getAuthUser } from "@/stores/auth-store";
-import EventApparel from "@/components/events/EventApparel";
+import EventRaceKit from "@/components/events/EventRaceKit";
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -521,7 +521,7 @@ export default function EventDetailPage() {
             )}
 
             <section id="ao" data-event-section className={SECTION_CARD}>
-              <EventApparel key={event.id} eventId={event.id} />
+              <EventRaceKit key={event.id} eventId={event.id} />
             </section>
 
             <section

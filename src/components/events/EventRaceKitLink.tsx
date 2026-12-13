@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
-export default function EventApparelLink({ eventId }: { eventId: string }) {
+export default function EventRaceKitLink({ eventId }: { eventId: string }) {
   return (
     <Link
       href={`/events/${eventId}#ao`}

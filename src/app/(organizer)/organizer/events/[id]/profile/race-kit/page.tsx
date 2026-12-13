@@ -4,14 +4,14 @@ import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, Check, ImagePlus, Plus, Save, Shirt, Trash2 } from "lucide-react";
-import { getApparel, saveApparel } from "@/api/apparel";
+import { getRaceKit, saveRaceKit } from "@/api/race-kit";
 import { uploadOrganizerFile } from "@/api/organizer";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PageLoading from "@/components/ui/PageLoading";
 import { Textarea } from "@/components/ui/textarea";
-import type { Apparel, Design, ShirtSize } from "@/dto/apparel.dto";
+import type { RaceKit, Design, ShirtSize } from "@/dto/race-kit.dto";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { unisexRange, unisexSizes } from "@/lib/shirt-sizes";
@@ -25,24 +25,24 @@ const measurements = [
   ["sleeveLength", "Dài tay"],
 ] as const;
 
-export default function ApparelPage() {
+export default function RaceKitPage() {
   const { id } = useParams<{ id: string }>();
   const [attempt, setAttempt] = useState(0);
   return (
     <div className="space-y-5">
       <EventProfileSectionHeader eventId={id} title="Áo và BIB"
         description="Cập nhật mẫu áo, bảng kích thước và mẫu BIB cho VĐV." />
-      <LoadApparel key={id + attempt} id={id} retry={() => setAttempt(attempt + 1)} />
+      <LoadRaceKit key={id + attempt} id={id} retry={() => setAttempt(attempt + 1)} />
     </div>
   );
 }
 
-function LoadApparel({ id, retry }: { id: string; retry: () => void }) {
-  const [data, setData] = useState<Apparel>();
+function LoadRaceKit({ id, retry }: { id: string; retry: () => void }) {
+  const [data, setData] = useState<RaceKit>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    getApparel(id).then((result) => {
+    getRaceKit(id).then((result) => {
       if (active) setData(result);
     }).catch((err) => {
       if (active) setError(getApiErrorMessage(err, "Không thể tải cấu hình áo và BIB."));
@@ -62,7 +62,7 @@ function LoadApparel({ id, retry }: { id: string; retry: () => void }) {
   return <Editor id={id} initial={data} />;
 }
 
-function Editor({ id, initial }: { id: string; initial: Apparel }) {
+function Editor({ id, initial }: { id: string; initial: RaceKit }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [images, setImages] = useState({
@@ -136,7 +136,7 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
     setError("");
     setBusy("Đang lưu…");
     try {
-      setSaved(await saveApparel(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null }));
+      setSaved(await saveRaceKit(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null }));
       toastSuccess("Đã lưu cấu hình áo và BIB.");
     } catch (err) {
       setError(getApiErrorMessage(err, "Không thể lưu. Vui lòng thử lại."));
