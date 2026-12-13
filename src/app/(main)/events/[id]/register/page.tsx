@@ -4,6 +4,7 @@ import { getAuthUser } from "@/stores/auth-store";
 import { useState, useEffect, useRef, Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import EventApparelLink from "@/components/events/EventApparelLink";
 import {
   ArrowLeft,
   ArrowRight,
@@ -1026,6 +1027,9 @@ function RegisterPageContent() {
                     <legend className="float-left mb-4 w-full text-base font-semibold">
                       Áo và BIB
                     </legend>
+                    <div className="clear-both -mt-2 mb-3">
+                      <EventApparelLink eventId={eventId} />
+                    </div>
                     <div className="clear-both grid gap-4 sm:grid-cols-2">
                       <Field id="reg-shirtSize" label="Size áo">
                         <select

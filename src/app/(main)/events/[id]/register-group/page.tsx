@@ -383,6 +383,7 @@ function RegisterGroupContent() {
             <>
               <RunnerInfoForm
                 key={current}
+                eventId={eventId}
                 index={current}
                 total={total}
                 isSelf={slots[current].isSelf}

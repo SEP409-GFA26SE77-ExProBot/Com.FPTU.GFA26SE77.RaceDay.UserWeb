@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import EventApparelLink from "@/components/events/EventApparelLink";
 import {
   Calendar,
   CheckCircle2,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/registration-form";
 
 type Props = {
+  eventId: string;
   index: number;
   total: number;
   distanceLabel: string;
@@ -49,6 +51,7 @@ export function DistanceBadge({ label }: { label: string }) {
 
 /** Form gộp 1 người: thông tin cá nhân + sức khoẻ + người liên hệ khẩn cấp. */
 export default function RunnerInfoForm({
+  eventId,
   index,
   total,
   distanceLabel,
@@ -220,6 +223,7 @@ export default function RunnerInfoForm({
               </option>
             ))}
           </select>
+          <EventApparelLink eventId={eventId} />
         </div>
         <div>
           <label htmlFor={fieldId("email")} className={label}>

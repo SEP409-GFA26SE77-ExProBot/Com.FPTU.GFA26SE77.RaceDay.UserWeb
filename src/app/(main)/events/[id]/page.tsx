@@ -1,5 +1,6 @@
 "use client";
 import { getAuthUser } from "@/stores/auth-store";
+import EventApparel from "@/components/events/EventApparel";
 
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -156,6 +157,13 @@ export default function EventDetailPage() {
     return () => io.disconnect();
   }, [event, hasCourseMap]);
 
+  // The section mounts after the browser's initial fragment navigation.
+  useEffect(() => {
+    if (!loading && event && window.location.hash === "#ao") {
+      document.getElementById("ao")?.scrollIntoView();
+    }
+  }, [event, loading]);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -253,6 +261,7 @@ export default function EventDetailPage() {
   if (distances.length > 0) {
     sectionNav.push({ id: "bang-gia", label: "Bảng giá" });
   }
+  sectionNav.push({ id: "ao", label: "Áo và BIB" });
   sectionNav.push({ id: "thong-tin", label: "Thông tin" });
   if (details.schedule.length > 0) {
     sectionNav.push({ id: "lich-trinh", label: "Lịch trình" });
@@ -355,6 +364,7 @@ export default function EventDetailPage() {
                   <a
                     key={item.id}
                     href={`#${item.id}`}
+                    aria-current={active ? "location" : undefined}
                     onClick={() => setActiveSection(item.id)}
                     className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors sm:text-[13px] ${
                       active
@@ -375,7 +385,7 @@ export default function EventDetailPage() {
       <div className={`${PAGE_SHELL} py-7 sm:py-8`}>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-8">
           {/* Main content */}
-          <div className="lg:col-span-2 space-y-5 order-2 lg:order-1 sm:space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-5 order-2 lg:order-1 sm:space-y-6">
             {(event.description?.trim() || details.tags.length > 0) && (
               <section
                 id="gioi-thieu"
@@ -509,6 +519,10 @@ export default function EventDetailPage() {
                 </div>
               </section>
             )}
+
+            <section id="ao" data-event-section className={`${SECTION_CARD} scroll-mt-36`}>
+              <EventApparel key={event.id} eventId={event.id} />
+            </section>
 
             <section
               id="thong-tin"
