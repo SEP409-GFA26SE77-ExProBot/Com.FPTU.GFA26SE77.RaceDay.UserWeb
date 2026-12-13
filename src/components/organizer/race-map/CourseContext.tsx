@@ -36,6 +36,8 @@ import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 /** CP / điểm tiếp tế phải nằm trong ~45m so với polyline */
 const CP_MAX_OFF_ROUTE_KM = 0.045;
 const UNDO_LIMIT = 50;
+/** Độ dài lộ trình được lệch tối đa ±200m so với cự ly cấu hình */
+const ROUTE_LENGTH_TOLERANCE_KM = 0.2;
 
 export type SetupTool =
   | "start-end"
@@ -620,6 +622,18 @@ export function CourseProvider({
       toastError("Cần Start/Finish + route trước khi áp dụng.");
       return;
     }
+    const targetKm = distances.find((d) => d.id === selectedDistanceId)?.distanceKm ?? 0;
+    if (targetKm > 0) {
+      const diffKm = draft.distanceKm - targetKm;
+      if (Math.abs(diffKm) > ROUTE_LENGTH_TOLERANCE_KM) {
+        const routeKm = draft.distanceKm.toFixed(2);
+        const diffM = Math.round(Math.abs(diffKm) * 1000);
+        toastError(
+          `Lộ trình dài ${routeKm} km, ${diffKm > 0 ? "dài hơn" : "ngắn hơn"} cự ly ${targetKm} km ${diffM} m. Sai số cho phép ±200 m — hãy chỉnh lại lộ trình.`
+        );
+        return;
+      }
+    }
     const next = {
       ...draft,
       distanceId: selectedDistanceId,
@@ -640,7 +654,7 @@ export function CourseProvider({
       .catch((e) => {
         toastError(e, "Lưu bản đồ thất bại.");
       });
-  }, [draft, eventId, selectedDistanceId, hydrated]);
+  }, [draft, distances, eventId, selectedDistanceId, hydrated]);
 
   const resetToDefault = useCallback(() => {
     if (!hydrated || snapBusyRef.current) return;

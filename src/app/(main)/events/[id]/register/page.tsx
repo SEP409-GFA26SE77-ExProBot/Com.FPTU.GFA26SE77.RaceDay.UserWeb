@@ -158,6 +158,8 @@ function RegisterPageContent() {
   const [healthCert, setHealthCert] = useState<File | null>(null);
   const [certInputKey, setCertInputKey] = useState(0);
   const [errors, setErrors] = useState<ErrorMap>({});
+  /** CCCD trong hồ sơ tài khoản: có thì luôn dùng, khóa ô nhập (đổi ở trang Hồ sơ). */
+  const [profileIdNumber, setProfileIdNumber] = useState<string | null>(null);
   const [errorFocusTick, setErrorFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -252,7 +254,7 @@ function RegisterPageContent() {
     };
   }, [eventId, resume]);
 
-  // Prefill từ hồ sơ IAM (GET /me) — không đè draft đã có
+  // Prefill từ hồ sơ IAM (GET /me) — không đè draft đã có, trừ CCCD: luôn lấy theo hồ sơ
   useEffect(() => {
     if (!loggedIn) return;
     let cancelled = false;
@@ -260,12 +262,15 @@ function RegisterPageContent() {
       try {
         const me = await getMyProfile();
         if (cancelled) return;
+        const profileId = me.idNumber?.trim() || null;
+        setProfileIdNumber(profileId);
         setFormData((prev) => {
+          const withId = profileId ? { ...prev, idNumber: profileId } : prev;
           const hasDraft =
             Boolean(prev.fullName.trim()) || Boolean(prev.email.trim());
-          if (hasDraft) return prev;
+          if (hasDraft) return withId;
           return {
-            ...prev,
+            ...withId,
             fullName: me.fullName || prev.fullName,
             email: me.email || prev.email,
             phone: me.phone || prev.phone,
@@ -1007,7 +1012,11 @@ function RegisterPageContent() {
                         id="reg-idNumber"
                         label="Số CCCD / Hộ chiếu"
                         required
-                        hint="Nếu chưa đủ tuổi, có thể điền CCCD/hộ chiếu của người giám hộ hoặc người liên hệ khẩn cấp."
+                        hint={
+                          profileIdNumber
+                            ? "Lấy từ hồ sơ tài khoản. Muốn đổi, hãy cập nhật ở trang Hồ sơ."
+                            : "Nếu chưa đủ tuổi, có thể điền CCCD/hộ chiếu của người giám hộ hoặc người liên hệ khẩn cấp."
+                        }
                         error={errors.idNumber}
                         className="sm:col-span-2"
                       >
@@ -1018,6 +1027,9 @@ function RegisterPageContent() {
                           value={formData.idNumber}
                           onChange={(e) => updateField("idNumber", e.target.value)}
                           {...ctrl("idNumber", { required: true, hint: true })}
+                          readOnly={Boolean(profileIdNumber)}
+                          className={`${controlClass("idNumber")}${profileIdNumber ? " cursor-default bg-black/[0.03]" : ""}`}
+                          aria-readonly={profileIdNumber ? true : undefined}
                         />
                       </Field>
                     </div>

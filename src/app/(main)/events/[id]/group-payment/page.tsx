@@ -90,7 +90,7 @@ function GroupPaymentContent() {
         const g = await getRegistrationGroup(groupId);
         if (!alive) return;
         setGroup(g);
-        if (g.status === "paid") {
+        if (g.status === "paid" || g.status === "partially_refunded") {
           goConfirmation();
           return;
         }

@@ -34,6 +34,8 @@ type Props = {
   total: number;
   distanceLabel: string;
   isSelf: boolean;
+  /** CCCD trong hồ sơ tài khoản (chỉ người chính chủ): có thì khóa ô CCCD. */
+  lockedIdNumber?: string | null;
   value: RunnerFormData;
   errors: RunnerFormErrors;
   disabled?: boolean;
@@ -56,6 +58,7 @@ export default function RunnerInfoForm({
   total,
   distanceLabel,
   isSelf,
+  lockedIdNumber,
   value,
   errors,
   disabled,
@@ -164,13 +167,20 @@ export default function RunnerInfoForm({
           </label>
           <input
             {...a11y("idNumber")}
-            className={input("idNumber")}
+            className={`${input("idNumber")}${lockedIdNumber ? " cursor-default bg-muted/40" : ""}`}
             placeholder="079xxxxxxxxx"
             inputMode="text"
             value={value.idNumber}
             disabled={disabled}
+            readOnly={Boolean(lockedIdNumber)}
+            aria-readonly={lockedIdNumber ? true : undefined}
             onChange={(e) => set("idNumber", e.target.value)}
           />
+          {lockedIdNumber ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Lấy từ hồ sơ tài khoản. Muốn đổi, hãy cập nhật ở trang Hồ sơ.
+            </p>
+          ) : null}
           {err("idNumber")}
         </div>
         <div>
