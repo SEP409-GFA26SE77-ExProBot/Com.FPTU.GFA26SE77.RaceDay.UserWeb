@@ -1,5 +1,5 @@
 "use client";
-import { getAuthUser } from "@/stores/auth-store";
+import { getAuthUser, useAuthStore } from "@/stores/auth-store";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import Form from "next/form";
 import { ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/error";
-import { getEvents, getMyRegistrations } from "@/api/events";
+import { getDiscoverableEvents, getMyRegistrations } from "@/api/events";
 import { RaceEventListItemDto } from "@/dto/event.dto";
 import EventCard from "@/components/events/EventCard";
 import EventCardSkeleton from "@/components/events/EventCardSkeleton";
@@ -52,12 +52,14 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const viewerId = useAuthStore((s) => s.user?.id ?? null);
 
   useEffect(() => {
     let isMounted = true;
     async function loadEvents() {
       try {
-        const events = await getEvents();
+        // Backend bỏ giải do chính người xem tổ chức (user_id từ token)
+        const events = await getDiscoverableEvents(viewerId);
         if (isMounted) {
           setError(null);
           // Chỉ hiện giải đang mở đăng ký (status + cửa sổ giờ), gần ngày chạy nhất trước
@@ -79,7 +81,7 @@ export default function Home() {
     return () => {
       isMounted = false;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, viewerId]);
 
   useEffect(() => {
     let cancelled = false;

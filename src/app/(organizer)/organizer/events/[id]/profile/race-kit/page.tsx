@@ -3,15 +3,15 @@
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ImagePlus, Plus, Save, Shirt, Trash2 } from "lucide-react";
-import { getApparel, saveApparel } from "@/api/apparel";
+import { AlertCircle, Check, ImagePlus, Plus, Save, Shirt, Trash2 } from "lucide-react";
+import { getRaceKit, saveRaceKit } from "@/api/race-kit";
 import { uploadOrganizerFile } from "@/api/organizer";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PageLoading from "@/components/ui/PageLoading";
 import { Textarea } from "@/components/ui/textarea";
-import type { Apparel, Design, ShirtSize } from "@/dto/apparel.dto";
+import type { RaceKit, Design, ShirtSize } from "@/dto/race-kit.dto";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { unisexRange, unisexSizes } from "@/lib/shirt-sizes";
@@ -25,24 +25,24 @@ const measurements = [
   ["sleeveLength", "Dài tay"],
 ] as const;
 
-export default function ApparelPage() {
+export default function RaceKitPage() {
   const { id } = useParams<{ id: string }>();
   const [attempt, setAttempt] = useState(0);
   return (
     <div className="space-y-5">
       <EventProfileSectionHeader eventId={id} title="Áo và BIB"
         description="Cập nhật mẫu áo, bảng kích thước và mẫu BIB cho VĐV." />
-      <LoadApparel key={id + attempt} id={id} retry={() => setAttempt(attempt + 1)} />
+      <LoadRaceKit key={id + attempt} id={id} retry={() => setAttempt(attempt + 1)} />
     </div>
   );
 }
 
-function LoadApparel({ id, retry }: { id: string; retry: () => void }) {
-  const [data, setData] = useState<Apparel>();
+function LoadRaceKit({ id, retry }: { id: string; retry: () => void }) {
+  const [data, setData] = useState<RaceKit>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    getApparel(id).then((result) => {
+    getRaceKit(id).then((result) => {
       if (active) setData(result);
     }).catch((err) => {
       if (active) setError(getApiErrorMessage(err, "Không thể tải cấu hình áo và BIB."));
@@ -51,16 +51,18 @@ function LoadApparel({ id, retry }: { id: string; retry: () => void }) {
   }, [id]);
 
   if (error) return (
-    <div className={card} role="alert">
-      <p>{error}</p>
-      <Button type="button" onClick={retry}>Thử lại</Button>
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-700">
+      <p className="flex min-w-0 items-start gap-2">
+        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
+      </p>
+      <Button type="button" variant="outline" className="h-11" onClick={retry}>Thử lại</Button>
     </div>
   );
   if (!data) return <PageLoading title="Đang tải mẫu áo và BIB…" icon={Shirt} />;
   return <Editor id={id} initial={data} />;
 }
 
-function Editor({ id, initial }: { id: string; initial: Apparel }) {
+function Editor({ id, initial }: { id: string; initial: RaceKit }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [images, setImages] = useState({
@@ -134,7 +136,7 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
     setError("");
     setBusy("Đang lưu…");
     try {
-      setSaved(await saveApparel(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null }));
+      setSaved(await saveRaceKit(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null }));
       toastSuccess("Đã lưu cấu hình áo và BIB.");
     } catch (err) {
       setError(getApiErrorMessage(err, "Không thể lưu. Vui lòng thử lại."));
@@ -149,13 +151,13 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
       <div className="min-w-0 space-y-1">
         <label className={label}>
           {title}
-          <span className="relative flex min-h-44 cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-dashed bg-muted/40 p-3 text-orange-700 hover:border-orange-500 focus-within:ring-2 focus-within:ring-orange-500">
-            {url ? (
-              <span className="relative h-36 w-full">
-                <Image unoptimized fill className="object-contain" src={mediaDisplayUrl(url)} alt={title} />
-              </span>
-            ) : <ImagePlus aria-hidden />}
-            {url ? "Đổi ảnh" : "Chọn ảnh"}
+          <span className="flex cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-xl border border-dashed bg-muted/40 p-3 text-orange-700 transition-colors hover:border-orange-500 hover:bg-orange-50/60 focus-within:ring-2 focus-within:ring-orange-500">
+            <span className="relative grid h-32 w-full place-items-center sm:h-36">
+              {url
+                ? <Image unoptimized fill sizes="300px" className="object-contain" src={mediaDisplayUrl(url)} alt={title} />
+                : <ImagePlus className="size-7" aria-hidden />}
+            </span>
+            <span className="text-center">{url ? "Đổi ảnh" : "Chọn ảnh"}</span>
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
@@ -163,9 +165,9 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
             }} />
           </span>
         </label>
-        {url && <Button type="button" variant="ghost" className="text-destructive"
+        {url && <Button type="button" variant="ghost" className="h-11 px-2 text-destructive hover:text-destructive"
           aria-label={"Gỡ ảnh " + title} onClick={() => setImages({ ...images, [slot]: null })}>
-          Gỡ ảnh
+          <Trash2 aria-hidden /> Gỡ ảnh
         </Button>}
       </div>
     );
@@ -191,7 +193,7 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
           <h2 className="text-lg font-bold">Mẫu áo</h2>
           <div className="grid gap-5 xl:grid-cols-[2fr_3fr]">
             {details("shirt", initial.shirt)}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 items-start gap-3 sm:gap-4">
               {photo("front", "Mặt trước")}
               {photo("back", "Mặt sau")}
             </div>
@@ -218,10 +220,13 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
                 const added = rows.some((row) => row.size.trim().toUpperCase() === preset.size);
                 return (
                   <Button key={preset.size} type="button" variant="outline"
-                    className="h-11 min-w-14" disabled={added || rows.length >= 20}
+                    className={"h-11 min-w-14 " + (added
+                      ? "border-orange-300 bg-orange-50 text-orange-800 disabled:opacity-100"
+                      : "")}
+                    disabled={added || rows.length >= 20}
                     aria-label={added ? `Đã thêm size ${preset.size}` : `Thêm size ${preset.size}`}
                     onClick={() => addSize(preset)}>
-                    {preset.size}
+                    {added ? <Check aria-hidden /> : <Plus aria-hidden />} {preset.size}
                   </Button>
                 );
               })}
@@ -232,9 +237,26 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
               Giới hạn số đo theo bảng unisex (S–XXL)
             </label>
           </div>
+          {rows.length === 0 && (
+            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+              Chưa có size nào. Chọn size unisex ở trên hoặc thêm size tùy chỉnh.
+            </p>
+          )}
+          {rows.length > 0 && <ol className="space-y-3">
           {rows.map(({ key, size, value }, index) => (
-            <div key={key} className="grid grid-cols-2 items-start gap-3 border-t pt-4 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
-              <label className={label}>Size
+            <li key={key} className="rounded-xl border bg-background p-3 sm:p-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="min-w-0 truncate text-sm font-semibold">
+                  {size.trim() ? `Size ${size.trim()}` : `Size #${index + 1}`}
+                </p>
+                <Button type="button" variant="ghost" className="size-11 shrink-0 text-destructive hover:text-destructive"
+                  aria-label={`Xóa size ở dòng ${index + 1}`}
+                  onClick={() => setRows(rows.filter((row) => row.key !== key))}>
+                  <Trash2 />
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 items-start gap-3 sm:grid-cols-4">
+              <label className={label}>Tên size
                 <Input className="h-11" required pattern=".*\S.*" maxLength={20}
                   name={"size" + key} value={size} placeholder="XS"
                   onChange={(e) => setRows(rows.map((row) =>
@@ -244,8 +266,8 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
                 const { min, max } = unisexRange(useRanges ? size : "", field);
                 const hint = `range-${field}-${key}`;
                 return (
-                  <label key={field} className={label}>{title}
-                    <Input className="peer h-11 out-of-range:border-destructive" type="number"
+                  <label key={field} className={label}>{title} (cm)
+                    <Input inputMode="decimal" className="peer h-11 out-of-range:border-destructive" type="number"
                       required min={min} max={max} step="any" aria-describedby={hint}
                       name={field + key} defaultValue={value?.[field]} />
                     <span id={hint} className="text-xs text-muted-foreground peer-out-of-range:text-destructive">
@@ -254,17 +276,14 @@ function Editor({ id, initial }: { id: string; initial: Apparel }) {
                   </label>
                 );
               })}
-              <Button type="button" variant="ghost" className="size-11 text-destructive lg:mt-7"
-                aria-label={`Xóa size ở dòng ${index + 1}`}
-                onClick={() => setRows(rows.filter((row) => row.key !== key))}>
-                <Trash2 />
-              </Button>
-            </div>
+              </div>
+            </li>
           ))}
+          </ol>}
         </section>
         <section className={card}>
           <h2 className="text-lg font-bold">Mẫu BIB</h2>
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid items-start gap-5 md:grid-cols-2">
             {details("bib", initial.bib)}
             {photo("bib", "Ảnh BIB")}
           </div>

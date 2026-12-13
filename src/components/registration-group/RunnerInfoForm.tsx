@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import EventApparelLink from "@/components/events/EventApparelLink";
+import EventRaceKitLink from "@/components/events/EventRaceKitLink";
 import {
   Calendar,
   CheckCircle2,
@@ -233,7 +233,7 @@ export default function RunnerInfoForm({
               </option>
             ))}
           </select>
-          <EventApparelLink eventId={eventId} />
+          <EventRaceKitLink eventId={eventId} />
         </div>
         <div>
           <label htmlFor={fieldId("email")} className={label}>

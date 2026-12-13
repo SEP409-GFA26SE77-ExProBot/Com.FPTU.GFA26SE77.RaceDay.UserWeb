@@ -195,9 +195,9 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
         },
         {
           label: "Áo và BIB",
-          href: `${base}/profile/apparel`,
+          href: `${base}/profile/race-kit`,
           icon: Shirt,
-          matchPath: `${base}/profile/apparel`,
+          matchPath: `${base}/profile/race-kit`,
         },
       ],
     },

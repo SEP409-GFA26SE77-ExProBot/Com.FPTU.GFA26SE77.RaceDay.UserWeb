@@ -38,6 +38,7 @@ import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
 import PageLoading from "@/components/ui/PageLoading";
+import BibPreview from "@/components/runner/BibPreview";
 
 export default function RegistrationDetailPage() {
   const params = useParams();
@@ -505,6 +506,21 @@ export default function RegistrationDetailPage() {
           </div>
         </div>
         <div className="p-6 space-y-5">
+          {reg.bibNumber ? (
+            <figure className="mx-auto w-full max-w-md">
+              <BibPreview
+                bibNumber={reg.bibNumber}
+                bibName={reg.bibName}
+                fullName={reg.fullName}
+                eventName={reg.eventName || event?.name}
+                distanceLabel={distanceLabel}
+                className="h-auto w-full drop-shadow-md"
+              />
+              <figcaption className="mt-2 text-center text-xs text-muted-foreground">
+                Hình minh hoạ BIB của bạn. BIB thật nhận tại khu phát kit.
+              </figcaption>
+            </figure>
+          ) : null}
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p className="text-[10px] uppercase text-muted-foreground font-semibold">Số BIB</p>
