@@ -173,6 +173,7 @@ function GroupConfirmationContent() {
   ).length;
   const waiting = group.members.filter((m) => m.status === "pending_approval").length;
   const paid = group.status === "paid";
+  const partialRefund = group.status === "partially_refunded";
 
   return (
     <div className={`${PAGE_SHELL} py-8`}>
@@ -203,6 +204,12 @@ function GroupConfirmationContent() {
               {waiting > 0 ? `, ${waiting} người chờ BTC duyệt sức khỏe` : ""}. Vé được gửi về email
               của từng người và nằm trong «Vé của tôi».
             </p>
+            {partialRefund ? (
+              <p className="mt-1 text-sm font-semibold text-amber-900">
+                Có người trong nhóm không giữ được chỗ vì thanh toán sau khi hết thời gian giữ chỗ. Phần
+                tiền của người đó sẽ được hoàn sau khi quản trị viên duyệt.
+              </p>
+            ) : null}
           </div>
         </div>
       </div>

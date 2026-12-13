@@ -149,28 +149,31 @@ function RegisterGroupContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, total, eventId]);
 
-  // Prefill người 1 (chính chủ) từ hồ sơ
+  // Prefill người 1 (chính chủ) từ hồ sơ; CCCD luôn theo hồ sơ (kể cả khi có nháp)
   const selfIndex = slots.findIndex((s) => s.isSelf);
+  const [profileIdNumber, setProfileIdNumber] = useState<string | null>(null);
   useEffect(() => {
     if (!loggedIn || selfIndex < 0 || members.length === 0) return;
-    if (members[selfIndex]?.fullName.trim()) return;
     let cancelled = false;
     getMyProfile()
       .then((me) => {
         if (cancelled) return;
+        const profileId = me.idNumber?.trim() || null;
+        setProfileIdNumber(profileId);
         setMembers((prev) =>
-          prev.map((m, i) =>
-            i === selfIndex && !m.fullName.trim()
-              ? {
-                  ...m,
-                  fullName: me.fullName || "",
-                  email: me.email || "",
-                  phone: me.phone || "",
-                  gender: genderToFormValue(me.gender) || "",
-                  dateOfBirth: profileDobToDateInput(me.dateOfBirth) || "",
-                }
-              : m
-          )
+          prev.map((m, i) => {
+            if (i !== selfIndex) return m;
+            const withId = profileId ? { ...m, idNumber: profileId } : m;
+            if (m.fullName.trim()) return withId;
+            return {
+              ...withId,
+              fullName: me.fullName || "",
+              email: me.email || "",
+              phone: me.phone || "",
+              gender: genderToFormValue(me.gender) || "",
+              dateOfBirth: profileDobToDateInput(me.dateOfBirth) || "",
+            };
+          })
         );
       })
       .catch(() => undefined);
@@ -386,6 +389,7 @@ function RegisterGroupContent() {
                 index={current}
                 total={total}
                 isSelf={slots[current].isSelf}
+                lockedIdNumber={slots[current].isSelf ? profileIdNumber : null}
                 distanceLabel={distanceName(slots[current].distanceId)}
                 value={members[current]}
                 errors={errors[current] || {}}

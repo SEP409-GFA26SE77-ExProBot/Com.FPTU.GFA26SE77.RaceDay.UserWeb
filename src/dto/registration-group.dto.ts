@@ -31,7 +31,13 @@ export interface CreateRegistrationGroupDto {
 }
 
 /** pending_payment | paid | cancelled */
-export type RegistrationGroupStatus = "pending_payment" | "paid" | "cancelled" | string;
+/** partially_refunded: đã trả tiền nhưng có người không giữ được chỗ (thanh toán muộn) → chờ hoàn phần đó. */
+export type RegistrationGroupStatus =
+  | "pending_payment"
+  | "paid"
+  | "partially_refunded"
+  | "cancelled"
+  | string;
 
 export interface RegistrationGroupDto {
   id: string;
