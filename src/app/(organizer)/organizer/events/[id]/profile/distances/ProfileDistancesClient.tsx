@@ -293,8 +293,8 @@ export default function ProfileDistancesClient() {
               Cự ly
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Chọn cự ly phổ biến (type cố định). Cự ly lẻ dùng{" "}
-              <strong>Khác (OTHER)</strong> và nhập km — khớp BIB / BXH.
+              Chọn các cự ly phổ biến hoặc bấm{" "}
+              <strong>Thêm cự ly khác</strong> để nhập số km riêng.
             </p>
             <p className="mt-2 text-xs text-muted-foreground">
               Tổng sức chứa:{" "}

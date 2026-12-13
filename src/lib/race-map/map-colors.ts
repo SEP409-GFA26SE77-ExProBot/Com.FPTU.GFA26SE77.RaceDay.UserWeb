@@ -8,10 +8,10 @@ export const MAP_COLORS = {
   route: "#ea580c",
   routeSoft: "#fb923c",
   start: "#0f766e",
-  finish: "#b91c1c",
-  checkpoint: "#c2410c",
-  aid: "#a16207",
-  via: "#9a3412",
+  finish: "#dc2626",
+  checkpoint: "#2563eb",
+  aid: "#7c3aed",
+  via: "#475569",
 } as const;
 
 export function checkpointMapColor(type: CheckpointType | string): string {
@@ -32,13 +32,13 @@ export function checkpointMapColor(type: CheckpointType | string): string {
 export function checkpointDotClass(type: CheckpointType | string): string {
   switch (type) {
     case "finish":
-      return "bg-red-700";
+      return "bg-red-600";
     case "start":
       return "bg-teal-700";
     case "aid":
-      return "bg-amber-700";
+      return "bg-violet-600";
     case "cp":
     default:
-      return "bg-orange-700";
+      return "bg-blue-600";
   }
 }

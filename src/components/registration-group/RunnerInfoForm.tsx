@@ -259,51 +259,23 @@ export default function RunnerInfoForm({
       <h3 className="mb-3 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
         Khai báo sức khỏe
       </h3>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label htmlFor={fieldId("bloodType")} className={label}>Nhóm máu *</label>
-          <select
-            {...a11y("bloodType")}
-            className={input("bloodType")}
-            value={value.bloodType}
-            disabled={disabled}
-            onChange={(e) => set("bloodType", e.target.value)}
-          >
-            <option value="">Chọn nhóm máu</option>
-            {BLOOD_OPTIONS.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-          {err("bloodType")}
-        </div>
-        <div>
-          <label htmlFor={fieldId("heightCm")} className={label}>Chiều cao (cm)</label>
-          <input
-            inputMode="numeric"
-            {...a11y("heightCm")}
-            className={input("heightCm")}
-            placeholder="170"
-            value={value.heightCm}
-            disabled={disabled}
-            onChange={(e) => set("heightCm", e.target.value)}
-          />
-          {err("heightCm")}
-        </div>
-        <div>
-          <label htmlFor={fieldId("weightKg")} className={label}>Cân nặng (kg)</label>
-          <input
-            inputMode="numeric"
-            {...a11y("weightKg")}
-            className={input("weightKg")}
-            placeholder="60"
-            value={value.weightKg}
-            disabled={disabled}
-            onChange={(e) => set("weightKg", e.target.value)}
-          />
-          {err("weightKg")}
-        </div>
+      <div className="sm:max-w-xs">
+        <label htmlFor={fieldId("bloodType")} className={label}>Nhóm máu *</label>
+        <select
+          {...a11y("bloodType")}
+          className={input("bloodType")}
+          value={value.bloodType}
+          disabled={disabled}
+          onChange={(e) => set("bloodType", e.target.value)}
+        >
+          <option value="">Chọn nhóm máu</option>
+          {BLOOD_OPTIONS.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+        {err("bloodType")}
       </div>
       <p id={`${uid}-medical-label`} className="mt-4 mb-2 text-xs text-muted-foreground">
         Tình trạng bệnh lý * (chọn nhiều mục; có bệnh lý thì cần phiếu khám và chờ BTC duyệt).

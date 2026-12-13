@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { MapPinned } from "lucide-react";
 import { getEventCoursePublic } from "@/api/race-map";
 import type { CourseConfigDto } from "@/dto/race-map.dto";
+import { MAP_COLORS } from "@/lib/race-map/map-colors";
 
 const PublicCourseMapCanvas = dynamic(
   () => import("@/components/events/PublicCourseMapCanvas"),
@@ -156,6 +157,28 @@ export default function PublicEventCourseMap({
           key={selectedId}
           course={selectedCourse}
         />
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MAP_COLORS.start }} />
+          Xuất phát
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MAP_COLORS.checkpoint }} />
+          Checkpoint
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MAP_COLORS.aid }} />
+          Điểm tiếp tế
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: MAP_COLORS.finish }} />
+          Vạch đích
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-1 w-3.5 rounded-full" style={{ background: MAP_COLORS.route }} />
+          Cung đường
+        </span>
       </div>
     </section>
   );
