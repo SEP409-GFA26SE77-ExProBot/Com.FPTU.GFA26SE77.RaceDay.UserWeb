@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useCourse, type SetupTool } from "@/components/organizer/race-map/CourseContext";
 import { courseLengthLabel } from "@/lib/race-map/course";
-import { checkpointDotClass } from "@/lib/race-map/map-colors";
+import { MAP_COLORS, checkpointDotClass } from "@/lib/race-map/map-colors";
 import PlaceSearch, { type PlaceHit } from "@/components/organizer/race-map/PlaceSearch";
 import type { MapFocusTarget } from "@/components/organizer/race-map/SetupMapCanvas";
 import { provinceCenterOf } from "@/lib/vn-provinces";
@@ -155,9 +155,29 @@ export default function OrganizerSetupMap() {
         </div>
 
         <div className="min-h-0 flex-1 space-y-2 border-t border-border/60 pt-3">
-          <p className="text-xs font-bold text-foreground">
-            Checkpoint & điểm tiếp tế
-          </p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-foreground">
+              Checkpoint & điểm tiếp tế
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[10px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: MAP_COLORS.start }} />
+              Xuất phát
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: MAP_COLORS.checkpoint }} />
+              Checkpoint
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: MAP_COLORS.aid }} />
+              Tiếp tế
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full" style={{ background: MAP_COLORS.finish }} />
+              Đích
+            </span>
+          </div>
           <ul className="max-h-[min(22rem,40vh)] space-y-1.5 overflow-y-auto overscroll-contain pr-0.5">
             {draft.checkpoints.map((cp) => (
               <li

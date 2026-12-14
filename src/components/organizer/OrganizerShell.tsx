@@ -11,6 +11,7 @@ import { mediaDisplayUrl } from "@/lib/media-url";
 import { isComplaintId } from "@/lib/complaints";
 import { usePositionAlerts } from "@/hooks/usePositionAlerts";
 import SuspensionBanner from "@/components/organizer/SuspensionBanner";
+import PushNotificationButton from "@/components/notifications/PushNotificationButton";
 import {
   ArrowLeft,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   ClipboardList,
   Building2,
   Boxes,
+  Shirt,
   Hash,
   MessageSquareText,
   Bell,
@@ -116,7 +118,7 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           matchPath: `${base}/staff`,
         },
         {
-          label: "Thông báo",
+          label: "Thông báo nhân sự",
           href: `${base}/notifications`,
           icon: Bell,
           matchPath: `${base}/notifications`,
@@ -190,6 +192,12 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           href: `${base}/profile/supplies`,
           icon: Boxes,
           matchPath: `${base}/profile/supplies`,
+        },
+        {
+          label: "Áo và BIB",
+          href: `${base}/profile/race-kit`,
+          icon: Shirt,
+          matchPath: `${base}/profile/race-kit`,
         },
       ],
     },
@@ -618,7 +626,9 @@ export default function OrganizerShell({
             </div>
           </div>
 
-          <div className="relative" ref={userMenuRef}>
+          <div className="flex items-center gap-2.5">
+            <PushNotificationButton />
+            <div className="relative" ref={userMenuRef}>
             <button
               type="button"
               onClick={() => setUserMenuOpen((prev) => !prev)}
@@ -702,6 +712,7 @@ export default function OrganizerShell({
                 </div>
               </div>
             )}
+          </div>
           </div>
         </header>
         <main

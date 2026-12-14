@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { Flag, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import "./auth.css";
 
 export const metadata: Metadata = {
@@ -11,34 +12,32 @@ export const metadata: Metadata = {
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="auth-page">
-      {/* Home button to redirect to '/' */}
-      <Link href="/" className="auth-home-btn" id="btn-auth-home" title="Về trang chủ">
-        <ArrowLeft size={16} />
-        <span>Về trang chủ</span>
-      </Link>
+      <aside className="auth-photo">
+        <Image
+          src="/images/site/auth-runner.jpg"
+          alt=""
+          fill
+          preload
+          sizes="(max-width: 1023px) 1px, 45vw"
+          className="object-cover object-[30%_center]"
+        />
+        <div className="auth-photo-caption">
+          <p className="auth-photo-line">Mỗi bước chạy, một hành trình mới.</p>
+        </div>
+      </aside>
 
-      {/* Background */}
-      <div className="auth-bg" />
-      <div className="auth-overlay" />
+      <div className="auth-main">
+        <header className="auth-topbar">
+          <Link href="/" className="auth-brand" aria-label="RaceDay — Trang chủ">
+            Race<span>Day</span>
+          </Link>
+          <Link href="/" className="auth-home-btn" id="btn-auth-home">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Về trang chủ
+          </Link>
+        </header>
 
-      {/* Animated particles */}
-      <div className="auth-particles" aria-hidden="true">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <span key={i} className={`particle particle-${i + 1}`} />
-        ))}
-      </div>
-
-      {/* Content wrapper */}
-      <div className="auth-content">
-        {/* Brand Title */}
-        <Link href="/" className="auth-brand" title="Trang chủ RaceDay">
-          <div className="auth-brand-icon">
-            <Flag size={28} />
-          </div>
-          <span className="auth-brand-name">RaceDay</span>
-        </Link>
-
-        {children}
+        <main className="auth-content">{children}</main>
       </div>
     </div>
   );

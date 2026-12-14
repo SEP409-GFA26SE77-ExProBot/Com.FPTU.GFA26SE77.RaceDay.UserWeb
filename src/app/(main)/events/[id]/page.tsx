@@ -1,8 +1,9 @@
 "use client";
 import { getAuthUser } from "@/stores/auth-store";
+import EventRaceKit from "@/components/events/EventRaceKit";
 
 import { useState, useEffect, useRef } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -38,17 +39,22 @@ import EventReportCard from "@/components/events/EventReportCard";
 import EventPrizeBoard from "@/components/events/EventPrizeBoard";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import GroupDistanceModal from "@/components/registration-group/GroupDistanceModal";
+import type { GroupPlan } from "@/dto/registration-group.dto";
+import { groupDraftKey, saveGroupPlan } from "@/lib/registration-group";
 
 const DEFAULT_GRADIENT =
   "linear-gradient(135deg, #f97316 0%, #ea580c 40%, #dc2626 100%)";
 
 /** Card trắng giống sidebar đăng ký */
 const SECTION_CARD =
-  "scroll-mt-28 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6";
+  "scroll-mt-36 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6";
 
 export default function EventDetailPage() {
   const params = useParams();
   const eventId = params.id as string;
+  const router = useRouter();
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
 
   const [event, setEvent] = useState<RaceEventDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,6 +110,7 @@ export default function EventDetailPage() {
         const match = (Array.isArray(list) ? list : []).find(
           (r) =>
             String(r.eventId) === String(eventId) &&
+            !r.isProxy &&
             r.status !== "rejected" &&
             r.status !== "cancelled"
         );
@@ -150,6 +157,13 @@ export default function EventDetailPage() {
     return () => io.disconnect();
   }, [event, hasCourseMap]);
 
+  // The section mounts after the browser's initial fragment navigation.
+  useEffect(() => {
+    if (!loading && event && window.location.hash === "#ao") {
+      document.getElementById("ao")?.scrollIntoView();
+    }
+  }, [event, loading]);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
@@ -191,6 +205,25 @@ export default function EventDetailPage() {
   const publicStatusLabel = getPublicEventStatusLabel(event);
   const canRegister = isPublicRegistrationLive(event) && !myReg;
   const slotsLeft = totalCapacity - totalRegistered;
+  /** Đăng ký nhóm vẫn mở khi chủ tài khoản đã có vé (chỉ đăng ký hộ người khác). */
+  const canRegisterGroup = isPublicRegistrationLive(event) && slotsLeft > 0;
+  const openGroupRegistration = () => {
+    if (!getAuthUser()) {
+      router.push(`/login?from=${encodeURIComponent(`/events/${event.id}`)}`);
+      return;
+    }
+    setGroupModalOpen(true);
+  };
+  const confirmGroupPlan = (plan: GroupPlan) => {
+    saveGroupPlan(event.id, plan);
+    try {
+      sessionStorage.removeItem(groupDraftKey(event.id));
+    } catch {
+      /* ignore */
+    }
+    setGroupModalOpen(false);
+    router.push(`/events/${event.id}/register-group`);
+  };
   const fromTicket =
     distances.length > 0
       ? distances
@@ -228,6 +261,7 @@ export default function EventDetailPage() {
   if (distances.length > 0) {
     sectionNav.push({ id: "bang-gia", label: "Bảng giá" });
   }
+  sectionNav.push({ id: "ao", label: "Áo và BIB" });
   sectionNav.push({ id: "thong-tin", label: "Thông tin" });
   if (details.schedule.length > 0) {
     sectionNav.push({ id: "lich-trinh", label: "Lịch trình" });
@@ -330,6 +364,7 @@ export default function EventDetailPage() {
                   <a
                     key={item.id}
                     href={`#${item.id}`}
+                    aria-current={active ? "location" : undefined}
                     onClick={() => setActiveSection(item.id)}
                     className={`shrink-0 rounded-lg px-3 py-2 text-xs font-bold transition-colors sm:text-[13px] ${
                       active
@@ -350,7 +385,7 @@ export default function EventDetailPage() {
       <div className={`${PAGE_SHELL} py-7 sm:py-8`}>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-8">
           {/* Main content */}
-          <div className="lg:col-span-2 space-y-5 order-2 lg:order-1 sm:space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-5 order-2 lg:order-1 sm:space-y-6">
             {(event.description?.trim() || details.tags.length > 0) && (
               <section
                 id="gioi-thieu"
@@ -484,6 +519,10 @@ export default function EventDetailPage() {
                 </div>
               </section>
             )}
+
+            <section id="ao" data-event-section className={SECTION_CARD}>
+              <EventRaceKit key={event.id} eventId={event.id} />
+            </section>
 
             <section
               id="thong-tin"
@@ -787,6 +826,17 @@ export default function EventDetailPage() {
                   </button>
                 )}
 
+                {canRegisterGroup ? (
+                  <button
+                    type="button"
+                    onClick={openGroupRegistration}
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-orange-500/70 bg-background py-2.5 text-sm font-bold text-orange-700 transition-all hover:border-orange-500 hover:bg-orange-50 active:scale-[0.98] outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-2"
+                  >
+                    <Users className="h-4 w-4" />
+                    Đăng ký nhóm
+                  </button>
+                ) : null}
+
                 <p className="text-[11px] text-muted-foreground text-center">
                   {myReg
                     ? "Bạn đã có đăng ký cho giải này. Trạng thái giải vẫn mở cho VĐV khác."
@@ -877,7 +927,19 @@ export default function EventDetailPage() {
                     ? "Thanh toán"
                     : "Chờ duyệt"}
               </Link>
-            ) : canRegister ? (
+            ) : null}
+            {canRegisterGroup ? (
+              <button
+                type="button"
+                onClick={openGroupRegistration}
+                aria-label="Đăng ký nhóm"
+                className="shrink-0 inline-flex min-h-10 items-center gap-1 rounded-full border-2 border-orange-500/70 bg-background px-3 py-2 text-xs font-bold text-orange-700 active:bg-orange-50 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Nhóm
+              </button>
+            ) : null}
+            {myReg && myRegCtaHref ? null : canRegister ? (
               <Link
                 href={`/events/${event.id}/register`}
                 className="shrink-0 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/25"
@@ -893,6 +955,16 @@ export default function EventDetailPage() {
           </div>
         </div>
       )}
+
+      {groupModalOpen ? (
+        <GroupDistanceModal
+          open={groupModalOpen}
+          onOpenChange={setGroupModalOpen}
+          event={event}
+          selfAlreadyRegistered={Boolean(myReg)}
+          onConfirm={confirmGroupPlan}
+        />
+      ) : null}
     </div>
   );
 }

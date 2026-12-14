@@ -3,7 +3,7 @@
 import { useMemo, useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { RaceEventListItemDto } from "@/dto/event.dto";
-import { getEvents } from "@/api/events";
+import { getDiscoverableEvents } from "@/api/events";
 import EventCard from "@/components/events/EventCard";
 import EventCardSkeleton from "@/components/events/EventCardSkeleton";
 import { Button } from "@/components/ui/button";
@@ -55,22 +55,11 @@ const PRICE_FILTERS = [
 type PriceKey = (typeof PRICE_FILTERS)[number]["key"];
 
 /**
- * Trang «Sự kiện»: chỉ giải đang mở đăng ký thật sự (status + cửa sổ giờ)
- * và không phải giải do chính người xem tổ chức.
+ * Trang «Sự kiện»: chỉ giải đang mở đăng ký thật sự (status + cửa sổ giờ).
+ * Giải do chính người xem tổ chức đã được backend loại ở GET /event/discover.
  */
-function isOpenForViewer(
-  event: RaceEventListItemDto,
-  viewerId: string | null
-): boolean {
-  if (!isPublicRegistrationLive(event)) return false;
-  if (
-    viewerId &&
-    event.organizerUserId &&
-    event.organizerUserId.toLowerCase() === viewerId.toLowerCase()
-  ) {
-    return false;
-  }
-  return true;
+function isOpenForViewer(event: RaceEventListItemDto): boolean {
+  return isPublicRegistrationLive(event);
 }
 
 function minEventPrice(event: RaceEventListItemDto): number | null {
@@ -95,7 +84,7 @@ function EventsClientInner() {
   const [boot, setBoot] = useState(true);
   const [catalog, setCatalog] = useState<RaceEventListItemDto[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [distanceFilter, setDistanceFilter] = useState<DistanceBucketKey>("all");
   const [provinceFilter, setProvinceFilter] = useState<string>("all");
   const [priceFilter, setPriceFilter] = useState<PriceKey>("all");
@@ -106,7 +95,7 @@ function EventsClientInner() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await getEvents();
+        const data = await getDiscoverableEvents(viewerId);
         if (!cancelled) {
           setCatalog(Array.isArray(data) ? data : []);
           setError(null);
@@ -123,7 +112,7 @@ function EventsClientInner() {
     return () => {
       cancelled = true;
     };
-  }, [loadAttempt]);
+  }, [loadAttempt, viewerId]);
 
   useEffect(() => {
     if (!tagFromUrl) return;
@@ -133,10 +122,10 @@ function EventsClientInner() {
     setFiltersOpen(true);
   }, [tagFromUrl]);
 
-  /** Chỉ giải đang mở đăng ký, bỏ giải của chính người xem */
+  /** Chỉ giải đang mở đăng ký (giải của chính người xem đã bị backend loại) */
   const discoverable = useMemo(
-    () => catalog.filter((event) => isOpenForViewer(event, viewerId)),
-    [catalog, viewerId]
+    () => catalog.filter((event) => isOpenForViewer(event)),
+    [catalog]
   );
 
   /** 34 tỉnh/thành (sau sáp nhập) + số giải đang khám phá được */

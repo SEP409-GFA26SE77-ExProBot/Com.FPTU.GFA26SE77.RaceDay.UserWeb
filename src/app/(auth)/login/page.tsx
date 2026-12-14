@@ -8,12 +8,25 @@ import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { getZodFieldErrors } from "@/lib/error";
 import { toastError } from "@/lib/toast";
 import { LoginSchema } from "@/dto/auth.dto";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedPath = searchParams.get("from") || "/";
-  const fromPath = requestedPath.startsWith("/") && !requestedPath.startsWith("//") && !requestedPath.includes("\\") ? requestedPath : "/";
+  const fromPath =
+    requestedPath.startsWith("/") &&
+    !requestedPath.startsWith("//") &&
+    !requestedPath.includes("\\")
+      ? requestedPath
+      : "/";
 
   const [form, setForm] = useState<{ username: string; password: string }>({
     username: "",
@@ -66,20 +79,8 @@ function LoginForm() {
         <p className="auth-subtitle">Đăng nhập vào tài khoản RaceDay của bạn</p>
       </div>
 
-      {/* Tabs */}
-      <div className="auth-tabs">
-        <Link href="/login" className="auth-tab auth-tab--active" id="tab-login">
-          Đăng nhập
-        </Link>
-        <Link href="/register" className="auth-tab" id="tab-register">
-          Đăng ký
-        </Link>
-      </div>
-
       {/* Form */}
       <form onSubmit={handleSubmit} className="auth-form" noValidate>
-        {/* Error */}
-
         {/* Username / Email */}
         <div className="auth-field">
           <label htmlFor="login-username" className="auth-label">
@@ -96,7 +97,9 @@ function LoginForm() {
             className={`auth-input${fieldErrors.username ? " auth-input--error" : ""}`}
             disabled={loading}
             aria-invalid={Boolean(fieldErrors.username)}
-            aria-describedby={fieldErrors.username ? "login-username-error" : undefined}
+            aria-describedby={
+              fieldErrors.username ? "login-username-error" : undefined
+            }
           />
           {fieldErrors.username ? (
             <p id="login-username-error" className="auth-field-error">
@@ -126,14 +129,15 @@ function LoginForm() {
               }`}
               disabled={loading}
               aria-invalid={Boolean(fieldErrors.password)}
-              aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+              aria-describedby={
+                fieldErrors.password ? "login-password-error" : undefined
+              }
             />
             <button
               type="button"
               className="auth-eye-btn"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-              tabIndex={-1}
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -143,10 +147,10 @@ function LoginForm() {
               {fieldErrors.password}
             </p>
           ) : null}
-          <Link href="/forgot-password" className="auth-forgot">
-            Quên mật khẩu?
-          </Link>
         </div>
+        <Link href="/forgot-password" className="auth-forgot">
+          Quên mật khẩu?
+        </Link>
 
         {/* Submit */}
         <button
@@ -173,48 +177,48 @@ function LoginForm() {
         </Link>
       </p>
 
-      {mustChangePasswordHint ? (
-        <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-2xl border border-orange-500/30 bg-zinc-900 p-5 text-left shadow-2xl">
-            <p className="text-xs font-bold uppercase tracking-widest text-orange-400">
-              Kích hoạt thành công
-            </p>
-            <h2 className="mt-1 text-lg font-extrabold text-white">
-              Nên đổi mật khẩu mặc định
-            </h2>
-            <p className="mt-2 text-sm text-zinc-300">
+      <Dialog
+        open={mustChangePasswordHint}
+        onOpenChange={(open) => {
+          if (open) return;
+          setMustChangePasswordHint(false);
+          router.push(fromPath);
+        }}
+      >
+        <DialogContent className="font-brand">
+          <DialogHeader>
+            <DialogTitle>Nên đổi mật khẩu mặc định</DialogTitle>
+            <DialogDescription>
               Tài khoản nhân sự đã kích hoạt (không phải đăng ký mới). Vì mật
               khẩu được cấp qua email, hãy đổi ngay trong Hồ sơ → Đổi mật khẩu.
-            </p>
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-full border border-zinc-600 px-4 py-2 text-xs font-bold text-zinc-200 hover:bg-zinc-800"
-                onClick={() => {
-                  setMustChangePasswordHint(false);
-                  router.push(fromPath);
-                }}
-              >
-                Để sau
-              </button>
-              <button
-                type="button"
-                className="rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-4 py-2 text-xs font-bold text-white"
-                onClick={() => {
-                  setMustChangePasswordHint(false);
-                  router.push("/profile/edit");
-                }}
-              >
-                Đổi mật khẩu ngay
-              </button>
-            </div>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="brandOutline"
+              size="touch"
+              onClick={() => {
+                setMustChangePasswordHint(false);
+                router.push(fromPath);
+              }}
+            >
+              Để sau
+            </Button>
+            <Button
+              type="button"
+              variant="brand"
+              size="touch"
+              onClick={() => {
+                setMustChangePasswordHint(false);
+                router.push("/profile/edit");
+              }}
+            >
+              Đổi mật khẩu ngay
+            </Button>
           </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -223,8 +227,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="auth-card flex items-center justify-center p-12 text-slate-400">
-          <Loader2 className="animate-spin text-orange-500 mr-2" size={24} />
+        <div className="auth-card flex items-center justify-center p-12 text-ink-soft">
+          <Loader2 className="animate-spin text-brand mr-2" size={24} />
           <span>Đang tải trang đăng nhập…</span>
         </div>
       }

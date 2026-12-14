@@ -17,6 +17,28 @@ export function canOpenRegistration(status: string) {
   return k === "approved" || k === "closed";
 }
 
+/** ISO UTC → "YYYY-MM-DD" theo ngày lịch Việt Nam (UTC+7), khớp BE TicketPricingValidator. */
+export function utcToVnDateInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Date(d.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Ngày "YYYY-MM-DD" (giờ Việt Nam) → ISO UTC. Mở ĐK = 00:00:00 đầu ngày, đóng ĐK = 23:59:59 cuối ngày.
+ */
+export function vnDateInputToUtcIso(
+  ymd: string,
+  edge: "startOfDay" | "endOfDay"
+): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd.trim())) return null;
+  const time = edge === "startOfDay" ? "00:00:00" : "23:59:59";
+  const d = new Date(`${ymd.trim()}T${time}+07:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
 /** ISO UTC → value for datetime-local (local timezone) */
 export function utcToLocalInput(iso: string | null | undefined): string {
   if (!iso) return "";

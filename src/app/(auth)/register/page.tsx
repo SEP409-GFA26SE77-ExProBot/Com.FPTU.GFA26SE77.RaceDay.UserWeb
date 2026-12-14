@@ -101,17 +101,7 @@ export default function RegisterPage() {
       {/* Card header */}
       <div className="auth-card-header">
         <h1 className="auth-title">Tạo tài khoản</h1>
-        <p className="auth-subtitle">Tham gia cộng đồng RaceDay ngay hôm nay</p>
-      </div>
-
-      {/* Tabs */}
-      <div className="auth-tabs">
-        <Link href="/login" className="auth-tab" id="tab-login">
-          Đăng nhập
-        </Link>
-        <Link href="/register" className="auth-tab auth-tab--active" id="tab-register">
-          Đăng ký
-        </Link>
+        <p className="auth-subtitle">Một tài khoản để đăng ký giải, nhận BIB và xem kết quả</p>
       </div>
 
       {/* Form */}
@@ -154,19 +144,22 @@ export default function RegisterPage() {
               name="username"
               type="text"
               autoComplete="username"
-              placeholder="Tên đăng nhập"
               value={form.username}
               onChange={handleChange}
               className={`auth-input${fieldErrors.username ? " auth-input--error" : ""}`}
               disabled={loading}
               aria-invalid={Boolean(fieldErrors.username)}
-              aria-describedby={fieldErrors.username ? "reg-username-error" : undefined}
+              aria-describedby={fieldErrors.username ? "reg-username-error" : "reg-username-hint"}
             />
             {fieldErrors.username ? (
               <p id="reg-username-error" className="auth-field-error">
                 {fieldErrors.username}
               </p>
-            ) : null}
+            ) : (
+              <p id="reg-username-hint" className="auth-hint">
+                Từ 3 ký tự: chữ cái, số, dấu . _ -
+              </p>
+            )}
           </div>
 
           {/* Email */}
@@ -245,7 +238,6 @@ export default function RegisterPage() {
                 className="auth-eye-btn"
                 onClick={() => setShowPw((v) => !v)}
                 aria-label={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                tabIndex={-1}
               >
                 {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -287,7 +279,7 @@ export default function RegisterPage() {
                 name="confirmPassword"
                 type={showConfirmPw ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="Nhập lại mật khẩu của bạn"
+                placeholder="Nhập lại mật khẩu"
                 value={form.confirmPassword}
                 onChange={handleChange}
                 className={`auth-input auth-input--with-icon ${
@@ -312,7 +304,6 @@ export default function RegisterPage() {
                 aria-label={
                   showConfirmPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"
                 }
-                tabIndex={-1}
               >
                 {showConfirmPw ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>

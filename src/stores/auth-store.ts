@@ -65,6 +65,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return operation;
   },
   logout: async () => {
+    try {
+      if (typeof sessionStorage !== "undefined" && typeof fetch !== "undefined") {
+        const fcmToken = sessionStorage.getItem("rd_fcm_token");
+        sessionStorage.removeItem("rd_fcm_token");
+        sessionStorage.removeItem("rd_fcm_user");
+        if (fcmToken) {
+          await fetch("/api/backend/api/v1/iam/me/push-tokens/remove", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: fcmToken }),
+          }).catch(() => {});
+        }
+      }
+    } catch {
+      /* ignore push token cleanup failure */
+    }
     get().clearAuth();
     try {
       const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });

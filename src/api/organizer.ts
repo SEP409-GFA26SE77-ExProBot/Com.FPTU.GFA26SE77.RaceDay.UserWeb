@@ -128,9 +128,9 @@ export type StoredUpload = {
   sizeBytes: number;
 };
 
-export type OrganizerUploadPurpose = "banner" | "document";
+export type OrganizerUploadPurpose = "banner" | "document" | "shirt" | "bib";
 
-/** Upload organizer file → POST organizer/uploads?purpose=banner|document */
+/** Upload organizer file → POST organizer/uploads */
 export async function uploadOrganizerFile(
   file: File,
   purpose: OrganizerUploadPurpose = "document"

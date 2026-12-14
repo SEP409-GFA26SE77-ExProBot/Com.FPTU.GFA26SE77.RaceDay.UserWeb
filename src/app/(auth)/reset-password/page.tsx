@@ -150,8 +150,8 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="auth-card flex items-center justify-center p-12 text-slate-400">
-          <Loader2 className="animate-spin text-orange-500 mr-2" size={24} />
+        <div className="auth-card flex items-center justify-center p-12 text-ink-soft">
+          <Loader2 className="animate-spin text-brand mr-2" size={24} />
           <span>Đang tải…</span>
         </div>
       }

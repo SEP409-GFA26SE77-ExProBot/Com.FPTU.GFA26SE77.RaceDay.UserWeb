@@ -1,6 +1,7 @@
 import AuthProvider from "@/components/AuthProvider";
 import type { Metadata } from "next";
-import { Inter, Roboto_Mono } from "next/font/google";
+import { Be_Vietnam_Pro, Inter, Roboto_Mono } from "next/font/google";
+import FcmProvider from "@/components/providers/FcmProvider";
 import ToastProvider from "@/components/providers/ToastProvider";
 import "./globals.css";
 
@@ -13,6 +14,13 @@ const inter = Inter({
 const robotoMono = Roboto_Mono({
   variable: "--font-mono",
   subsets: ["latin", "vietnamese"],
+  display: "swap",
+});
+
+const beVietnam = Be_Vietnam_Pro({
+  variable: "--font-be-vietnam",
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -32,10 +40,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="vi"
-      className={`${inter.variable} ${robotoMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${robotoMono.variable} ${beVietnam.variable} h-full antialiased`}
     >
       <body className={`${inter.className} min-h-full flex flex-col font-sans`}>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <FcmProvider />
+          {children}
+        </AuthProvider>
         <ToastProvider />
       </body>
     </html>

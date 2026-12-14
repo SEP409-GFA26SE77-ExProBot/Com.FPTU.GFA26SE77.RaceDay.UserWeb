@@ -503,9 +503,13 @@ export function validateDistanceRows(
     if (
       row.startAt &&
       row.endAt &&
-      timeWithSeconds(row.endAt) < timeWithSeconds(row.startAt)
+      timeToSeconds(row.endAt) - timeToSeconds(row.startAt) <
+        MIN_CUTOFF_AFTER_START_MINUTES * 60
     ) {
-      return prefix + "Giờ kết thúc phải từ giờ xuất phát trở đi.";
+      return (
+        prefix +
+        `Giờ kết thúc / cutoff phải sau giờ xuất phát ít nhất ${MIN_CUTOFF_AFTER_START_MINUTES} phút.`
+      );
     }
     const regular = row.types[0];
     if (!regular || regular.key !== "regular" || regular.name !== "Regular") {
@@ -583,4 +587,12 @@ export function buildDistancesPayload(
 
 function timeWithSeconds(time: string) {
   return time.length === 5 ? `${time}:00` : time;
+}
+
+/** Cutoff cự ly phải sau giờ xuất phát ít nhất 30 phút (khớp backend EventDistance). */
+export const MIN_CUTOFF_AFTER_START_MINUTES = 30;
+
+function timeToSeconds(time: string) {
+  const [h = 0, m = 0, sec = 0] = timeWithSeconds(time).split(":").map(Number);
+  return h * 3600 + m * 60 + sec;
 }

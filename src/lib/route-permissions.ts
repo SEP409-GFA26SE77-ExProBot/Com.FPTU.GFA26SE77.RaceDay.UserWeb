@@ -1,6 +1,7 @@
 /** Routes yêu cầu đã đăng nhập (mọi role). */
 const authenticated = [
   "/profile",
+  "/notifications",
   "/my-registrations",
   "/registered-events",
   "/my-events",

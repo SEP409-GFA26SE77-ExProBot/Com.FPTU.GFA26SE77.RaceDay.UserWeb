@@ -28,7 +28,7 @@ function withResolvedDocuments(event: RaceEventDto): RaceEventDto {
   });
 }
 
-function withResolvedReg(reg: RegistrationDto): RegistrationDto {
+export function withResolvedReg(reg: RegistrationDto): RegistrationDto {
   const raw = reg as RegistrationDto & { distanceLabel?: string | null };
   const distanceName = reg.distanceName || raw.distanceLabel || undefined;
   const next: RegistrationDto = {
@@ -72,6 +72,42 @@ export async function getEvents(): Promise<RaceEventListItemDto[]> {
   return promise;
 }
 
+/**
+ * Giải để khám phá (trang chủ, /events): backend tự bỏ giải do chính người
+ * xem tổ chức, dựa vào user_id trong token. Khách chưa đăng nhập nhận đủ
+ * danh sách public. Cache theo người xem để đổi tài khoản không dùng nhầm.
+ */
+let discoverCache: {
+  at: number;
+  viewerKey: string;
+  promise: Promise<RaceEventListItemDto[]>;
+} | null = null;
+
+export async function getDiscoverableEvents(
+  viewerId?: string | null
+): Promise<RaceEventListItemDto[]> {
+  const now = Date.now();
+  const viewerKey = (viewerId || "").toLowerCase();
+  if (
+    discoverCache &&
+    discoverCache.viewerKey === viewerKey &&
+    now - discoverCache.at < EVENT_LIST_CACHE_TTL_MS
+  ) {
+    return discoverCache.promise;
+  }
+  const promise = (async () => {
+    try {
+      const data = (await api.get(`${EVENT_API}/discover`)) as RaceEventListItemDto[];
+      return (Array.isArray(data) ? data : []).map(withResolvedBanner);
+    } catch (e) {
+      discoverCache = null;
+      throw e;
+    }
+  })();
+  discoverCache = { at: now, viewerKey, promise };
+  return promise;
+}
+
 /** Short TTL cache — tránh shell + page gọi đôi → 429 rate limit. */
 const eventDetailCache = new Map<
   string,
@@ -84,6 +120,7 @@ export function invalidateEventCache(eventId?: string) {
   else eventDetailCache.clear();
   // Thông tin giải đổi → danh sách public cũng có thể đổi
   eventListCache = null;
+  discoverCache = null;
 }
 
 /** Get event detail by ID (public) */

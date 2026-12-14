@@ -332,9 +332,9 @@ export default function ProfileBibClient() {
         title="Cấu hình BIB"
         description={
           <span>
-            Mỗi cự ly một dải số 4 chữ số (1 → 0001). Prefix gợi ý theo type
-            (15 / 21 / 42…) — có thể sửa hoặc để trống. Khi duyệt ĐK, hệ thống cấp
-            tiếp theo trong dải của cự ly đó.
+            Mỗi cự ly có một dải số 4 chữ số (từ 0001). Mặc định prefix được
+            gợi ý theo số km (5, 21, 42…) — bạn có thể chỉnh lại hoặc để trống
+            tùy ý.
           </span>
         }
         actions={
@@ -446,7 +446,7 @@ export default function ProfileBibClient() {
                           })
                         }
                         disabled={!editable}
-                        placeholder={suggestBibPrefix(r.type, r.distanceKm) || "VD: 15"}
+                        placeholder={suggestBibPrefix(r.type, r.distanceKm) || "VD: 8K"}
                         maxLength={12}
                         className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm font-semibold tracking-wide disabled:opacity-60 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
                       />
@@ -504,8 +504,8 @@ export default function ProfileBibClient() {
                     </p>
                   ) : (
                     <p className="mt-2 text-xs text-muted-foreground">
-                      Nhập từ số / đến số (1–9999). Để trống prefix → chỉ số
-                      thuần.
+                      Nhập khoảng số từ 0001 đến 9999. Có thể để trống ô Prefix
+                      nếu chỉ dùng số.
                     </p>
                   )}
                 </div>

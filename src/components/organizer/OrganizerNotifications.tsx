@@ -393,7 +393,7 @@ export default function OrganizerNotifications({ eventId }: { eventId: string })
     <div className={`${PAGE_SHELL} space-y-5 py-1`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Thông báo</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Thông báo nhân sự & sự cố</p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-foreground">
             {eventName || "Giải của bạn"}
           </h1>

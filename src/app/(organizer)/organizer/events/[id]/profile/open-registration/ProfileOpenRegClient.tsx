@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Circle,
   Loader2,
@@ -21,7 +22,7 @@ import {
 } from "@/api/event-packages";
 import { submitRaceEvent } from "@/api/organizer";
 import { listEventStaff } from "@/api/event-staff";
-import { hasEventCourse } from "@/api/race-map";
+import { getEventCourse } from "@/api/race-map";
 import OrganizerEventStatusModal from "@/components/events/OrganizerEventStatusModal";
 import type { RaceEventDto, TicketPricingDto } from "@/dto/event.dto";
 import { getApiErrorMessage } from "@/lib/error";
@@ -37,6 +38,7 @@ import {
 type CheckItem = {
   id: string;
   label: string;
+  detail?: string;
   ok: boolean;
   href?: string;
 };
@@ -108,8 +110,12 @@ export default function ProfileOpenRegClient() {
   const params = useParams();
   const eventId = String(params?.id || "");
   const [event, setEvent] = useState<RaceEventDto | null>(null);
-  const [staffCount, setStaffCount] = useState(0);
+  const [staffCounts, setStaffCounts] = useState({
+    raceStaff: 0,
+    photographer: 0,
+  });
   const [mapReady, setMapReady] = useState(false);
+  const [mapWarnings, setMapWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useOrganizerErrorState();
   const [toast, setToast] = useOrganizerToastState<string | null>(null);
@@ -122,24 +128,63 @@ export default function ProfileOpenRegClient() {
 
     try {
       const staff = await listEventStaff(eventId);
-      setStaffCount(Array.isArray(staff) ? staff.length : 0);
+      const activeStaff = Array.isArray(staff)
+        ? staff.filter((m) => m.status !== "revoked")
+        : [];
+      setStaffCounts({
+        raceStaff: activeStaff.filter((m) => m.role === "race-staff").length,
+        photographer: activeStaff.filter((m) => m.role === "photographer").length,
+      });
     } catch {
-      setStaffCount(0);
+      setStaffCounts({ raceStaff: 0, photographer: 0 });
     }
 
-    // Map module course (polyline) — không tin tọa độ start seed.
-    if (distanceHasRouteGeometry(data)) {
-      setMapReady(true);
+    // Map module course (polyline + checkpoints) — không tin tọa độ start seed.
+    const distances = data.distances || [];
+    if (distances.length === 0) {
+      setMapReady(false);
+      setMapWarnings([]);
     } else {
-      const distances = data.distances || [];
-      if (distances.length === 0) {
-        setMapReady(false);
-      } else {
-        const flags = await Promise.all(
-          distances.map((d) => hasEventCourse(eventId, d.id).catch(() => false))
+      const courses = await Promise.all(
+        distances.map(async (d) => {
+          try {
+            const c = await getEventCourse(eventId, d.id, d.name);
+            const valid = Boolean(
+              c?.polyline && c.polyline.length >= 2 && (c.distanceKm ?? 0) > 0
+            );
+            return { distance: d, course: valid ? c : null };
+          } catch {
+            return { distance: d, course: null };
+          }
+        })
+      );
+      const readyFromCourse = courses.some((x) => x.course !== null);
+      setMapReady(readyFromCourse || distanceHasRouteGeometry(data));
+
+      const warnings: string[] = [];
+      const missingMap = courses.filter((x) => x.course === null);
+      if (missingMap.length > 0) {
+        warnings.push(
+          `Chưa có bản đồ cho ${missingMap.length}/${distances.length} cự ly (${missingMap
+            .map((x) => x.distance.name || `${x.distance.distanceKm}K`)
+            .join(", ")}).`
         );
-        setMapReady(flags.some(Boolean));
       }
+      const noMidCp = courses.filter(
+        (x) =>
+          x.course !== null &&
+          !(x.course.checkpoints || []).some(
+            (cp) => cp.type === "cp" || cp.type === "aid"
+          )
+      );
+      if (noMidCp.length > 0) {
+        warnings.push(
+          `Chưa đặt checkpoint / điểm tiếp tế trung gian trên bản đồ cho: ${noMidCp
+            .map((x) => x.distance.name || `${x.distance.distanceKm}K`)
+            .join(", ")}.`
+        );
+      }
+      setMapWarnings(warnings);
     }
   }, [eventId]);
 
@@ -161,9 +206,20 @@ export default function ProfileOpenRegClient() {
     };
   }, [eventId, load]);
 
+  const staffOk = staffCounts.raceStaff >= 1 && staffCounts.photographer >= 1;
+  const missingStaffParts = useMemo(() => {
+    const parts: string[] = [];
+    if (staffCounts.raceStaff < 1) parts.push("Race Staff");
+    if (staffCounts.photographer < 1) parts.push("Photographer");
+    return parts;
+  }, [staffCounts.raceStaff, staffCounts.photographer]);
+
   const checks: CheckItem[] = useMemo(() => {
     if (!event) return [];
     const base = `/organizer/events/${eventId}/profile`;
+    const staffDetail = staffOk
+      ? undefined
+      : `Thiếu ${missingStaffParts.join(" và ")}`;
     return [
       {
         id: "basic",
@@ -216,8 +272,9 @@ export default function ProfileOpenRegClient() {
       },
       {
         id: "staff",
-        label: "Có ít nhất 1 nhân sự",
-        ok: staffCount >= 1,
+        label: "Có ít nhất 1 Race Staff và 1 Photographer",
+        detail: staffDetail,
+        ok: staffOk,
         href: `/organizer/events/${eventId}/staff`,
       },
       {
@@ -229,7 +286,7 @@ export default function ProfileOpenRegClient() {
         href: `${base}/basic#registration-window`,
       },
     ];
-  }, [event, eventId, staffCount, mapReady]);
+  }, [event, eventId, staffOk, staffCounts.raceStaff, staffCounts.photographer, missingStaffParts, mapReady]);
 
   const requiredReady = checks.every((c) => c.ok);
   const sk = event ? statusKey(event.status) : "";
@@ -464,6 +521,27 @@ export default function ProfileOpenRegClient() {
 
       <section className="rounded-2xl border border-border/60 bg-card p-5 shadow-sm">
         <h2 className="mb-3 text-sm font-bold">Checklist sẵn sàng</h2>
+        {(!staffOk || mapWarnings.length > 0) && (
+          <div
+            role="alert"
+            className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50/80 p-3.5 text-xs text-amber-900"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <div className="space-y-1">
+              <p className="font-bold">Lưu ý trước khi gửi duyệt</p>
+              {!staffOk && (
+                <p>
+                  Cần có ít nhất 1 <strong>Race Staff</strong> và 1{" "}
+                  <strong>Photographer</strong> (đang thiếu:{" "}
+                  {missingStaffParts.join(", ")}).
+                </p>
+              )}
+              {mapWarnings.map((w) => (
+                <p key={w}>{w}</p>
+              ))}
+            </div>
+          </div>
+        )}
         <ul className="space-y-2">
           {checks.map((c) => (
             <li
@@ -474,20 +552,27 @@ export default function ProfileOpenRegClient() {
                   : "border-amber-300/80 bg-amber-50/60"
               }`}
             >
-              <div className="flex items-center gap-2 text-sm">
+              <div className="flex items-start gap-2 text-sm">
                 {c.ok ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 ) : (
-                  <Circle className="h-4 w-4 shrink-0 text-amber-500" />
+                  <Circle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
                 )}
-                <span className={c.ok ? "text-foreground" : "font-medium text-amber-900"}>
-                  {c.label}
-                  {c.id === "window" && !c.ok ? (
-                    <span className="ml-1 font-normal text-muted-foreground">
-                      (khuyến nghị)
-                    </span>
+                <div>
+                  <span className={c.ok ? "text-foreground" : "font-medium text-amber-900"}>
+                    {c.label}
+                    {c.id === "window" && !c.ok ? (
+                      <span className="ml-1 font-normal text-muted-foreground">
+                        (khuyến nghị)
+                      </span>
+                    ) : null}
+                  </span>
+                  {c.detail ? (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {c.detail}
+                    </p>
                   ) : null}
-                </span>
+                </div>
               </div>
               {c.href && !c.ok && (
                 <Link
