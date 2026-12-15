@@ -38,6 +38,7 @@ import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
 import PageLoading from "@/components/ui/PageLoading";
+import CancelRefundPanel from "@/components/runner/CancelRefundPanel";
 import BibPreview from "@/components/runner/BibPreview";
 
 export default function RegistrationDetailPage() {
@@ -379,9 +380,15 @@ export default function RegistrationDetailPage() {
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-slate-500/10">
             <XCircle className="h-10 w-10 text-slate-600" />
           </div>
-          <h1 className="text-2xl font-extrabold">Đăng ký đã hủy</h1>
+          <h1 className="text-2xl font-extrabold">
+            {reg.eventCancelled ? "Giải đã bị huỷ" : "Đăng ký đã hủy"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            {matchingRefund
+            {reg.eventCancelled
+              ? reg.status === "cancelled"
+                ? "BTC đã huỷ giải. Bạn được hoàn 100% tiền vé: nhập số tài khoản bên dưới để RaceDay chuyển khoản."
+                : "BTC đã huỷ giải nên vé này đã bị huỷ."
+              : matchingRefund
               ? "Đơn đăng ký đã hủy. Theo dõi tiến trình hoàn tiền bên dưới."
               : "Đơn đăng ký đã hết hạn giữ chỗ hoặc đã bị hủy."}
           </p>
@@ -404,7 +411,10 @@ export default function RegistrationDetailPage() {
             </span>
           </div>
         </div>
-        {matchingRefund ? (
+        {reg.eventCancelled ? (
+          <CancelRefundPanel reg={reg} />
+        ) : null}
+        {matchingRefund && !reg.eventCancelled ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-amber-950">Yêu cầu hoàn tiền</span>

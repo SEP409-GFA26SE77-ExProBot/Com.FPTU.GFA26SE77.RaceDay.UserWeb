@@ -6,11 +6,8 @@ export type EventStaffStatus = "invited" | "active" | "revoked";
 
 export type StaffMapPointType = "start" | "finish" | "cp";
 
-/** Photographer tối đa số điểm (khớp BE MaxPhotographerStations). */
-export const PHOTOGRAPHER_MAX_STATIONS = 5;
-
-/** Mật khẩu gốc staff — khớp BE StaffCredentialDefaults.FallbackPassword / seed. */
-export const STAFF_DEFAULT_PASSWORD = "MatKhau@123";
+/** Mỗi nhân sự tối đa 1 vị trí trong một giải, mọi vai trò (khớp BE MaxPhotographerStations). */
+export const PHOTOGRAPHER_MAX_STATIONS = 1;
 
 export interface StaffStationDto {
   id: string;
@@ -50,30 +47,22 @@ export interface EventStaffMemberDto {
   status: EventStaffStatus;
   stationId?: string | null;
   stationLabel?: string | null;
-  /** Photographer: nhiều điểm; race-staff thường 0–1. */
+  /** Tối đa 1 vị trí mỗi giải (mọi vai trò). */
   stations?: StaffStationItemDto[];
   createdAt: string;
   userId?: string | null;
   accountLocked?: boolean;
   username?: string | null;
+  /** Hồ sơ nhân sự thuộc Organizer (trang /my-events/staff/[staffId]). */
+  organizerStaffId?: string | null;
 }
 
-export interface InviteStaffDto {
-  role: EventStaffRole;
-  email?: string;
-  fullName: string;
-  phone?: string;
-  stationId?: string;
-  stationLabel?: string;
+/** POST /organizer/{eventId}/staff — phân công hồ sơ có sẵn vào giải. */
+export interface AssignEventStaffDto {
+  organizerStaffId: string;
+  stationId?: string | null;
+  stationLabel?: string | null;
   stations?: StaffStationItemDto[];
-  password?: string;
-}
-
-export interface InviteStaffResultDto {
-  member: EventStaffMemberDto;
-  username?: string | null;
-  password: string;
-  passwordSentByEmail: boolean;
 }
 
 export interface ResetStaffPasswordResultDto {
@@ -82,30 +71,128 @@ export interface ResetStaffPasswordResultDto {
   passwordSentByEmail: boolean;
 }
 
-export interface AddStaffDto {
-  role: EventStaffRole;
-  fullName: string;
-  email?: string;
-  phone?: string;
-  stationId?: string;
-  stationLabel?: string;
-  stations?: StaffStationItemDto[];
-}
-
-export interface UpdateStaffDto {
-  fullName: string;
-  email?: string | null;
-  phone?: string | null;
-  stationId?: string | null;
-  stationLabel?: string | null;
-  stations?: StaffStationItemDto[];
-}
-
 export interface AssignStaffStationDto {
   memberId: string;
   stationId: string | null;
   stationLabel?: string | null;
   stations?: StaffStationItemDto[];
+}
+
+// ---------------------------------------------------------------------------
+// Nhân sự thuộc Organizer: 1 email = 1 nhân sự, vai trò cố định.
+// ---------------------------------------------------------------------------
+
+/** invited = chưa đăng nhập lần nào; removed = đã xoá khỏi Organizer. */
+export type OrganizerStaffStatus = "invited" | "active" | "removed";
+
+/** Bộ lọc danh sách: thêm "locked" (tài khoản đang khoá). */
+export type OrganizerStaffStatusFilter = "" | OrganizerStaffStatus | "locked";
+
+export interface OrganizerStaffEventRefDto {
+  eventId: string;
+  eventName: string;
+  eventDate: string;
+  endDate?: string | null;
+}
+
+export interface OrganizerStaffDto {
+  id: string;
+  email: string;
+  fullName: string;
+  phone?: string | null;
+  role: EventStaffRole;
+  status: OrganizerStaffStatus;
+  userId?: string | null;
+  hasAccount: boolean;
+  username?: string | null;
+  accountLocked: boolean;
+  /** Email tạm (dữ liệu cũ / trùng khi chuyển đổi): cần sửa thành email thật. */
+  emailNeedsFix: boolean;
+  activatedAt?: string | null;
+  removedAt?: string | null;
+  createdAt: string;
+  upcomingEventCount: number;
+  nextEvent?: OrganizerStaffEventRefDto | null;
+}
+
+export interface OrganizerStaffAssignmentDto {
+  memberId: string;
+  eventId: string;
+  eventName: string;
+  eventStatus: string;
+  eventDate: string;
+  endDate?: string | null;
+  status: EventStaffStatus;
+  stationId?: string | null;
+  stationLabel?: string | null;
+  upcoming: boolean;
+}
+
+export interface OrganizerStaffDetailDto {
+  staff: OrganizerStaffDto;
+  upcoming: OrganizerStaffAssignmentDto[];
+  past: OrganizerStaffAssignmentDto[];
+}
+
+export interface StaffScheduleConflictDto {
+  eventId: string;
+  eventName: string;
+  eventDate: string;
+  endDate?: string | null;
+}
+
+/**
+ * found: hồ sơ của mình · removed: hồ sơ của mình đã xoá · released: Organizer khác đã xoá, thêm lại được
+ * bằng tài khoản cũ · not_found: tạo mới · taken: đang là nhân sự của Organizer khác.
+ */
+export type StaffLookupStatus = "found" | "removed" | "released" | "not_found" | "taken";
+
+export interface StaffLookupResultDto {
+  status: StaffLookupStatus;
+  staff?: OrganizerStaffDto | null;
+  role?: EventStaffRole | null;
+  alreadyInEvent: boolean;
+  conflicts: StaffScheduleConflictDto[];
+}
+
+export interface CreateOrganizerStaffDto {
+  email: string;
+  fullName: string;
+  phone?: string | null;
+  role: EventStaffRole;
+  password?: string | null;
+}
+
+export interface UpdateOrganizerStaffDto {
+  fullName: string;
+  phone?: string | null;
+  /** Chỉ sửa được khi hồ sơ đang dùng email tạm. */
+  email?: string | null;
+}
+
+export interface OrganizerStaffAccountResultDto {
+  staff: OrganizerStaffDto;
+  /** true = dùng lại tài khoản đã được Organizer khác giải phóng (không có mật khẩu mới). */
+  reused: boolean;
+  username?: string | null;
+  password?: string | null;
+  passwordSentByEmail: boolean;
+}
+
+export interface RemoveOrganizerStaffResultDto {
+  revokedAssignments: number;
+}
+
+/** Nhân sự bị gỡ khỏi giải vì đổi ngày giải nháp làm trùng lịch (PUT /organizer/{id}/profile). */
+export interface RemovedStaffDto {
+  memberId: string;
+  organizerStaffId: string;
+  fullName: string;
+  role: EventStaffRole;
+  conflictEventId: string;
+  conflictEventName: string;
+  conflictEventDate: string;
+  conflictEndDate?: string | null;
 }
 
 export function memberStationIds(m: EventStaffMemberDto): string[] {

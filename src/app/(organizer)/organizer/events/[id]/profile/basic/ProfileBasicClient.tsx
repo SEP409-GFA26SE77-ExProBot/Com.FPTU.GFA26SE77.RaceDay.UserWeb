@@ -25,10 +25,12 @@ import { getOrganizerWallet } from "@/api/finance";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import OrganizerLocationFields from "@/components/organizer/OrganizerLocationFields";
 import type { RaceEventDto } from "@/dto/event.dto";
+import type { RemovedStaffDto } from "@/dto/event-staff.dto";
 import { getApiErrorMessage } from "@/lib/error";
+import { eventStaffHref, removedStaffNotice } from "@/lib/organizer-staff";
 import { todayYmdLocal, tomorrowYmdLocal } from "@/lib/event-lifecycle";
 import { mediaDisplayUrl } from "@/lib/media-url";
-import { toastError, toastSuccess } from "@/lib/toast";
+import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 import { composeLocation, splitLocation } from "@/lib/vn-provinces";
 import {
   canEditProfile,
@@ -49,6 +51,8 @@ export default function ProfileBasicClient() {
   const [error, setError] = useOrganizerErrorState();
   const [toast, setToast] = useOrganizerToastState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Nhân sự bị gỡ vì đổi ngày giải làm trùng lịch với giải khác (BE trả về khi lưu). */
+  const [removedStaff, setRemovedStaff] = useState<RemovedStaffDto[]>([]);
 
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
@@ -328,8 +332,9 @@ export default function ProfileBasicClient() {
       const org = event.organizer;
       const shouldPatchOrganizer = hasBank || Boolean(phoneTrim) || Boolean(emailTrim);
 
+      let removed: RemovedStaffDto[] = [];
       if (editable) {
-        await updateEventProfile(eventId, {
+        const saved = (await updateEventProfile(eventId, {
           name: name.trim() || undefined,
           tagline: tagline.trim() || undefined,
           location: composeLocation(locationDetail, provinceKey) || undefined,
@@ -364,8 +369,10 @@ export default function ProfileBasicClient() {
                 },
               }
             : {}),
-        });
+        })) as { removedStaff?: RemovedStaffDto[] } | null;
+        removed = saved?.removedStaff ?? [];
       }
+      setRemovedStaff(removed);
 
       if (!editable) {
         await updateEventProfile(eventId, {
@@ -385,6 +392,7 @@ export default function ProfileBasicClient() {
           ? "Đã lưu thông tin cơ bản. Ngày mở đăng ký đã thay đổi nên ngày áp dụng của các loại vé đã được xóa, vui lòng chọn lại ở mục Cự ly & giá vé."
           : "Đã lưu thông tin cơ bản."
       );
+      if (removed.length > 0) toastInfo(removedStaffNotice(removed));
     } catch (e) {
       toastError(e, "Lưu thất bại.");
     } finally {
@@ -508,6 +516,30 @@ export default function ProfileBasicClient() {
           </>
         }
       />
+
+      {removedStaff.length > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <p className="min-w-0 flex-1">
+            {removedStaffNotice(removedStaff)}{" "}
+            <Link
+              href={eventStaffHref(eventId)}
+              className="font-bold text-orange-700 hover:underline"
+            >
+              Phân công lại nhân sự
+            </Link>
+          </p>
+          <button
+            type="button"
+            onClick={() => setRemovedStaff([])}
+            className="text-xs font-semibold text-amber-900 hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border border-border/60 bg-card p-5 shadow-sm">
