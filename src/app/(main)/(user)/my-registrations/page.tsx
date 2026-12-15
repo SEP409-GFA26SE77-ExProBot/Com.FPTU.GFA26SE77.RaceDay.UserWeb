@@ -31,6 +31,7 @@ import { usePagedList } from "@/hooks/usePagedList";
 import RunnerPageHeader from "@/components/runner/RunnerPageHeader";
 import FilterChip from "@/components/events/FilterChip";
 import RegistrationProgress from "@/components/runner/RegistrationProgress";
+import CancelRefundPanel from "@/components/runner/CancelRefundPanel";
 import { hasRaceProgress, isResultPublished } from "@/lib/race-progress";
 import { Button } from "@/components/ui/button";
 
@@ -290,6 +291,9 @@ export default function MyRegistrationsPage() {
                                 setList((prev) => prev.map((x) => (x.id === reg.id ? { ...x, ...patch } : x)))
                               }
                             />
+                          ) : null}
+                          {reg.eventCancelled ? (
+                            <CancelRefundPanel reg={reg} />
                           ) : null}
                           <div className="flex flex-wrap gap-2">
                             {reg.status === "pending_payment" && (

@@ -5,6 +5,7 @@ import { CourseProvider, useCourse } from "@/components/organizer/race-map/Cours
 import DistanceCourseSwitcher from "@/components/organizer/race-map/DistanceCourseSwitcher";
 import OrganizerSetupMap from "@/components/organizer/race-map/OrganizerSetupMap";
 import RaceSimulator from "@/components/organizer/race-map/RaceSimulator";
+import RegistrationToggleButton from "@/components/organizer/race-map/RegistrationToggleButton";
 import { ArrowRight, Loader2, Map, Route } from "lucide-react";
 
 type WorkspaceMode = "setup" | "simulation";
@@ -106,7 +107,7 @@ function WorkspaceInner({ mode }: { mode: WorkspaceMode }) {
 
   return (
     <div className="flex h-[calc(100vh-7.5rem)] min-h-[480px] flex-col gap-3">
-      <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h1 className="text-base font-extrabold tracking-tight text-foreground sm:text-lg">
           <span className="text-orange-600">
             {isSetup ? "THIẾT LẬP BẢN ĐỒ" : "GIẢ LẬP ĐUA"}
@@ -116,6 +117,7 @@ function WorkspaceInner({ mode }: { mode: WorkspaceMode }) {
             ? "Lộ trình, checkpoint & điểm tiếp tế"
             : "Timing & xếp hạng"}
         </h1>
+        {!isSetup ? <RegistrationToggleButton eventId={eventId} /> : null}
       </div>
 
       {!noDistances ? (

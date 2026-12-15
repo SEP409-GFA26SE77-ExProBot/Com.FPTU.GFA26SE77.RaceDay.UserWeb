@@ -8,28 +8,23 @@ import Link from "next/link";
 import {
   AlertCircle,
   AlertTriangle,
+  Ban,
   CheckCircle2,
   Circle,
   Loader2,
-  Lock,
   Send,
-  Unlock,
 } from "lucide-react";
 import { getEventById } from "@/api/events";
-import {
-  closeEventRegistration,
-  openEventRegistration,
-} from "@/api/event-packages";
 import { submitRaceEvent } from "@/api/organizer";
 import { listEventStaff } from "@/api/event-staff";
 import { getEventCourse } from "@/api/race-map";
 import OrganizerEventStatusModal from "@/components/events/OrganizerEventStatusModal";
+import CancelEventDialog from "@/components/organizer/CancelEventDialog";
 import type { RaceEventDto, TicketPricingDto } from "@/dto/event.dto";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { getOrganizerStatusLabel, getStatusColor } from "@/lib/format";
 import {
-  canOpenRegistration,
   canSubmitForApproval,
   PROFILE_DOC_TYPES,
   statusKey,
@@ -121,6 +116,7 @@ export default function ProfileOpenRegClient() {
   const [toast, setToast] = useOrganizerToastState<string | null>(null);
   const [acting, setActing] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const load = useCallback(async () => {
     const data = await getEventById(eventId);
@@ -290,8 +286,15 @@ export default function ProfileOpenRegClient() {
 
   const requiredReady = checks.every((c) => c.ok);
   const sk = event ? statusKey(event.status) : "";
-  const isOpen = sk === "registration-open";
-  const canOpen = event ? canOpenRegistration(event.status) && requiredReady : false;
+  // Huỷ giải: chỉ khi giải đã được duyệt / công khai (chưa diễn ra, chưa huỷ).
+  const canCancel = [
+    "approved",
+    "published",
+    "upcoming",
+    "registration-open",
+    "closed",
+    "sold-out",
+  ].includes(sk);
   const canSubmit = event ? canSubmitForApproval(event.status) : false;
   const isPending =
     sk === "pending" || sk === "pending-approval";
@@ -310,36 +313,6 @@ export default function ProfileOpenRegClient() {
       toastSuccess("Đã gửi hồ sơ cho admin duyệt.");
     } catch (e) {
       toastError(e, "Gửi duyệt thất bại.");
-    } finally {
-      setActing(false);
-    }
-  };
-
-  const handleOpen = async () => {
-    if (!canOpen || acting) return;
-    setActing(true);
-
-    try {
-      await openEventRegistration(eventId);
-      await load();
-      toastSuccess("Đã mở đăng ký.");
-    } catch (e) {
-      toastError(e, "Mở ĐK thất bại.");
-    } finally {
-      setActing(false);
-    }
-  };
-
-  const handleClose = async () => {
-    if (!isOpen || acting) return;
-    setActing(true);
-
-    try {
-      await closeEventRegistration(eventId);
-      await load();
-      toastSuccess("Đã đóng đăng ký.");
-    } catch (e) {
-      toastError(e, "Đóng ĐK thất bại.");
     } finally {
       setActing(false);
     }
@@ -416,35 +389,17 @@ export default function ProfileOpenRegClient() {
               Đang chờ admin duyệt
             </span>
           )}
-          {isOpen ? (
+          {canCancel && (
             <button
               type="button"
-              disabled={acting}
-              onClick={() => void handleClose()}
-              className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-bold hover:border-red-300 hover:text-red-600 disabled:opacity-50"
+              onClick={() => setCancelOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full border border-red-300 px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50"
+              title="Huỷ giải: đóng đăng ký, thông báo và hoàn tiền cho VĐV đã thanh toán"
             >
-              {acting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Lock className="h-4 w-4" />
-              )}
-              Đóng ĐK ngay
+              <Ban className="h-4 w-4" />
+              Huỷ giải
             </button>
-          ) : canOpenRegistration(event.status) || sk === "approved" ? (
-            <button
-              type="button"
-              disabled={!canOpen || acting}
-              onClick={() => void handleOpen()}
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/20 disabled:opacity-50"
-            >
-              {acting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Unlock className="h-4 w-4" />
-              )}
-              Mở ĐK ngay
-            </button>
-          ) : null}
+          )}
         </div>
       </div>
 
@@ -498,7 +453,7 @@ export default function ProfileOpenRegClient() {
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
           Sau khi admin duyệt giải, hệ thống sẽ tự mở / đóng đăng ký đúng lịch đã
-          đặt. Bạn vẫn có thể mở hoặc đóng thủ công bằng nút bên trên.
+          đặt. Muốn mở hoặc đóng thủ công, dùng nút ở trang Giả lập đua.
         </p>
         {canSubmit && (
           <p className="mt-2 text-xs font-medium text-amber-700">
@@ -599,6 +554,14 @@ export default function ProfileOpenRegClient() {
           </p>
         )}
       </section>
+
+      <CancelEventDialog
+        open={cancelOpen}
+        onOpenChange={setCancelOpen}
+        eventId={eventId}
+        eventName={event.name}
+        onCancelled={() => void load()}
+      />
 
       {statusModalOpen ? (
         <OrganizerEventStatusModal

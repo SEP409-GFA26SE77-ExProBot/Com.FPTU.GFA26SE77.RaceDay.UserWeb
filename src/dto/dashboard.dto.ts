@@ -20,6 +20,8 @@ export interface OrganizerDashboardDto {
   eventsByStatus: DashboardCount[];
   pendingRegistrations: number;
   pendingComplaints: number;
+  /** Nhân sự thuộc Organizer (chưa xoá). */
+  staffCount: number;
   upcomingEvents: OrganizerEventWorkDto[];
   eventsWithPendingTasks: OrganizerEventWorkDto[];
   generatedAtUtc: string;

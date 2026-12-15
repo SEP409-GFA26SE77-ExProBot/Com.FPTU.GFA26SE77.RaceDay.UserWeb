@@ -126,6 +126,9 @@ export interface RaceEventDto {
   /** Gói đã mua — quy mô VĐV khóa theo ParticipantCap gói */
   packagePurchaseId?: string | null;
   packageExpiresAtUtc?: string | null;
+  /** BTC huỷ giải lúc nào (status = cancelled). */
+  cancelledAtUtc?: string | null;
+  cancellationReason?: string | null;
   registrationOpensAtUtc?: string | null;
   registrationClosesAtUtc?: string | null;
   /** @deprecated Legacy cấp giải — SoT BIB nằm trên distances[].bib* */
@@ -263,6 +266,9 @@ export interface RegistrationDto {
   timeline?: RegistrationTimelineItemDto[] | null;
   /** Giải thưởng / trạng thái trao thưởng — chỉ có ở API của chính VĐV; null khi cự ly chưa công bố. */
   prize?: RegistrationPrizeDto | null;
+  /** Giải của vé này đã bị BTC huỷ (hoàn tiền: yêu cầu hoàn của Finance, Manager duyệt). */
+  eventCancelled?: boolean;
+  eventCancellationReason?: string | null;
   // Populated by BE join
   eventName?: string;
   distanceName?: string;
