@@ -72,7 +72,7 @@ function statusClass(status: string) {
 function isRegistrationPayment(p: Row): boolean {
   const purpose = (p.purpose || "").toLowerCase();
   if (purpose === "event_package") return false;
-  if (purpose === "registration") return true;
+  if (purpose === "registration" || purpose === "registration_group") return true;
   return Boolean(p.registrationId);
 }
 
@@ -130,6 +130,7 @@ function isImageUrl(url: string) {
 type Row = Omit<PaymentDto, "bibNumber"> & {
   bibNumber?: string | null;
   registrationStatus?: string | null;
+  groupMemberCount?: number;
 };
 
 type RefundDetailView = {
@@ -214,17 +215,23 @@ export default function PaymentsHistoryPage() {
               : undefined;
             const purpose = (p.purpose || "").toLowerCase();
             const isPackage = purpose === "event_package";
+            const groupMembers = purpose === "registration_group"
+              ? regs.filter((r) => r.groupId === p.referenceId)
+              : [];
             return {
               ...p,
               eventName:
                 p.eventName ||
                 reg?.eventName ||
+                groupMembers[0]?.eventName ||
                 (isPackage ? "Gói tạo giải RaceDay" : "Đăng ký giải chạy"),
               distanceName:
                 p.distanceName ||
                 reg?.distanceName ||
+                (purpose === "registration_group" ? `Đăng ký nhóm${groupMembers.length ? ` · ${groupMembers.length} VĐV` : ""}` : "") ||
                 (isPackage ? "Gói sự kiện" : "—"),
-              eventId: p.eventId || reg?.eventId,
+              eventId: p.eventId || reg?.eventId || groupMembers[0]?.eventId,
+              groupMemberCount: purpose === "registration_group" ? groupMembers.length : undefined,
               bibNumber: reg?.bibNumber ?? null,
               registrationStatus: reg?.status ?? null,
             };
@@ -530,6 +537,14 @@ export default function PaymentsHistoryPage() {
                             </Link>
                           )}
                           {/* Registration: paid → view ticket */}
+                          {p.purpose === "registration_group" && p.status === "paid" && p.eventId && p.referenceId && (
+                            <Link
+                              href={`/events/${p.eventId}/group-confirmation?groupId=${p.referenceId}`}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700 hover:underline"
+                            >
+                              Xem đăng ký nhóm <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          )}
                           {p.status === "paid" &&
                             !isPackage &&
                             p.registrationId &&
@@ -953,10 +968,11 @@ export default function PaymentsHistoryPage() {
               Lịch sử thanh toán
             </p>
             <DialogTitle className="pr-10 text-lg font-extrabold tracking-tight">
-              Yêu cầu hoàn tiền
+              {refundTarget?.purpose === "registration_group" ? "Yêu cầu hoàn tiền cả nhóm" : "Yêu cầu hoàn tiền"}
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground">
               {refundTarget?.eventName || "Giải chạy"}
+              {refundTarget?.purpose === "registration_group" ? ` · Toàn bộ nhóm${refundTarget.groupMemberCount ? ` ${refundTarget.groupMemberCount} VĐV` : ""}` : ""}
               {refundTarget?.bibNumber ? ` · BIB ${refundTarget.bibNumber}` : ""}
             </DialogDescription>
           </DialogHeader>
@@ -987,7 +1003,10 @@ export default function PaymentsHistoryPage() {
                   đa 7 ngày làm việc.
                 </p>
                 <p className="text-xs text-amber-900/90">
-                  Khi được duyệt, vé và BIB sẽ bị hủy. Yêu cầu chuyển sang chờ chuyển khoản; chỉ hiển thị đã hoàn sau khi Manager xác nhận chuyển tiền kèm biên nhận.
+                  {refundTarget?.purpose === "registration_group"
+                    ? "Khi được duyệt, toàn bộ vé và BIB của nhóm sẽ bị hủy. Toàn bộ tiền được hoàn vào tài khoản nhận tiền do người mua giùm cung cấp. "
+                    : "Khi được duyệt, vé và BIB sẽ bị hủy. "}
+                  Yêu cầu chuyển sang chờ chuyển khoản; chỉ hiển thị đã hoàn sau khi Manager xác nhận chuyển tiền kèm biên nhận.
                 </p>
               </div>
             </div>

@@ -235,7 +235,7 @@ export default function GroupTicketCard({
 
           <div className="flex flex-wrap items-center gap-2">
             {unpaid ? <TicketPaymentAction reg={unpaid} /> : null}
-            {members.some((m) => m.status === "rejected") ? <PaymentHistoryLink /> : null}
+            <PaymentHistoryLink />
             <EventDetailLink eventId={lead.eventId} />
             {others.length > 0 ? (
               <Button
