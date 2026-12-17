@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { notificationHref } from "@/lib/notification-href";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -154,9 +155,8 @@ export default function NotificationsPage() {
         .then(() => window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT)))
         .catch(() => {});
     }
-    if (item.clickUrl) {
-      router.push(item.clickUrl);
-    }
+    const href = notificationHref(item);
+    if (href) router.push(href);
   };
 
   const totalItems = data?.totalCount ?? 0;

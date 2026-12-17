@@ -102,22 +102,16 @@ export async function getDistanceResultsPublishStatus(
   }
 }
 
-export async function setDistanceResultsPublished(
+export async function publishDistanceResults(
   eventId: string,
-  distanceId: string,
-  published: boolean
+  distanceId: string
 ): Promise<DistanceResultsPublishStatusDto> {
   try {
     return (await api.post(
       `${EVENT_API}/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/results-publish`,
-      { published }
+      { published: true }
     )) as DistanceResultsPublishStatusDto;
   } catch (e) {
-    throw new Error(
-      getApiErrorMessage(
-        e,
-        published ? "Công bố kết quả thất bại." : "Ẩn kết quả thất bại."
-      )
-    );
+    throw new Error(getApiErrorMessage(e, "Công bố kết quả thất bại."));
   }
 }

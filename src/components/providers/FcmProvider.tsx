@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { notificationHref } from "@/lib/notification-href";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { useAuthStore } from "@/stores/auth-store";
@@ -25,7 +26,10 @@ export default function FcmProvider() {
           const data = payload.data || {};
           const title = payload.notification?.title || data.title || "RaceDay";
           const body = payload.notification?.body || data.body || "";
-          const clickUrl = data.url;
+          const clickUrl = notificationHref({
+            category: data.type, eventId: data.eventId, distanceId: data.distanceId,
+            title, clickUrl: data.url,
+          });
           window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
           toast.info(
             <div>

@@ -227,7 +227,11 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
   );
 }
 
-export default function EventLeaderboard({ eventId }: { eventId: string }) {
+export default function EventLeaderboard({ eventId, initialDistanceId, distanceName }: {
+  eventId: string;
+  initialDistanceId?: string;
+  distanceName?: string;
+}) {
   const [data, setData] = useState<{
     event: RaceEventDto | null;
     distances: LeaderboardDistanceDto[];
@@ -235,7 +239,7 @@ export default function EventLeaderboard({ eventId }: { eventId: string }) {
     loading: boolean;
   }>({ event: null, distances: [], error: null, loading: true });
   const [retry, setRetry] = useState(0);
-  const [distanceId, setDistanceId] = useState("");
+  const [distanceId, setDistanceId] = useState(initialDistanceId);
   const [gender, setGender] = useState<LeaderboardGender>("All");
 
   useEffect(() => {
@@ -264,7 +268,8 @@ export default function EventLeaderboard({ eventId }: { eventId: string }) {
   );
 
   const event = data.event;
-  const distance = data.distances.find((item) => item.id === distanceId) ?? data.distances[0];
+  const selectedId = distanceId ?? event.distances?.find((item) => item.name === distanceName)?.id;
+  const distance = data.distances.find((item) => item.id === selectedId) ?? data.distances[0];
   const genderMeta = LEADERBOARD_GENDERS.find((item) => item.value === gender)!;
 
   return (
