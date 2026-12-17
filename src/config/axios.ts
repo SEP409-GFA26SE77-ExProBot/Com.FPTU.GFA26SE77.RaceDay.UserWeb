@@ -15,6 +15,7 @@ api.interceptors.response.use(
     return response.data;
   },
   (error: AxiosError) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     if (error.response) {
       const status = error.response.status;
       const resData = error.response.data as

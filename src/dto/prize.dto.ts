@@ -38,8 +38,23 @@ export interface EventPrizeInput {
  */
 export type PrizeAwardStatus = "not_eligible" | "notified" | "paid" | "not_received" | "received";
 
+export interface PrizeEvidenceLinks {
+  paymentEvidenceLinks: string[];
+  receiptEvidenceLinks: string[];
+  disputeEvidenceLinks: string[];
+}
+
+export interface ConfirmPrizeEvidenceRequest {
+  evidenceLinks: string[];
+}
+
+export interface ReportPrizeNotReceivedRequest {
+  note?: string | null;
+  evidenceLinks?: string[] | null;
+}
+
 /** `prize` trong RegistrationDto của chính VĐV. Null khi cự ly chưa công bố kết quả. */
-export interface RegistrationPrizeDto {
+export interface RegistrationPrizeDto extends PrizeEvidenceLinks {
   status: PrizeAwardStatus;
   awardId?: string | null;
   title?: string | null;
@@ -67,7 +82,7 @@ export interface PrizeBankAccountInput {
 }
 
 /** Một VĐV trúng giải trên trang "Trao giải" của BTC. */
-export interface OrganizerPrizeAwardDto {
+export interface OrganizerPrizeAwardDto extends PrizeEvidenceLinks {
   id: string;
   registrationId: string;
   distanceId: string;

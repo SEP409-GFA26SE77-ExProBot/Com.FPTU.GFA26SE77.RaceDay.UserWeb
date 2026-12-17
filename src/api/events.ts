@@ -185,10 +185,11 @@ export async function getMyRegistrations(): Promise<RegistrationDto[]> {
 
 /** Get registration detail (includes BIB + QR when confirmed) */
 export async function getRegistrationById(
-  registrationId: string
+  registrationId: string,
+  signal?: AbortSignal
 ): Promise<RegistrationDto> {
   const reg = (await api.get(
-    `${EVENT_API}/registrations/${registrationId}`
+    `${EVENT_API}/registrations/${registrationId}`, { signal }
   )) as RegistrationDto;
   return withResolvedReg(reg);
 }
