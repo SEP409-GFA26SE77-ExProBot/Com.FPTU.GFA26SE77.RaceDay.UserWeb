@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { resendVerificationOtp, verifyEmail } from "@/api/auth";
+import { OtpInput } from "@/components/auth/OtpInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getApiErrorMessage } from "@/lib/error";
@@ -31,6 +32,7 @@ export default function ClaimTicketPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [otp, setOtp] = useState("");
 
   useEffect(() => {
     const token = window.location.hash.slice(1);
@@ -66,8 +68,7 @@ export default function ClaimTicketPage() {
 
   function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!context) return;
-    const otp = String(new FormData(event.currentTarget).get("otp"));
+    if (!context || busy || !/^[0-9]{6}$/.test(otp)) return;
     void run(async () => {
       await verifyEmail({ email: context.email, otp });
       router.push("/login?from=%2Fclaim-ticket");
@@ -101,9 +102,18 @@ export default function ClaimTicketPage() {
             </form>
           ) : context.account === "pending" ? (
             <form className="space-y-4" onSubmit={verify}>
-              <div><label htmlFor="claim-otp">Mã xác thực email</label><Input id="claim-otp" name="otp" required pattern="[0-9]{6}" maxLength={6} inputMode="numeric" autoComplete="one-time-code" /></div>
+              <fieldset className="min-w-0 space-y-2" disabled={busy}>
+                <legend className="text-sm font-medium">Mã xác thực email</legend>
+                <OtpInput
+                  length={6}
+                  value={otp}
+                  onChange={setOtp}
+                  disabled={busy}
+                  className="flex justify-between gap-1 sm:gap-2 [&_input]:h-12 [&_input]:w-9 [&_input]:min-w-0 [&_input]:rounded-lg [&_input]:border [&_input]:border-input [&_input]:bg-background [&_input]:text-center [&_input]:text-xl [&_input]:font-semibold [&_input]:text-foreground [&_input:focus]:outline-2 [&_input:focus]:outline-orange-600 sm:[&_input]:w-12"
+                />
+              </fieldset>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={busy}>Xác thực và đăng nhập</Button>
+                <Button type="submit" disabled={busy || otp.length !== 6}>Xác thực và đăng nhập</Button>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void run(async () => {
                   await resendVerificationOtp(context.email);
                   setMessage("Đã yêu cầu gửi lại mã xác thực.");
