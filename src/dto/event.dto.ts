@@ -231,6 +231,9 @@ export interface RegistrationDto {
   liabilityAccepted?: boolean;
   bibNumber?: string;
   qrPayload?: string;
+  requiresTicketClaim?: boolean;
+  claimedAtUtc?: string | null;
+  ticketSuspended?: boolean;
   rejectionReason?: string;
   reviewedByName?: string | null;
   reviewedBy?: string | null;

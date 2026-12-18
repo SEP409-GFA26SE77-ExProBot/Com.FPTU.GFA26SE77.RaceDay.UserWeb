@@ -2,6 +2,9 @@
 import type { RaceStatus } from "@/dto/race-status.dto";
 
 export interface ApiRegistration {
+  requiresTicketClaim?: boolean;
+  claimedAtUtc?: string | null;
+  ticketSuspended?: boolean;
   id: string;
   eventId: string;
   distanceId: string;

@@ -590,7 +590,7 @@ export default function RegistrationDetailPage() {
             )}
           </div>
 
-          {reg.bibNumber && (
+          {reg.bibNumber && (!reg.requiresTicketClaim || reg.qrPayload) && (
             <>
               <div className="flex flex-col items-center gap-3">
                 <p className="text-sm font-semibold">Mã QR check-in</p>
@@ -641,7 +641,7 @@ export default function RegistrationDetailPage() {
         </div>
       </div>
 
-      {showQrFullscreen && reg.bibNumber ? (
+      {showQrFullscreen && reg.bibNumber && (!reg.requiresTicketClaim || reg.qrPayload) ? (
         <div
           className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-6"
           role="dialog"
