@@ -37,6 +37,15 @@ export async function createRegistrationGroup(
   return withMembers(g);
 }
 
+export async function listManagedRegistrationGroups(): Promise<RegistrationGroupDto[]> {
+  const groups = await api.get(`${EVENT_API}/registration-groups/mine`) as RegistrationGroupDto[];
+  return groups.map(withMembers);
+}
+
+export async function resendGroupTicket(groupId: string, registrationId: string): Promise<void> {
+  await api.post(`${EVENT_API}/registration-groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(registrationId)}/resend`);
+}
+
 export async function getRegistrationGroup(
   groupId: string
 ): Promise<RegistrationGroupDto> {
