@@ -9,6 +9,7 @@ import {
   Loader2,
   MapPin,
   RotateCcw,
+  Route,
   Search,
   UserPlus,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import type {
   EventStaffMemberDto,
   EventStaffRole,
   OrganizerStaffDto,
+  StaffDistanceOption,
   StaffLookupResultDto,
   StaffRouteDto,
   StaffStationDto,
@@ -44,6 +46,7 @@ import StaffCredentialsDialog, {
   type StaffCredentials,
 } from "@/components/organizer/StaffCredentialsDialog";
 import { getApiErrorMessage } from "@/lib/error";
+import { stationDistanceId, stationsForDistance } from "@/lib/event-staff-stations";
 import {
   EMAIL_PATTERN,
   STAFF_ACCOUNT_STATE_META,
@@ -81,6 +84,7 @@ export default function StaffAssignDialog({
   onOpenChange,
   eventId,
   eventMembers = [],
+  distanceId = null,
   onAssigned,
   onSaved,
 }: {
@@ -90,6 +94,8 @@ export default function StaffAssignDialog({
   eventId?: string;
   /** Phân công hiện có của giải (tô điểm đã có người trên bản đồ). */
   eventMembers?: EventStaffMemberDto[];
+  /** Cự ly đang lọc ở trang phân công: bản đồ mở sẵn cự ly này cho tới khi chọn vị trí. */
+  distanceId?: string | null;
   onAssigned?: (member: EventStaffMemberDto) => void;
   /** Hồ sơ vừa được thêm / khôi phục (trang Nhân sự của tôi). */
   onSaved?: (staff: OrganizerStaffDto) => void;
@@ -107,11 +113,14 @@ export default function StaffAssignDialog({
   const [password, setPassword] = useState("");
 
   const [stationId, setStationId] = useState("");
+  /** Cự ly đã chọn trong form; trống = dùng cự ly đang lọc ở trang. */
+  const [pickedDistanceId, setPickedDistanceId] = useState("");
   /** Vị trí của giải theo vai trò, lưu kèm khoá "eventId:role" đã tải. */
   const [stationData, setStationData] = useState<{
     key: string;
     stations: StaffStationDto[];
     routes: StaffRouteDto[];
+    distances: StaffDistanceOption[];
     error: string | null;
   } | null>(null);
   const [credentials, setCredentials] = useState<StaffCredentials | null>(null);
@@ -132,6 +141,7 @@ export default function StaffAssignDialog({
     setRole("race-staff");
     setPassword("");
     setStationId("");
+    setPickedDistanceId("");
   };
 
   const close = (next: boolean) => {
@@ -188,7 +198,13 @@ export default function StaffAssignDialog({
     listStaffMapData(eventId, stationRole)
       .then((data) => {
         if (!cancelled) {
-          setStationData({ key: stationKey, stations: data.stations, routes: data.routes, error: null });
+          setStationData({
+            key: stationKey,
+            stations: data.stations,
+            routes: data.routes,
+            distances: data.distances,
+            error: null,
+          });
         }
       })
       .catch((e) => {
@@ -197,6 +213,7 @@ export default function StaffAssignDialog({
             key: stationKey,
             stations: [],
             routes: [],
+            distances: [],
             error: getApiErrorMessage(e, "Không tải được vị trí của giải."),
           });
         }
@@ -208,11 +225,31 @@ export default function StaffAssignDialog({
   const stationsReady = !!stationKey && stationData?.key === stationKey;
   const stations = stationsReady ? stationData.stations : [];
   const routes = stationsReady ? stationData.routes : [];
+  const distances = stationsReady ? stationData.distances : [];
   const stationsLoading = !!stationKey && !stationsReady;
   const stationsError = stationsReady ? stationData.error : null;
 
   // Ổn định tham chiếu: bản đồ reset lựa chọn mỗi khi callback này đổi.
   const onMapSelect = useCallback((id: string | null) => setStationId(id ?? ""), []);
+
+  // Mỗi nhân sự thuộc 1 cự ly: chọn trong form, mặc định là cự ly đang lọc ở trang.
+  const chosenDistanceId =
+    (pickedDistanceId && distances.some((d) => d.id === pickedDistanceId)
+      ? pickedDistanceId
+      : distanceId && distances.some((d) => d.id === distanceId)
+        ? distanceId
+        : null) ?? stationDistanceId(stations, stationId);
+  const distanceStations = stationsForDistance(stations, chosenDistanceId);
+  const needsDistance = distances.length > 0 && !chosenDistanceId;
+  const mapDistanceId = chosenDistanceId;
+
+  const pickDistance = (id: string) => {
+    setPickedDistanceId(id);
+    // Vị trí đang chọn thuộc cự ly khác thì bỏ.
+    if (stationId.startsWith("map:") && stationDistanceId(stations, stationId) !== id) {
+      setStationId("");
+    }
+  };
 
   const roleMembers = useMemo(
     () =>
@@ -293,13 +330,14 @@ export default function StaffAssignDialog({
   };
 
   const onAssign = async () => {
-    if (!eventId || !found || !canAssign) return;
+    if (!eventId || !found || !canAssign || needsDistance) return;
     const items = toStationItems(stationId ? [stationId] : [], stations);
     setBusy(true);
     setError(null);
     try {
       const member = await assignEventStaff(eventId, {
         organizerStaffId: found.id,
+        distanceId: chosenDistanceId,
         stationId: items[0]?.stationId ?? null,
         stationLabel: items[0]?.stationLabel ?? null,
         stations: items,
@@ -507,9 +545,44 @@ export default function StaffAssignDialog({
 
               {canAssign ? (
                 <div className="space-y-2">
+                  {distances.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="flex items-center gap-1 text-xs font-semibold">
+                        <Route className="h-3.5 w-3.5 text-orange-500" /> Cự ly phụ trách *{" "}
+                        <span className="font-normal text-muted-foreground">(mỗi nhân sự 1 cự ly)</span>
+                      </p>
+                      <div role="radiogroup" aria-label="Cự ly phụ trách" className="flex flex-wrap gap-1.5">
+                        {distances.map((d) => {
+                          const selected = chosenDistanceId === d.id;
+                          return (
+                            <button
+                              key={d.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              disabled={busy}
+                              onClick={() => pickDistance(d.id)}
+                              className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-colors disabled:opacity-50 ${
+                                selected
+                                  ? "border-orange-400 bg-orange-500/15 text-orange-700"
+                                  : "border-border text-muted-foreground hover:bg-muted"
+                              }`}
+                            >
+                              {d.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                   <p className="flex items-center gap-1 text-xs font-semibold">
-                    <MapPin className="h-3.5 w-3.5 text-orange-500" /> Vị trí / nhiệm vụ{" "}
-                    <span className="font-normal text-muted-foreground">(1 vị trí, có thể chọn sau)</span>
+                    <MapPin className="h-3.5 w-3.5 text-orange-500" />{" "}
+                    {found!.role === "photographer" ? "Vị trí chính" : "Vị trí / nhiệm vụ"}{" "}
+                    <span className="font-normal text-muted-foreground">
+                      {found!.role === "photographer"
+                        ? "(có thể chọn sau; vị trí phụ thêm ở thẻ nhân sự)"
+                        : "(1 vị trí, có thể chọn sau)"}
+                    </span>
                   </p>
                   {stationsError ? (
                     <p className="text-sm text-red-600">{stationsError}</p>
@@ -523,8 +596,8 @@ export default function StaffAssignDialog({
                       <StationPicker
                         variant="inline"
                         value={stationId}
-                        stations={stations}
-                        disabled={busy}
+                        stations={distanceStations}
+                        disabled={busy || needsDistance}
                         onChange={(next) => setStationId(Array.isArray(next) ? next[0] ?? "" : next)}
                       />
                       <div className="min-w-0">
@@ -533,6 +606,7 @@ export default function StaffAssignDialog({
                           stations={stations}
                           routes={routes}
                           members={roleMembers}
+                          distanceId={mapDistanceId}
                           selectedStationId={stationId || null}
                           onSelectStation={onMapSelect}
                         />
@@ -549,7 +623,13 @@ export default function StaffAssignDialog({
               Đóng
             </Button>
             {assignMode ? (
-              <Button type="button" disabled={!canAssign} onClick={() => void onAssign()} className={PRIMARY_BTN}>
+              <Button
+                type="button"
+                disabled={!canAssign || needsDistance}
+                title={needsDistance ? "Chọn cự ly phụ trách trước" : undefined}
+                onClick={() => void onAssign()}
+                className={PRIMARY_BTN}
+              >
                 {busy ? <Loader2 className="animate-spin" /> : <CircleCheck />} Phân công
               </Button>
             ) : null}

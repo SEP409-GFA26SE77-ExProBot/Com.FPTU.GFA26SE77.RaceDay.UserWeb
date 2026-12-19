@@ -47,17 +47,11 @@ export function formatAmountInput(digits: string): string {
 
 /** Một dòng Top N trên form. amount là chuỗi chữ số ("" = 0đ). */
 export type PrizeDraftRow = { rank: number; title: string; amount: string; reward: string };
-/** Key `${distanceId}:${gender}` → các dòng Top 1..N. */
+/**
+ * Key distanceId → các dòng Top 1..N. Mỗi dòng áp dụng cho cả Nam và Nữ (cùng tên hạng, số tiền,
+ * phần thưởng); khi lưu vẫn tách thành 2 dòng giải theo giới tính.
+ */
 export type PrizeDrafts = Record<string, PrizeDraftRow[]>;
-
-export function prizeGroupKey(distanceId: string, gender: PrizeGender): string {
-  return `${distanceId}:${gender}`;
-}
-
-export function parsePrizeGroupKey(key: string): { distanceId: string; gender: PrizeGender } {
-  const i = key.lastIndexOf(":");
-  return { distanceId: key.slice(0, i), gender: key.slice(i + 1) as PrizeGender };
-}
 
 export function newPrizeRow(rank: number): PrizeDraftRow {
   return { rank, title: defaultPrizeTitle(rank), amount: "", reward: "" };
@@ -68,56 +62,89 @@ export function defaultPrizeRows(count = DEFAULT_PRIZE_RANKS): PrizeDraftRow[] {
   return Array.from({ length: count }, (_, i) => newPrizeRow(i + 1));
 }
 
+function draftRow(p: EventPrizeDto): PrizeDraftRow {
+  return {
+    rank: p.rank,
+    title: p.title,
+    amount: p.amount > 0 ? String(Math.trunc(p.amount)) : "",
+    reward: p.reward ?? "",
+  };
+}
+
+/**
+ * Giải đã lưu → bản nháp theo cự ly. Lấy dòng Nam của từng hạng, thiếu thì lấy dòng Nữ
+ * (dữ liệu cũ có thể lệch giữa hai giới; lần lưu sau sẽ đồng bộ lại).
+ */
 export function draftsFromPrizes(prizes: EventPrizeDto[] | null | undefined): PrizeDrafts {
-  const drafts: PrizeDrafts = {};
-  for (const p of prizes ?? []) {
-    const key = prizeGroupKey(p.distanceId, p.gender);
-    (drafts[key] ??= []).push({
-      rank: p.rank,
-      title: p.title,
-      amount: p.amount > 0 ? String(Math.trunc(p.amount)) : "",
-      reward: p.reward ?? "",
-    });
+  const byRank: Record<string, Map<number, PrizeDraftRow>> = {};
+  const sorted = [...(prizes ?? [])].sort((a, b) => (a.gender === b.gender ? 0 : a.gender === "male" ? -1 : 1));
+  for (const p of sorted) {
+    const ranks = (byRank[p.distanceId] ??= new Map());
+    if (!ranks.has(p.rank)) ranks.set(p.rank, draftRow(p));
   }
-  for (const key of Object.keys(drafts)) drafts[key].sort((a, b) => a.rank - b.rank);
+  const drafts: PrizeDrafts = {};
+  for (const [distanceId, ranks] of Object.entries(byRank)) {
+    drafts[distanceId] = [...ranks.values()].sort((a, b) => a.rank - b.rank);
+  }
   return drafts;
 }
 
 export type PrizeRowErrors = { title?: string; amount?: string; reward?: string };
 
-export function validatePrizeRow(row: PrizeDraftRow): PrizeRowErrors {
+function rowAmount(row: PrizeDraftRow): number {
+  return Number(amountDigits(row.amount) || "0");
+}
+
+/** Hạng chưa có tiền trong khi hạng khác của cùng cự ly đã có tiền. Rỗng khi không hạng nào có tiền. */
+export function ranksMissingAmount(rows: PrizeDraftRow[]): number[] {
+  if (!rows.some((r) => rowAmount(r) > 0)) return [];
+  return rows.filter((r) => rowAmount(r) === 0).map((r) => r.rank);
+}
+
+/**
+ * @param groupHasMoney true khi một hạng bất kỳ của cự ly đã có tiền: khi đó mọi hạng đều phải có tiền.
+ */
+export function validatePrizeRow(row: PrizeDraftRow, groupHasMoney = false): PrizeRowErrors {
   const errors: PrizeRowErrors = {};
   const title = row.title.trim();
   if (!title) errors.title = "Nhập tên hạng, ví dụ “Top 1” hoặc “Vô địch”.";
   else if (title.length > MAX_PRIZE_TITLE) errors.title = `Tên hạng tối đa ${MAX_PRIZE_TITLE} ký tự.`;
-  const amount = Number(amountDigits(row.amount) || "0");
+  const amount = rowAmount(row);
   if (amount > MAX_PRIZE_AMOUNT) errors.amount = "Số tiền vượt quá 10 tỷ đồng.";
+  else if (amount === 0 && groupHasMoney) errors.amount = "Hạng khác đã có tiền thưởng, hãy nhập tiền cho hạng này.";
   const reward = row.reward.trim();
   if (reward.length > MAX_PRIZE_REWARD) errors.reward = `Phần thưởng tối đa ${MAX_PRIZE_REWARD} ký tự.`;
-  else if (amount === 0 && !reward) errors.reward = "Nhập số tiền hoặc phần thưởng hiện vật.";
+  else if (amount === 0 && !reward && !groupHasMoney) errors.reward = "Nhập số tiền hoặc phần thưởng hiện vật.";
   return errors;
+}
+
+/** Lỗi của từng dòng trong một cự ly (đã tính luật "có tiền thì mọi hạng đều có tiền"). */
+export function validatePrizeRows(rows: PrizeDraftRow[]): PrizeRowErrors[] {
+  const groupHasMoney = rows.some((r) => rowAmount(r) > 0);
+  return rows.map((row) => validatePrizeRow(row, groupHasMoney));
 }
 
 export function hasPrizeRowErrors(errors: PrizeRowErrors): boolean {
   return Boolean(errors.title || errors.amount || errors.reward);
 }
 
-/** Bản nháp → body PUT prizes. Nhóm rỗng bị bỏ qua; hạng đánh lại 1..N theo thứ tự. */
+/** Bản nháp → body PUT prizes: mỗi dòng thành 2 giải Nam + Nữ cùng số tiền. Hạng đánh lại 1..N. */
 export function prizesFromDrafts(drafts: PrizeDrafts): EventPrizeInput[] {
   const out: EventPrizeInput[] = [];
-  for (const [key, rows] of Object.entries(drafts)) {
-    const { distanceId, gender } = parsePrizeGroupKey(key);
-    rows.forEach((row, i) => {
-      const reward = row.reward.trim();
-      out.push({
-        distanceId,
-        gender,
-        rank: i + 1,
-        title: row.title.trim(),
-        amount: Number(amountDigits(row.amount) || "0"),
-        reward: reward || null,
+  for (const [distanceId, rows] of Object.entries(drafts)) {
+    for (const { value: gender } of PRIZE_GENDERS) {
+      rows.forEach((row, i) => {
+        const reward = row.reward.trim();
+        out.push({
+          distanceId,
+          gender,
+          rank: i + 1,
+          title: row.title.trim(),
+          amount: rowAmount(row),
+          reward: reward || null,
+        });
       });
-    });
+    }
   }
   return out;
 }
