@@ -2,6 +2,8 @@
 import api from "@/config/axios";
 import { invalidateEventCache } from "@/api/events";
 import type {
+  ConfirmPrizeEvidenceRequest,
+  ReportPrizeNotReceivedRequest,
   EventPrizeDto,
   EventPrizeInput,
   OrganizerPrizeAwardDto,
@@ -28,21 +30,24 @@ export async function submitPrizeBankAccount(
 }
 
 /** POST /registrations/{id}/prize/received — VĐV xác nhận đã nhận tiền. */
-export async function confirmPrizeReceived(registrationId: string): Promise<RegistrationPrizeDto> {
-  return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/received`)) as RegistrationPrizeDto;
+export async function confirmPrizeReceived(
+  registrationId: string, body: ConfirmPrizeEvidenceRequest, signal?: AbortSignal
+): Promise<RegistrationPrizeDto> {
+  return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/received`, body, { signal })) as RegistrationPrizeDto;
 }
 
 /** POST /registrations/{id}/prize/not-received — VĐV báo chưa nhận được tiền (gửi Manager + BTC). */
 export async function reportPrizeNotReceived(
   registrationId: string,
-  body: { note?: string; evidenceLinks?: string[] }
+  body: ReportPrizeNotReceivedRequest,
+  signal?: AbortSignal
 ): Promise<RegistrationPrizeDto> {
-  return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/not-received`, body)) as RegistrationPrizeDto;
+  return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/not-received`, body, { signal })) as RegistrationPrizeDto;
 }
 
 /** GET /organizer/{eventId}/prize-awards — danh sách VĐV trúng giải + STK. */
-export async function listOrganizerPrizeAwards(eventId: string): Promise<OrganizerPrizeAwardsDto> {
-  const data = (await api.get(`${EVENT_API}/organizer/${eventId}/prize-awards`)) as OrganizerPrizeAwardsDto;
+export async function listOrganizerPrizeAwards(eventId: string, signal?: AbortSignal): Promise<OrganizerPrizeAwardsDto> {
+  const data = (await api.get(`${EVENT_API}/organizer/${eventId}/prize-awards`, { signal })) as OrganizerPrizeAwardsDto;
   return {
     items: Array.isArray(data?.items) ? data.items : [],
     distances: Array.isArray(data?.distances) ? data.distances : [],
@@ -50,8 +55,10 @@ export async function listOrganizerPrizeAwards(eventId: string): Promise<Organiz
 }
 
 /** POST /organizer/{eventId}/prize-awards/{awardId}/confirm-paid — BTC xác nhận đã chuyển tiền. */
-export async function confirmPrizePaid(eventId: string, awardId: string): Promise<OrganizerPrizeAwardDto> {
+export async function confirmPrizePaid(
+  eventId: string, awardId: string, body: ConfirmPrizeEvidenceRequest, signal?: AbortSignal
+): Promise<OrganizerPrizeAwardDto> {
   return (await api.post(
-    `${EVENT_API}/organizer/${eventId}/prize-awards/${awardId}/confirm-paid`
+    `${EVENT_API}/organizer/${eventId}/prize-awards/${awardId}/confirm-paid`, body, { signal }
   )) as OrganizerPrizeAwardDto;
 }

@@ -21,7 +21,9 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { getRegistrationById } from "@/api/events";
+import { PrizeEvidenceDialog } from "@/components/prizes/PrizeEvidenceDialog";
+import { PrizeEvidenceGallery } from "@/components/prizes/PrizeEvidenceGallery";
 import { cn } from "@/lib/utils";
 
 function clock(utc: string | null | undefined): string {
@@ -44,31 +46,48 @@ export default function PrizeAwardPanel({
   reg: RegistrationDto;
   onChanged: (patch: Partial<RegistrationDto>) => void;
 }) {
+  return <Award key={reg.id + ":" + reg.prize?.awardId} reg={reg} onChanged={onChanged} />;
+}
+
+function Award({ reg, onChanged }: {
+  reg: RegistrationDto;
+  onChanged: (patch: Partial<RegistrationDto>) => void;
+}) {
   const prize = reg.prize;
   const [bankOpen, setBankOpen] = useState(false);
-  const [receivedOpen, setReceivedOpen] = useState(false);
-  const [notReceivedOpen, setNotReceivedOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [purpose, setPurpose] = useState<"prize-receipt" | "prize-dispute" | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   if (!prize || prize.status === "not_eligible") return null;
 
   const status = RUNNER_AWARD_STATUS[prize.status];
   const amount = prize.amount ?? 0;
   const hasBank = Boolean(prize.bankAccountNumber);
-  const update = (next: RegistrationPrizeDto) => onChanged({ prize: next });
-
-  const confirmReceived = async () => {
-    setBusy(true);
-    try {
-      update(await confirmPrizeReceived(reg.id));
-      setReceivedOpen(false);
-      toastSuccess("Đã xác nhận nhận tiền thưởng. Cảm ơn bạn!");
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Không xác nhận được. Vui lòng thử lại."));
-    } finally {
-      setBusy(false);
-    }
+  const canReceive = amount > 0 && prize.status === "paid" && prize.canConfirmReceived;
+  const canReport = amount > 0 && prize.canReportNotReceived;
+  const update = (next: RegistrationPrizeDto) => {
+    request.current?.abort();
+    onChanged({ prize: next });
   };
+
+  function refresh() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    void getRegistrationById(reg.id, controller.signal).then((detail) => {
+      if (!controller.signal.aborted) onChanged({ prize: detail.prize });
+    }).catch(() => {
+      if (!controller.signal.aborted) toastError("Không tải được trạng thái mới. Vui lòng tải lại vé.");
+    });
+  }
+
+  const gallery = amount > 0 && (
+    <PrizeEvidenceGallery prize={prize} refresh={async (signal) => {
+      const next = (await getRegistrationById(reg.id, signal)).prize;
+      return next?.awardId === prize.awardId ? next : null;
+    }} />
+  );
 
   return (
     <div className={cn("rounded-xl border px-3 py-3 text-sm", PRIZE_TONE_CLASS[status.tone])}>
@@ -115,7 +134,8 @@ export default function PrizeAwardPanel({
             </p>
           ) : null}
 
-          {prize.canSubmitBankAccount || prize.canConfirmReceived ? (
+          {gallery}
+          {prize.canSubmitBankAccount || canReceive || canReport ? (
             <div className="flex flex-wrap gap-2 pt-1.5">
               {prize.canSubmitBankAccount ? (
                 <button
@@ -132,25 +152,23 @@ export default function PrizeAwardPanel({
                   {hasBank ? "Sửa STK" : "Nhập TK nhận tiền"}
                 </button>
               ) : null}
-              {prize.canConfirmReceived ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setReceivedOpen(true)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Đã nhận được tiền
-                  </button>
-                  {prize.canReportNotReceived ? (
-                    <button
-                      type="button"
-                      onClick={() => setNotReceivedOpen(true)}
-                      className="inline-flex min-h-11 items-center rounded-xl border border-red-300 bg-white/70 px-3 text-xs font-bold text-red-800 hover:bg-white"
-                    >
-                      Chưa nhận được tiền
-                    </button>
-                  ) : null}
-                </>
+              {canReceive ? (
+                <button
+                  type="button"
+                  onClick={() => setPurpose("prize-receipt")}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Đã nhận được tiền
+                </button>
+              ) : null}
+              {canReport ? (
+                <button
+                  type="button"
+                  onClick={() => setPurpose("prize-dispute")}
+                  className="inline-flex min-h-11 items-center rounded-xl border border-red-300 bg-white/70 px-3 text-xs font-bold text-red-800 hover:bg-white"
+                >
+                  Chưa nhận được tiền
+                </button>
               ) : null}
             </div>
           ) : null}
@@ -168,42 +186,30 @@ export default function PrizeAwardPanel({
         }}
       />
 
-      <Dialog open={receivedOpen} onOpenChange={(v) => !busy && setReceivedOpen(v)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận đã nhận tiền thưởng</DialogTitle>
-            <DialogDescription>
-              Bạn đã nhận đủ {formatPrizeAmount(amount)} vào tài khoản {prize.bankName} ·{" "}
-              {maskAccountNumber(prize.bankAccountNumber)}? Sau khi xác nhận, giải thưởng được đánh dấu hoàn tất và không
-              báo chưa nhận được nữa.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setReceivedOpen(false)} disabled={busy}>
-              Để sau
-            </Button>
-            <Button
-              type="button"
-              className="min-h-11 bg-emerald-600 text-white hover:bg-emerald-700"
-              onClick={() => void confirmReceived()}
-              disabled={busy}
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              {busy ? "Đang xác nhận…" : "Đã nhận đủ"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <NotReceivedDialog
-        open={notReceivedOpen}
-        onOpenChange={setNotReceivedOpen}
-        reg={reg}
-        onSent={(next) => {
-          update(next);
-          setNotReceivedOpen(false);
-        }}
-      />
+      {purpose && (purpose === "prize-receipt" ? canReceive : canReport) && (
+        <PrizeEvidenceDialog
+          key={purpose}
+          target={{ purpose, registrationId: reg.id }}
+          onClose={() => setPurpose(null)}
+          onRefresh={refresh}
+          onConfirm={async (evidenceLinks, note, signal) => {
+            const receipt = purpose === "prize-receipt";
+            const next = receipt
+              ? await confirmPrizeReceived(reg.id, { evidenceLinks }, signal)
+              : await reportPrizeNotReceived(reg.id, { note: note || undefined, evidenceLinks }, signal);
+            signal.throwIfAborted();
+            update(next);
+            toastSuccess(receipt
+              ? "Đã xác nhận nhận tiền thưởng. Cảm ơn bạn!"
+              : "Đã gửi báo cáo tới Manager và BTC. Bạn có thể theo dõi tại mục Khiếu nại.");
+          }}
+        >
+          <div className="rounded-xl border bg-muted/30 p-3">
+            <p className="font-bold">{prize.title} · {formatPrizeAmount(amount)}</p>
+            {gallery}
+          </div>
+        </PrizeEvidenceDialog>
+      )}
     </div>
   );
 }
@@ -475,77 +481,6 @@ function BankAccountDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function NotReceivedDialog({
-  open,
-  onOpenChange,
-  reg,
-  onSent,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  reg: RegistrationDto;
-  onSent: (next: RegistrationPrizeDto) => void;
-}) {
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const send = async () => {
-    setSending(true);
-    try {
-      const next = await reportPrizeNotReceived(reg.id, {
-        note: note.trim() || undefined,
-        evidenceLinks: [`${window.location.origin}/results/${reg.eventId}`],
-      });
-      setNote("");
-      toastSuccess("Đã gửi báo cáo tới Manager và BTC. Bạn có thể theo dõi tại mục Khiếu nại.");
-      onSent(next);
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Không gửi được. Vui lòng thử lại."));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !sending && onOpenChange(v)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Báo chưa nhận được tiền thưởng</DialogTitle>
-          <DialogDescription>
-            Báo cáo «Người chạy chưa nhận thưởng» được gửi tới Manager RaceDay và BTC của giải. Trong lúc chờ, bạn vẫn sửa
-            được số tài khoản nếu nhập sai.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor={`prize-nr-note-${reg.id}`}>Ghi chú (không bắt buộc)</Label>
-          <Textarea
-            id={`prize-nr-note-${reg.id}`}
-            value={note}
-            onChange={(e) => setNote(e.target.value.slice(0, 500))}
-            rows={3}
-            placeholder="VD: Đã kiểm tra sao kê ngày 10/12 nhưng chưa thấy tiền"
-            disabled={sending}
-          />
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" className="min-h-11" onClick={() => onOpenChange(false)} disabled={sending}>
-            Huỷ
-          </Button>
-          <Button
-            type="button"
-            onClick={() => void send()}
-            disabled={sending}
-            className="min-h-11 bg-red-600 text-white hover:bg-red-700"
-          >
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            {sending ? "Đang gửi…" : "Gửi báo cáo"}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

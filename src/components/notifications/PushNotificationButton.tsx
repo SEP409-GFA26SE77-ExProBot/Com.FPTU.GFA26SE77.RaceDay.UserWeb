@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { notificationHref } from "@/lib/notification-href";
 import { useRouter } from "next/navigation";
 import {
   Bell,
@@ -128,9 +129,8 @@ export default function PushNotificationButton() {
         .catch(() => {});
     }
     setOpen(false);
-    if (item.clickUrl) {
-      router.push(item.clickUrl);
-    }
+    const href = notificationHref(item);
+    if (href) router.push(href);
   };
 
   const showEnableBanner = isFirebaseWebConfigured() && permission === "default";

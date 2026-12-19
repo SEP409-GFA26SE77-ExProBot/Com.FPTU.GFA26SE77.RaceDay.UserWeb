@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
-  EyeOff,
   Loader2,
   RefreshCw,
   Trophy,
@@ -13,7 +12,7 @@ import {
 import { getOrganizerDistances } from "@/api/event-packages";
 import {
   getOrganizerDistanceLeaderboard,
-  setDistanceResultsPublished,
+  publishDistanceResults,
   type OrganizerLeaderboardItemDto,
   type OrganizerLeaderboardPageDto,
 } from "@/api/event-results";
@@ -123,22 +122,18 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
     };
   }, [eventId, distanceId, gender, page, refreshVersion, busy]);
 
-  const onPublishToggle = async () => {
-    if (!distanceId || !board) return;
-    const next = !board.resultsPublished;
+  const onPublish = async () => {
+    if (!distanceId || !board || board.resultsPublished || busy || loading) return;
     setBusy(true);
     try {
-      const status = await setDistanceResultsPublished(eventId, distanceId, next);
+      const status = await publishDistanceResults(eventId, distanceId);
+      if (!status.resultsPublished) throw new Error("Kết quả chưa được công bố.");
       setBoard((cur) =>
         cur
           ? { ...cur, resultsPublished: status.resultsPublished }
           : cur
       );
-      toastSuccess(
-        next
-          ? "Đã công bố kết quả — runner thấy BXH public."
-          : "Đã ẩn kết quả khỏi BXH public."
-      );
+      toastSuccess("Đã công bố kết quả trên bảng xếp hạng.");
     } catch (e) {
       toastError(e, "Cập nhật công bố thất bại.");
     } finally {
@@ -224,25 +219,21 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Tải lại
           </button>
-          <button
-            type="button"
-            disabled={busy || !board || !distanceId}
-            onClick={() => void onPublishToggle()}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50 ${
-              board?.resultsPublished
-                ? "bg-slate-700 hover:bg-slate-800"
-                : "bg-gradient-to-r from-orange-500 to-red-600 shadow-md shadow-orange-500/20"
-            }`}
-          >
-            {busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : board?.resultsPublished ? (
-              <EyeOff className="h-3.5 w-3.5" />
-            ) : (
-              <Eye className="h-3.5 w-3.5" />
-            )}
-            {board?.resultsPublished ? "Ẩn khỏi public" : "Công bố kết quả"}
-          </button>
+          {board && !board.resultsPublished && (
+            <button
+              type="button"
+              disabled={busy || loading || !distanceId}
+              onClick={onPublish}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-orange-500/20 disabled:opacity-50"
+            >
+              {busy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+              {busy ? "Đang công bố…" : "Công bố kết quả"}
+            </button>
+          )}
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px]">
