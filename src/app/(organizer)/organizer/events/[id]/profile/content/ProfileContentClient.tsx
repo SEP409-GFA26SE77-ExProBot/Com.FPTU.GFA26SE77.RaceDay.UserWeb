@@ -31,7 +31,7 @@ import {
   draftsFromPrizes,
   hasPrizeRowErrors,
   prizesFromDrafts,
-  validatePrizeRow,
+  validatePrizeRows,
   type PrizeDrafts } from "@/lib/prizes";
 import { getApiErrorMessage } from "@/lib/error";
 import { isPlanRelatedDocument } from "@/lib/event-profile-docs";
@@ -120,9 +120,10 @@ export default function ProfileContentClient() {
   const handleSave = async () => {
     if (!event || saving) return;
 
-    // Giải thưởng chưa hợp lệ: mở nhóm có lỗi đầu tiên, hiện lỗi cạnh từng ô, không gửi.
+    // Giải thưởng chưa hợp lệ (kể cả cự ly có hạng có tiền, hạng khác không): mở cự ly có lỗi đầu tiên,
+    // hiện lỗi cạnh từng ô, không gửi.
     const invalidGroup = Object.entries(prizeDrafts).find(([, rows]) =>
-      rows.some((row) => hasPrizeRowErrors(validatePrizeRow(row)))
+      validatePrizeRows(rows).some(hasPrizeRowErrors)
     );
     if (invalidGroup) {
       setShowPrizeErrors(true);

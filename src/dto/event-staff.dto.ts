@@ -6,8 +6,8 @@ export type EventStaffStatus = "invited" | "active" | "revoked";
 
 export type StaffMapPointType = "start" | "finish" | "cp";
 
-/** Mỗi nhân sự tối đa 1 vị trí trong một giải, mọi vai trò (khớp BE MaxPhotographerStations). */
-export const PHOTOGRAPHER_MAX_STATIONS = 1;
+/** Photographer: 1 vị trí chính + tối đa 4 vị trí phụ cùng cự ly (khớp BE MaxPhotographerStations). */
+export const PHOTOGRAPHER_MAX_STATIONS = 5;
 
 export interface StaffStationDto {
   id: string;
@@ -23,6 +23,12 @@ export interface StaffStationDto {
   mapType?: StaffMapPointType | null;
   lat?: number | null;
   lng?: number | null;
+}
+
+/** Cự ly của giải để gán nhân sự (mỗi phân công thuộc đúng 1 cự ly). */
+export interface StaffDistanceOption {
+  id: string;
+  name: string;
 }
 
 /** Polyline lộ trình theo cự ly — vẽ trên map phân bổ */
@@ -55,13 +61,17 @@ export interface EventStaffMemberDto {
   username?: string | null;
   /** Hồ sơ nhân sự thuộc Organizer (trang /my-events/staff/[staffId]). */
   organizerStaffId?: string | null;
+  /** Cự ly nhân sự phụ trách (mỗi phân công chỉ 1 cự ly). */
+  distanceId?: string | null;
 }
 
 /** POST /organizer/{eventId}/staff — phân công hồ sơ có sẵn vào giải. */
 export interface AssignEventStaffDto {
   organizerStaffId: string;
+  distanceId?: string | null;
   stationId?: string | null;
   stationLabel?: string | null;
+  /** [0] = vị trí chính; Photographer có thể thêm vị trí phụ (checkpoint cùng cự ly). */
   stations?: StaffStationItemDto[];
 }
 
@@ -73,6 +83,7 @@ export interface ResetStaffPasswordResultDto {
 
 export interface AssignStaffStationDto {
   memberId: string;
+  distanceId?: string | null;
   stationId: string | null;
   stationLabel?: string | null;
   stations?: StaffStationItemDto[];
@@ -113,6 +124,8 @@ export interface OrganizerStaffDto {
   createdAt: string;
   upcomingEventCount: number;
   nextEvent?: OrganizerStaffEventRefDto | null;
+  /** Đang làm ở giải đã bắt đầu, chưa kết thúc: BE khoá sửa thông tin và xoá khỏi Organizer. */
+  onDutyEventName?: string | null;
 }
 
 export interface OrganizerStaffAssignmentDto {
@@ -126,6 +139,8 @@ export interface OrganizerStaffAssignmentDto {
   stationId?: string | null;
   stationLabel?: string | null;
   upcoming: boolean;
+  /** Giải đã bắt đầu: không đổi vị trí / gỡ được nữa. */
+  started?: boolean;
 }
 
 export interface OrganizerStaffDetailDto {

@@ -20,7 +20,7 @@ import {
 import { getMyProfile } from "@/api/auth";
 import { getEventById } from "@/api/events";
 import { uploadOrganizerFile } from "@/api/organizer";
-import { updateEventProfile } from "@/api/event-packages";
+import { checkEventNameAvailability, updateEventProfile } from "@/api/event-packages";
 import { getOrganizerWallet } from "@/api/finance";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import OrganizerLocationFields from "@/components/organizer/OrganizerLocationFields";
@@ -55,6 +55,8 @@ export default function ProfileBasicClient() {
   const [removedStaff, setRemovedStaff] = useState<RemovedStaffDto[]>([]);
 
   const [name, setName] = useState("");
+  /** Lỗi trùng tên giải (tên giải là duy nhất trên toàn hệ thống). */
+  const [nameTaken, setNameTaken] = useState<string | null>(null);
   const [tagline, setTagline] = useState("");
   const [provinceKey, setProvinceKey] = useState("");
   const [locationDetail, setLocationDetail] = useState("");
@@ -234,12 +236,53 @@ export default function ProfileBasicClient() {
     }
   }, []);
 
+  // Kiểm tra trùng tên giải khi BTC gõ (debounce), bỏ qua khi tên giữ nguyên.
+  useEffect(() => {
+    if (!event || !canEditProfile(event.status)) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.toLowerCase() === (event.name ?? "").trim().toLowerCase()) {
+      setNameTaken(null);
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await checkEventNameAvailability(trimmed, event.id);
+        if (!cancelled) setNameTaken(res.available ? null : res.message || "Tên giải đã được sử dụng.");
+      } catch {
+        // Lỗi mạng: không chặn, BE vẫn kiểm tra khi lưu.
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [name, event]);
+
   const handleSave = useCallback(async () => {
     if (saving || !event) return;
 
     const editable = canEditProfile(event.status);
     const today = todayYmdLocal();
     if (editable) {
+      const nameTrim = name.trim();
+      if (!nameTrim) {
+        toastError("Vui lòng nhập tên giải.");
+        return;
+      }
+      if (nameTrim.toLowerCase() !== (event.name ?? "").trim().toLowerCase()) {
+        try {
+          const res = await checkEventNameAvailability(nameTrim, event.id);
+          if (!res.available) {
+            const msg = res.message || "Tên giải đã được sử dụng. Vui lòng chọn tên khác.";
+            setNameTaken(msg);
+            toastError(msg);
+            return;
+          }
+        } catch {
+          // BE vẫn chặn trùng tên khi lưu.
+        }
+      }
       if (!provinceKey) {
         toastError("Vui lòng chọn tỉnh / thành phố.");
         return;
@@ -394,6 +437,8 @@ export default function ProfileBasicClient() {
       );
       if (removed.length > 0) toastInfo(removedStaffNotice(removed));
     } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      if (msg.includes("đã được sử dụng")) setNameTaken(msg);
       toastError(e, "Lưu thất bại.");
     } finally {
       setSaving(false);
@@ -599,8 +644,18 @@ export default function ProfileBasicClient() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={!editable}
-                className={inputClass}
+                aria-invalid={Boolean(nameTaken)}
+                className={`${inputClass}${nameTaken ? " border-red-500 focus:border-red-500 focus:ring-red-500/20" : ""}`}
               />
+              {nameTaken ? (
+                <p className="mt-1 text-xs text-red-500">{nameTaken}</p>
+              ) : (
+                editable && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Tên giải là duy nhất trên toàn hệ thống.
+                  </p>
+                )
+              )}
             </Field>
             <Field label="Tagline">
               <input

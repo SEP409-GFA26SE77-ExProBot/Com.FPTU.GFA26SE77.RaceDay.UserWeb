@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Gift, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Gift, Plus, Trash2 } from "lucide-react";
 import type { EventDistanceDto } from "@/dto/event.dto";
-import type { PrizeGender } from "@/dto/prize.dto";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -18,16 +17,15 @@ import {
   MAX_PRIZE_RANK,
   MAX_PRIZE_REWARD,
   MAX_PRIZE_TITLE,
-  PRIZE_GENDERS,
   amountDigits,
   defaultPrizeRows,
   formatAmountInput,
   newPrizeRow,
-  prizeGenderLabel,
-  prizeGroupKey,
-  validatePrizeRow,
+  ranksMissingAmount,
+  validatePrizeRows,
   type PrizeDraftRow,
   type PrizeDrafts,
+  type PrizeRowErrors,
 } from "@/lib/prizes";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +39,9 @@ const RANK_BADGE: Record<number, string> = {
 };
 
 /**
- * Cấu hình giải thưởng theo cự ly + giới tính: chọn nhóm bằng dropdown, mỗi nhóm là các dòng Top 1..N
- * (tên hạng, số tiền, phần thưởng khác). Trạng thái nằm ở trang cha (lưu cùng nút "Lưu nội dung").
+ * Cấu hình giải thưởng theo cự ly: chọn cự ly bằng dropdown, mỗi cự ly là các dòng Top 1..N
+ * (tên hạng, số tiền, phần thưởng khác). Mỗi dòng áp dụng cho cả Nam và Nữ — khi lưu tách thành
+ * 2 giải cùng số tiền. Trạng thái nằm ở trang cha (lưu cùng nút "Lưu nội dung").
  */
 export default function PrizeEditor({
   eventId,
@@ -61,7 +60,7 @@ export default function PrizeEditor({
   editable: boolean;
   /** Hiện lỗi từng ô sau khi bấm Lưu mà còn dòng chưa hợp lệ. */
   showErrors: boolean;
-  /** Nhóm đang mở (`${distanceId}:${gender}`); trang cha đổi khi cần chỉ tới nhóm có lỗi. */
+  /** Cự ly đang mở (distanceId); trang cha đổi khi cần chỉ tới cự ly có lỗi. */
   selectedKey: string | null;
   onSelectKey: (key: string) => void;
 }) {
@@ -69,18 +68,15 @@ export default function PrizeEditor({
     () => [...distances].sort((a, b) => a.distanceKm - b.distanceKm || a.name.localeCompare(b.name, "vi")),
     [distances]
   );
-  const firstKey = sortedDistances[0] ? prizeGroupKey(sortedDistances[0].id, "male") : null;
-  const activeKey = selectedKey && sortedDistances.some((d) => selectedKey.startsWith(`${d.id}:`)) ? selectedKey : firstKey;
-  const [distanceId, gender] = activeKey
-    ? [activeKey.slice(0, activeKey.lastIndexOf(":")), activeKey.slice(activeKey.lastIndexOf(":") + 1) as PrizeGender]
-    : ["", "male" as PrizeGender];
+  const activeKey =
+    selectedKey && sortedDistances.some((d) => d.id === selectedKey) ? selectedKey : sortedDistances[0]?.id ?? null;
   const rows = activeKey ? drafts[activeKey] ?? [] : [];
-  const distance = sortedDistances.find((d) => d.id === distanceId);
+  const distance = sortedDistances.find((d) => d.id === activeKey);
   const [confirmClear, setConfirmClear] = useState(false);
+  const rowErrors = validatePrizeRows(rows);
+  const missingAmountRanks = ranksMissingAmount(rows);
 
-  const configured = sortedDistances.flatMap((d) =>
-    PRIZE_GENDERS.map((g) => ({ key: prizeGroupKey(d.id, g.value), distance: d, gender: g }))
-  ).filter((x) => (drafts[x.key]?.length ?? 0) > 0);
+  const configured = sortedDistances.filter((d) => (drafts[d.id]?.length ?? 0) > 0);
 
   const setRows = (next: PrizeDraftRow[]) => {
     if (!activeKey) return;
@@ -93,7 +89,7 @@ export default function PrizeEditor({
   const updateRow = (index: number, patch: Partial<PrizeDraftRow>) =>
     setRows(rows.map((r, i) => (i === index ? { ...r, ...patch } : r)));
 
-  const groupCount = (dId: string, g: PrizeGender) => drafts[prizeGroupKey(dId, g)]?.length ?? 0;
+  const groupCount = (dId: string) => drafts[dId]?.length ?? 0;
 
   if (sortedDistances.length === 0) {
     return (
@@ -123,83 +119,54 @@ export default function PrizeEditor({
         </p>
       ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="prize-distance" className="text-xs font-semibold text-muted-foreground">
-            Cự ly
-          </Label>
-          <Select
-            value={distanceId}
-            onValueChange={(v) => {
-              setConfirmClear(false);
-              onSelectKey(prizeGroupKey(v, gender));
-            }}
-          >
-            <SelectTrigger id="prize-distance" className="h-11 w-full rounded-xl px-3">
-              <SelectValue placeholder="Chọn cự ly" />
-            </SelectTrigger>
-            <SelectContent>
-              {sortedDistances.map((d) => {
-                const count = groupCount(d.id, "male") + groupCount(d.id, "female");
-                return (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.name} · {d.distanceKm} km{count > 0 ? ` (${count} giải)` : ""}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="prize-gender" className="text-xs font-semibold text-muted-foreground">
-            Giới tính
-          </Label>
-          <Select
-            value={gender}
-            onValueChange={(v) => {
-              setConfirmClear(false);
-              onSelectKey(prizeGroupKey(distanceId, v as PrizeGender));
-            }}
-          >
-            <SelectTrigger id="prize-gender" className="h-11 w-full rounded-xl px-3">
-              <SelectValue placeholder="Chọn giới tính" />
-            </SelectTrigger>
-            <SelectContent>
-              {PRIZE_GENDERS.map((g) => {
-                const count = groupCount(distanceId, g.value);
-                return (
-                  <SelectItem key={g.value} value={g.value}>
-                    {g.label}
-                    {count > 0 ? ` (${count} giải)` : ""}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-        </div>
+      <div className="min-w-0 space-y-1.5">
+        <Label htmlFor="prize-distance" className="text-xs font-semibold text-muted-foreground">
+          Cự ly
+        </Label>
+        <Select
+          value={activeKey ?? ""}
+          onValueChange={(v) => {
+            setConfirmClear(false);
+            onSelectKey(v);
+          }}
+        >
+          <SelectTrigger id="prize-distance" className="h-11 w-full rounded-xl px-3">
+            <SelectValue placeholder="Chọn cự ly" />
+          </SelectTrigger>
+          <SelectContent>
+            {sortedDistances.map((d) => {
+              const count = groupCount(d.id);
+              return (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.name} · {d.distanceKm} km{count > 0 ? ` (${count} hạng)` : ""}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
       </div>
 
       {configured.length > 0 ? (
         <div className="mt-3">
-          <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Nhóm đã có giải</p>
+          <p className="mb-1.5 text-xs font-semibold text-muted-foreground">Cự ly đã có giải</p>
           <div className="flex flex-wrap gap-1.5">
-            {configured.map((x) => (
+            {configured.map((d) => (
               <button
-                key={x.key}
+                key={d.id}
                 type="button"
-                aria-pressed={x.key === activeKey}
+                aria-pressed={d.id === activeKey}
                 onClick={() => {
                   setConfirmClear(false);
-                  onSelectKey(x.key);
+                  onSelectKey(d.id);
                 }}
                 className={cn(
                   "inline-flex min-h-9 items-center rounded-full border px-3 text-xs font-semibold transition-colors",
-                  x.key === activeKey
+                  d.id === activeKey
                     ? "border-orange-300 bg-orange-50 text-orange-800"
                     : "border-border bg-card text-muted-foreground hover:border-orange-300 hover:text-foreground"
                 )}
               >
-                {x.distance.name} · {x.gender.label} · {drafts[x.key].length} hạng
+                {d.name} · {drafts[d.id].length} hạng
               </button>
             ))}
           </div>
@@ -208,13 +175,14 @@ export default function PrizeEditor({
 
       <div className="mt-4 border-t border-border/70 pt-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-foreground">
-            {distance?.name} · {prizeGenderLabel(gender)}
-          </h3>
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-foreground">{distance?.name}</h3>
+            <p className="text-[11px] text-muted-foreground">Mỗi hạng áp dụng cho cả Nam và Nữ, cùng số tiền.</p>
+          </div>
           {editable && rows.length > 0 ? (
             confirmClear ? (
               <span className="inline-flex items-center gap-2 text-xs">
-                <span className="text-muted-foreground">Xóa toàn bộ giải của nhóm này?</span>
+                <span className="text-muted-foreground">Xóa toàn bộ giải của cự ly này?</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -239,7 +207,7 @@ export default function PrizeEditor({
                 onClick={() => setConfirmClear(true)}
                 className="min-h-9 rounded-lg px-2 text-xs font-semibold text-red-700 hover:bg-red-50"
               >
-                Xóa giải của nhóm này
+                Xóa giải của cự ly này
               </button>
             )
           ) : null}
@@ -247,11 +215,11 @@ export default function PrizeEditor({
 
         {rows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border bg-muted/30 px-4 py-7 text-center">
-            <p className="text-sm font-semibold text-foreground">Nhóm này chưa có giải thưởng</p>
+            <p className="text-sm font-semibold text-foreground">Cự ly này chưa có giải thưởng</p>
             <p className="mt-1 text-xs text-muted-foreground">
               {editable
                 ? `Tạo sẵn Top 1–${DEFAULT_PRIZE_RANKS}, sau đó thêm Top ${DEFAULT_PRIZE_RANKS + 1}, Top ${DEFAULT_PRIZE_RANKS + 2}… nếu cần.`
-                : "BTC không đặt giải cho nhóm này."}
+                : "BTC không đặt giải cho cự ly này."}
             </p>
             {editable ? (
               <button
@@ -264,20 +232,34 @@ export default function PrizeEditor({
             ) : null}
           </div>
         ) : (
-          <ol className="space-y-3">
-            {rows.map((row, i) => (
-              <PrizeRow
-                key={`${activeKey}-${row.rank}`}
-                idPrefix={`prize-${i}`}
-                row={row}
-                editable={editable}
-                showErrors={showErrors}
-                isLast={i === rows.length - 1}
-                onChange={(patch) => updateRow(i, patch)}
-                onRemove={() => setRows(rows.slice(0, -1))}
-              />
-            ))}
-          </ol>
+          <>
+            {missingAmountRanks.length > 0 ? (
+              <div
+                role="status"
+                className="mb-3 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>
+                  Đã có hạng có tiền thưởng nên mọi hạng đều phải có tiền. Hãy nhập tiền cho{" "}
+                  {missingAmountRanks.map((r) => `Top ${r}`).join(", ")}, hoặc xóa tiền ở mọi hạng nếu chỉ trao hiện vật.
+                </span>
+              </div>
+            ) : null}
+            <ol className="space-y-3">
+              {rows.map((row, i) => (
+                <PrizeRow
+                  key={`${activeKey}-${row.rank}`}
+                  idPrefix={`prize-${i}`}
+                  row={row}
+                  editable={editable}
+                  errors={showErrors ? rowErrors[i] : {}}
+                  isLast={i === rows.length - 1}
+                  onChange={(patch) => updateRow(i, patch)}
+                  onRemove={() => setRows(rows.slice(0, -1))}
+                />
+              ))}
+            </ol>
+          </>
         )}
 
         {editable && rows.length > 0 && rows.length < MAX_PRIZE_RANK ? (
@@ -304,7 +286,8 @@ function Header() {
         </h2>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-        Đặt giải theo cự ly và giới tính, xếp hạng theo thời gian chip. Khi công bố kết quả, VĐV trúng giải có tiền
+        Đặt giải theo cự ly, xếp hạng theo thời gian chip. Mỗi hạng có giải riêng cho Nam và Nữ với cùng số
+        tiền. Nếu một hạng có tiền thưởng thì mọi hạng của cự ly đó đều phải có tiền. Khi công bố kết quả, VĐV trúng giải có tiền
         thưởng sẽ nhập số tài khoản để BTC chuyển; giải chỉ có hiện vật được coi là đã trao tại lễ bế mạc.
       </p>
     </div>
@@ -315,7 +298,7 @@ function PrizeRow({
   idPrefix,
   row,
   editable,
-  showErrors,
+  errors,
   isLast,
   onChange,
   onRemove,
@@ -323,12 +306,12 @@ function PrizeRow({
   idPrefix: string;
   row: PrizeDraftRow;
   editable: boolean;
-  showErrors: boolean;
+  /** Lỗi của dòng (rỗng khi chưa bấm Lưu). */
+  errors: PrizeRowErrors;
   isLast: boolean;
   onChange: (patch: Partial<PrizeDraftRow>) => void;
   onRemove: () => void;
 }) {
-  const errors = showErrors ? validatePrizeRow(row) : {};
   const titleId = `${idPrefix}-title`;
   const amountId = `${idPrefix}-amount`;
   const rewardId = `${idPrefix}-reward`;
@@ -408,7 +391,7 @@ function PrizeRow({
             </p>
           ) : (
             <p id={`${amountId}-hint`} className="text-[11px] text-muted-foreground">
-              Để trống nếu chỉ có hiện vật.
+              Để trống ở mọi hạng nếu chỉ trao hiện vật.
             </p>
           )}
         </div>
