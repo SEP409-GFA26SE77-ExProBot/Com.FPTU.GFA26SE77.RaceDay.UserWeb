@@ -15,10 +15,9 @@ export type RaceKit = {
 
 export type RaceKitImageKind = "shirt" | "size-chart" | "bib";
 
-export type PresignedUpload = {
-  uploadUrl: string;
+export type StoredUpload = {
+  fileName: string;
   fileUrl: string;
-  key: string;
   contentType: string;
-  expiresAtUtc: string;
+  sizeBytes: number;
 };
