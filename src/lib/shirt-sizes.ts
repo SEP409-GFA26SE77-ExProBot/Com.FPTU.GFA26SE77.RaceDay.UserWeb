@@ -1,4 +1,9 @@
-import type { ShirtSize } from "@/dto/race-kit.dto";
+export type ShirtSize = {
+  size: string;
+  chestWidth: number;
+  shirtLength: number;
+  sleeveLength: number;
+};
 
 // Each supplied unisex measurement spans 1 cm either side of its midpoint.
 export const unisexSizes: ShirtSize[] = [

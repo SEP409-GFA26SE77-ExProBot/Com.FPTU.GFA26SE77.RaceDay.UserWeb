@@ -34,6 +34,7 @@ import { mediaDisplayUrl } from "@/lib/media-url";
 import { toastError } from "@/lib/toast";
 import EventDashboard from "@/components/dashboard/EventDashboard";
 import RegistrationApprovalsPanel from "@/components/organizer/RegistrationApprovalsPanel";
+import RaceKitSummary from "@/components/organizer/RaceKitSummary";
 import { Button } from "@/components/ui/button";
 
 const DEFAULT_GRADIENT =
@@ -284,6 +285,8 @@ function MyEventDetailContent() {
           </Button> : null;
         } : undefined} />
       )}
+
+      {tab === "overview" && <RaceKitSummary eventId={eventId} />}
 
       {tab === "approvals" && (
         <RegistrationApprovalsPanel
