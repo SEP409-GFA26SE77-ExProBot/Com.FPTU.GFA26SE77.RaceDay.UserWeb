@@ -1,6 +1,7 @@
 import api from "@/config/axios";
 import { getApiErrorMessage } from "@/lib/error";
-import type { PresignedUpload, RaceKit, RaceKitImageKind } from "@/dto/race-kit.dto";
+import { resolveStoredFileUrl } from "@/lib/media-url";
+import type { RaceKit, RaceKitImageKind, StoredUpload } from "@/dto/race-kit.dto";
 
 export const RACE_KIT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const RACE_KIT_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -24,8 +25,8 @@ export function saveRaceKit(eventId: string, data: RaceKit) {
   return api.put<RaceKit, RaceKit>(path(eventId), data);
 }
 
-/** Lỗi khi xin URL tải ảnh: đổi mã HTTP trống thành câu dễ hiểu thay cho "Request failed with status code …". */
-function uploadTicketErrorMessage(err: unknown): string {
+/** Đổi lỗi HTTP không có nội dung thành câu dễ hiểu thay cho "Request failed with status code …". */
+function uploadErrorMessage(err: unknown): string {
   const status = (err as { response?: { status?: number } })?.response?.status;
   switch (status) {
     case 404:
@@ -40,16 +41,16 @@ function uploadTicketErrorMessage(err: unknown): string {
       return "Bạn thao tác quá nhanh. Vui lòng đợi một chút rồi thử lại.";
   }
   if (!status) return "Không kết nối được máy chủ. Vui lòng kiểm tra mạng rồi thử lại.";
-  if (status >= 500) return "Máy chủ đang gặp sự cố khi chuẩn bị tải ảnh. Vui lòng thử lại sau.";
+  if (status >= 500) return "Máy chủ gặp sự cố khi lưu ảnh. Vui lòng thử lại sau.";
   const message = getApiErrorMessage(err, "");
   return message && !/^Request failed with status code/i.test(message)
     ? message
-    : "Không thể chuẩn bị tải ảnh. Vui lòng thử lại.";
+    : "Không thể tải ảnh. Vui lòng thử lại.";
 }
 
 /**
- * Tải ảnh race-kit thẳng lên Cloudflare R2: API chỉ cấp presigned URL,
- * file đi từ trình duyệt tới R2 và chỉ fileUrl được lưu vào DB.
+ * Tải ảnh race-kit qua API (giống luồng ảnh Photographer): API nhận file,
+ * đẩy lên Cloudflare R2 và trả fileUrl; chỉ URL được lưu vào DB khi bấm Lưu.
  */
 export async function uploadRaceKitImage(
   eventId: string,
@@ -62,29 +63,19 @@ export async function uploadRaceKitImage(
   if (file.size > RACE_KIT_IMAGE_MAX_BYTES) {
     throw new Error("Ảnh phải nhỏ hơn hoặc bằng 10 MB.");
   }
-  let ticket: PresignedUpload;
+  const form = new FormData();
+  form.append("file", file);
+  form.append("kind", kind);
+  let stored: StoredUpload;
   try {
-    ticket = await api.post<PresignedUpload, PresignedUpload>(
-      `${path(eventId)}/upload-url`,
-      { kind, fileName: file.name, contentType: file.type, sizeBytes: file.size }
+    stored = await api.post<StoredUpload, StoredUpload>(
+      `${path(eventId)}/images`,
+      form,
+      { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 }
     );
   } catch (err) {
-    throw new Error(uploadTicketErrorMessage(err));
+    throw new Error(uploadErrorMessage(err));
   }
-  let response: Response;
-  try {
-    response = await fetch(ticket.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": ticket.contentType },
-      body: file,
-    });
-  } catch {
-    throw new Error("Không tải được ảnh lên kho lưu trữ. Vui lòng kiểm tra mạng rồi thử lại.");
-  }
-  if (!response.ok) {
-    throw new Error(response.status === 403
-      ? "Liên kết tải ảnh đã hết hạn hoặc không hợp lệ. Vui lòng chọn lại ảnh."
-      : "Kho lưu trữ ảnh từ chối tải lên. Vui lòng thử lại.");
-  }
-  return ticket.fileUrl;
+  if (!stored?.fileUrl) throw new Error("Máy chủ không trả về đường dẫn ảnh. Vui lòng thử lại.");
+  return resolveStoredFileUrl(stored.fileUrl);
 }
