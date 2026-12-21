@@ -25,13 +25,26 @@ export function imageId(link: string) {
   return path.toLowerCase();
 }
 
+const storageBase = process.env.NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL?.trim();
+
 export function isUploadPath(value: string) {
-  return evidencePath.test(value);
+  if (!storageBase || typeof value !== "string" || !/^https:\/\//i.test(value) ||
+      /[\\?#\s]|%2f|%5c/i.test(value)) return false;
+  try {
+    const base = new URL(storageBase);
+    const url = new URL(value);
+    const prefix = base.pathname.replace(/\/+$/, "") + "/prize-evidence/";
+    return url.origin === base.origin && !url.username && !url.password &&
+      url.pathname.startsWith(prefix) && !url.pathname.endsWith("/");
+  } catch {
+    return false;
+  }
 }
 
 export type RefreshEvidence = (signal: AbortSignal) => Promise<PrizeEvidenceLinks | null | undefined>;
 
 const messages: Record<string, string> = {
+  EVIDENCE_STORAGE_UNAVAILABLE: "Kho lưu trữ ảnh tạm thời không khả dụng. Vui lòng thử lại.",
   PAYMENT_EVIDENCE_REQUIRED: "Vui lòng đính kèm ảnh chuyển khoản.",
   RECEIPT_EVIDENCE_REQUIRED: "Vui lòng đính kèm ảnh nhận tiền.",
   INVALID_EVIDENCE: "Ảnh minh chứng không hợp lệ hoặc đã được sử dụng. Vui lòng chọn ảnh khác.",
@@ -49,7 +62,9 @@ export function evidenceError(error: unknown) {
   const response = (error as { response?: { status?: number; data?: { code?: string } } })?.response;
   const status = response?.status;
   const code = response?.data?.code ?? "";
-  const fallback = status === 403 ? messages.PRIZE_ACCESS_DENIED
+  const fallback = status === 503 ? messages.EVIDENCE_STORAGE_UNAVAILABLE
+    : status === 401 ? "Vui lòng đăng nhập lại để tiếp tục."
+    : status === 403 ? messages.PRIZE_ACCESS_DENIED
     : status === 404 ? messages.PRIZE_AWARD_NOT_FOUND
     : status === 409 ? messages.CONCURRENT_PRIZE_UPDATE
     : "Không thể gửi minh chứng. Vui lòng kiểm tra kết nối và thử lại.";

@@ -4,11 +4,14 @@ import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 
+const base = "https://storage.test/assets/";
+const publicLink = base + "prize-evidence/Proof-01.png";
+
 function load(path, imports) {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText, { exports, FormData, require: (key) => imports[key] });
+  }).outputText, { exports, FormData, URL, process: { env: { NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL: base } }, require: (key) => imports[key] });
   return exports;
 }
 
@@ -48,7 +51,7 @@ test("BTC retries only failed upload and sends raw URLs using award ID, then rec
   const files = [image(), image()];
   let uploads = 0;
   let confirms = 0;
-  const other = path.slice(0, -1) + "b";
+  const other = publicLink + ".webp";
   const dto = { status: "paid", paymentEvidenceLinks: [fresh] };
   const api = setup({ post(url, body, config) {
     if (body instanceof FormData) {
@@ -58,11 +61,11 @@ test("BTC retries only failed upload and sends raw URLs using award ID, then rec
       assert.equal(body.has("registrationId"), false);
       assert.equal(body.getAll("file").length, 1);
       if (++uploads === 2) throw new Error("network");
-      return { fileUrl: uploads === 1 ? path : other };
+      return { fileUrl: uploads === 1 ? publicLink : other };
     }
     confirms++;
     assert.equal(url, "api/v1/event/organizer/event/prize-awards/award/confirm-paid");
-    assert.deepEqual([...body.evidenceLinks], [path, other]);
+    assert.deepEqual([...body.evidenceLinks], [publicLink, other]);
     if (confirms === 1) throw new Error("failed confirmation");
     return dto;
   } });
@@ -87,10 +90,10 @@ test("runner upload uses registration ID and correct purpose, dispute may omit i
         assert.equal(config.params.purpose, target.purpose);
         assert.equal(body.get("registrationId"), "reg");
         assert.equal(body.has("awardId"), false);
-        return { fileUrl: path };
+        return { fileUrl: publicLink };
       }
       assert.equal(url, "api/v1/event/registrations/reg/prize/" + (target === receipt ? "received" : "not-received"));
-      assert.deepEqual([...body.evidenceLinks], files.length ? [path] : []);
+      assert.deepEqual([...body.evidenceLinks], files.length ? [publicLink] : []);
       confirmed = true;
     } });
     await api.submitEvidence(target, files, "", signal, change(files), (evidenceLinks) =>
@@ -107,6 +110,44 @@ test("reject external, unsigned and unrelated image paths, reject ticketed uploa
   }
   assert.equal(count, 0);
   await assert.rejects(api.uploadPrizeEvidence(payment, image().file, signal));
+});
+
+test("mixed gallery only sends ticketed relative paths to authenticated Axios", async () => {
+  const reads = [];
+  const api = setup({ get(url) {
+    reads.push(url);
+    return new Blob(["test"], { type: "image/png" });
+  } });
+  const read = (url) => api.readPrizeEvidence(url, "paymentEvidenceLinks", assert.fail, signal);
+  assert.equal(await read(publicLink), publicLink);
+  assert.ok(await read(link) instanceof Blob);
+  for (const url of [
+    publicLink.replace("https:", "http:"), publicLink.replace(".test", ".test.evil"),
+    publicLink.replace("/assets", ""), publicLink.replace("evidence/", "evidence-other/"),
+    publicLink.replace("Proof", "../Proof"), publicLink.replace("storage", "user@storage"),
+    publicLink + "?ticket=x", publicLink + "#x", base + "prize-evidence/",
+    "javascript:alert(1)", "data:image/png;base64,AA", undefined,
+  ]) await assert.rejects(read(url));
+  assert.deepEqual(reads, [link.slice(1)]);
+});
+
+test("stale upload is cleared, 503 preserves the file and valid sibling for manual retry", async () => {
+  const files = [{ ...image(), url: publicLink }, { ...image(), url: path }];
+  const original = files[1].file;
+  const failure = { response: { status: 503 } };
+  let uploads = 0;
+  const api = setup({ post(_, body) {
+    assert.equal(body.get("file"), original);
+    if (++uploads === 1) throw failure;
+    return { fileUrl: publicLink + ".jpg" };
+  } });
+  const send = (confirm) => api.submitEvidence(receipt, files, "", signal, change(files), confirm);
+  await assert.rejects(send(assert.fail), (error) => error === failure);
+  assert.equal(files[1].url, undefined);
+  assert.equal(files[1].file, original);
+  assert.equal(lib.evidenceError(failure).message, "Kho lưu trữ ảnh tạm thời không khả dụng. Vui lòng thử lại.");
+  await send((links) => assert.deepEqual([...links], [publicLink, publicLink + ".jpg"]));
+  assert.equal(uploads, 2);
 });
 
 test("403 looks up same image and group, renews once, never retries removed images", async () => {
@@ -140,7 +181,7 @@ test("409 refetches, invalid evidence requires replacement, non-JSON errors are 
 
 test("cancellation and rejected images prevent confirmation", async () => {
   const controller = new AbortController();
-  const api = setup({ post() { controller.abort(); return { fileUrl: path }; } });
+  const api = setup({ post() { controller.abort(); return { fileUrl: publicLink }; } });
   const files = [image()];
   let confirmations = 0;
   const confirm = () => { confirmations++; };
@@ -152,7 +193,7 @@ test("cancellation and rejected images prevent confirmation", async () => {
 
 test("updating bank details preserves all evidence from the response", async () => {
   const account = { bankName: "Bank", accountNumber: "0123", accountHolder: "Runner" };
-  const dto = { paymentEvidenceLinks: [link], receiptEvidenceLinks: [], disputeEvidenceLinks: [fresh] };
+  const dto = { paymentEvidenceLinks: [publicLink, link], receiptEvidenceLinks: [], disputeEvidenceLinks: [fresh] };
   const api = setup({ put(url, body) {
     assert.equal(url, "api/v1/event/registrations/reg/prize/bank-account");
     assert.deepEqual(body, account);

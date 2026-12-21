@@ -30,7 +30,7 @@ const actions = {
   },
   "prize-receipt": {
     title: "Xác nhận đã nhận tiền thưởng",
-    description: "Vui lòng đính kèm ảnh thông báo hoặc lịch sử giao dịch nhận tiền để xác nhận đã nhận thưởng. Bạn có thể che thông tin ngân hàng không liên quan trước khi chọn ảnh.",
+    description: "Vui lòng đính kèm ảnh thông báo hoặc lịch sử giao dịch nhận tiền để xác nhận đã nhận thưởng.",
     button: "Xác nhận đã nhận tiền",
   },
   "prize-dispute": {
@@ -140,8 +140,11 @@ export function PrizeEvidenceDialog({ target, children, onClose, onConfirm, onRe
         )}
         <div className="space-y-2">
           <Label htmlFor={id}>Ảnh minh chứng {optional ? "(tùy chọn)" : "(bắt buộc)"} · {files.length}/5</Label>
+          <p id={id + "-privacy"} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+            Ảnh minh chứng được lưu bằng đường dẫn công khai. Vui lòng che thông tin ngân hàng và dữ liệu cá nhân không cần thiết trước khi tải lên.
+          </p>
           <Input id={id} type="file" multiple accept={imageTypes.join(",")} disabled={busy || files.length >= maxFiles}
-            className="h-11 cursor-pointer py-2" aria-describedby={id + "-help"}
+            className="h-11 cursor-pointer py-2" aria-describedby={id + "-privacy " + id + "-help"}
             onChange={(e) => {
               select(Array.from(e.currentTarget.files ?? []));
               e.currentTarget.value = "";

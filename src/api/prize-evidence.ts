@@ -45,12 +45,11 @@ export async function submitEvidence(
   const links: string[] = [];
   for (const item of files) {
     signal.throwIfAborted();
-    if (item.url) {
-      if (!isUploadPath(item.url)) throw new Error("Invalid evidence");
+    if (item.url && isUploadPath(item.url)) {
       links.push(item.url);
       continue;
     }
-    change(item.file, { uploading: true, error: undefined });
+    change(item.file, { uploading: true, error: undefined, url: undefined });
     const url = await uploadPrizeEvidence(target, item.file, signal);
     change(item.file, { uploading: false, url });
     links.push(url);
@@ -69,6 +68,7 @@ async function readImage(link: string, signal: AbortSignal) {
 export async function readPrizeEvidence(
   link: string, group: keyof PrizeEvidenceLinks, refresh: RefreshEvidence, signal: AbortSignal
 ) {
+  if (isUploadPath(link)) return link;
   try {
     return await readImage(link, signal);
   } catch (error) {

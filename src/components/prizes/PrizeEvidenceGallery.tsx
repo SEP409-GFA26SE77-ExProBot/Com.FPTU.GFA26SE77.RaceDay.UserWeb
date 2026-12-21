@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { PrizeEvidenceLinks } from "@/dto/prize.dto";
 import { readPrizeEvidence } from "@/api/prize-evidence";
-import { imageId, type RefreshEvidence } from "@/lib/prize-evidence";
+import { imageId, isUploadPath, type RefreshEvidence } from "@/lib/prize-evidence";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -31,10 +31,10 @@ function Viewer({ group, links, refresh }: Album) {
     const renew: RefreshEvidence = (signal) => request ??= refresh(signal);
     links.forEach(async (link, position) => {
       try {
-        const blob = await readPrizeEvidence(link, group, renew, controller.signal);
+        const image = await readPrizeEvidence(link, group, renew, controller.signal);
         if (controller.signal.aborted) return;
-        const url = URL.createObjectURL(blob);
-        urls.push(url);
+        const url = typeof image === "string" ? image : URL.createObjectURL(image);
+        if (typeof image !== "string") urls.push(url);
         setImages((prev) => ({ ...prev, [position]: url }));
       } catch {
         if (!controller.signal.aborted) setImages((prev) => ({ ...prev, [position]: null }));
@@ -65,7 +65,7 @@ function Viewer({ group, links, refresh }: Album) {
         {src ? (
           <button type="button" className="max-h-[58dvh] w-full overflow-auto" aria-label={zoom ? "Thu nhỏ" : "Phóng to"}
             onClick={() => setZoom(!zoom)}>
-            <Image unoptimized src={src} alt={alt} width={1200} height={1200}
+            <Image key={src} unoptimized referrerPolicy="no-referrer" src={src} alt={alt} width={1200} height={1200}
               className={zoom ? "h-auto w-[200%] max-w-none cursor-zoom-out" : "max-h-[58dvh] w-full cursor-zoom-in object-contain"}
               onError={() => setImages((prev) => ({ ...prev, [index]: null }))} />
           </button>
@@ -84,7 +84,7 @@ function Viewer({ group, links, refresh }: Album) {
           <button key={i} type="button" aria-label={"Ảnh " + (i + 1)} aria-pressed={i === index}
             className="size-14 overflow-hidden rounded-lg border aria-pressed:ring-2 aria-pressed:ring-orange-600"
             onClick={() => select(i)}>
-            {images[i] ? <Image unoptimized width={56} height={56} className="size-full object-cover" src={images[i]} alt="" /> : i + 1}
+            {images[i] ? <Image unoptimized referrerPolicy="no-referrer" width={56} height={56} className="size-full object-cover" src={images[i]} alt="" /> : i + 1}
           </button>
         ))}
       </div>
@@ -114,7 +114,7 @@ export function PrizeEvidenceGallery({ prize, refresh }: {
   return (
     <div className="flex flex-wrap gap-x-2">
       {(Object.keys(groups) as Group[]).map((group) => {
-        const links = (prize[group] ?? []).filter(imageId);
+        const links = (prize[group] ?? []).filter((link) => isUploadPath(link) || imageId(link));
         if (!links.length) return group === "paymentEvidenceLinks" && prize.status === "paid"
           ? <p key={group} className="text-xs">Chưa có ảnh minh chứng chuyển khoản</p> : null;
         return (
