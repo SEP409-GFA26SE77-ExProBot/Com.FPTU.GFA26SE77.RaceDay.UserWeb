@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { submitEvidence, type EvidenceFile } from "@/api/prize-evidence";
-import { evidenceError, fileError, imageTypes, maxFiles, type EvidenceTarget } from "@/lib/prize-evidence";
+import { evidenceError, fileError, imageTypes, isUploadPath, maxFiles, type EvidenceTarget } from "@/lib/prize-evidence";
 import { toastError } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -84,6 +84,12 @@ export function PrizeEvidenceDialog({ target, children, onClose, onConfirm, onRe
 
   async function send() {
     if (disabled || active.current) return;
+    if (files.some((item) => !item.file || (item.url && !isUploadPath(item.url)))) {
+      setFiles(files.filter((item) => item.file).map((item) =>
+        item.url && !isUploadPath(item.url) ? { file: item.file } : item));
+      setError("Liên kết cũ đã bị loại bỏ. Hãy chọn lại ảnh còn thiếu và gửi lại để tải ảnh lên kho riêng tư.");
+      return;
+    }
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
@@ -141,7 +147,7 @@ export function PrizeEvidenceDialog({ target, children, onClose, onConfirm, onRe
         <div className="space-y-2">
           <Label htmlFor={id}>Ảnh minh chứng {optional ? "(tùy chọn)" : "(bắt buộc)"} · {files.length}/5</Label>
           <p id={id + "-privacy"} className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-            Ảnh minh chứng được lưu bằng đường dẫn công khai. Vui lòng che thông tin ngân hàng và dữ liệu cá nhân không cần thiết trước khi tải lên.
+            Ảnh minh chứng được lưu riêng tư. Vui lòng che thông tin ngân hàng và dữ liệu cá nhân không cần thiết trước khi tải lên.
           </p>
           <Input id={id} type="file" multiple accept={imageTypes.join(",")} disabled={busy || files.length >= maxFiles}
             className="h-11 cursor-pointer py-2" aria-describedby={id + "-privacy " + id + "-help"}
@@ -151,7 +157,7 @@ export function PrizeEvidenceDialog({ target, children, onClose, onConfirm, onRe
             }} />
           <p className="text-xs text-muted-foreground" id={id + "-help"}>JPG, JPEG, PNG hoặc WEBP · Tối đa 5 MB mỗi ảnh.</p>
           <ul className="space-y-2" aria-live="polite">
-            {files.map((item, index) => (
+            {files.filter((item) => item.file).map((item, index) => (
               <li key={index} className="flex items-center gap-2 rounded-xl border p-2">
                 <Preview file={item.file} />
                 <div className="min-w-0 flex-1 text-xs">

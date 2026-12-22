@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getRegistrationById } from "@/api/events";
+import { getMyRegistrations, getRegistrationById } from "@/api/events";
 import { PrizeEvidenceDialog } from "@/components/prizes/PrizeEvidenceDialog";
 import { PrizeEvidenceGallery } from "@/components/prizes/PrizeEvidenceGallery";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,7 @@ function Award({ reg, onChanged }: {
   const prize = reg.prize;
   const [bankOpen, setBankOpen] = useState(false);
   const [purpose, setPurpose] = useState<"prize-receipt" | "prize-dispute" | null>(null);
+  const [sync, setSync] = useState<"loading" | "failed" | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -75,17 +76,28 @@ function Award({ reg, onChanged }: {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    void getRegistrationById(reg.id, controller.signal).then((detail) => {
-      if (!controller.signal.aborted) onChanged({ prize: detail.prize });
-    }).catch(() => {
-      if (!controller.signal.aborted) toastError("Không tải được trạng thái mới. Vui lòng tải lại vé.");
-    });
+    setSync("loading");
+    void Promise.allSettled([getRegistrationById(reg.id, controller.signal), getMyRegistrations()])
+      .then(([detail, mine]) => {
+        if (controller.signal.aborted) return;
+        const current = detail.status === "fulfilled" ? detail.value :
+          mine.status === "fulfilled" ? mine.value.find((item) => item.id === reg.id) : null;
+        if (current) {
+          onChanged({ prize: current.prize });
+          setSync(null);
+        } else {
+          setSync("failed");
+          toastError("Không tải được trạng thái mới. Vui lòng tải lại vé.");
+        }
+      });
   }
 
   const gallery = amount > 0 && (
     <PrizeEvidenceGallery prize={prize} refresh={async (signal) => {
       const next = (await getRegistrationById(reg.id, signal)).prize;
-      return next?.awardId === prize.awardId ? next : null;
+      if (signal.aborted || next?.awardId !== prize.awardId) return null;
+      onChanged({ prize: next });
+      return next;
     }} />
   );
 
@@ -135,7 +147,11 @@ function Award({ reg, onChanged }: {
           ) : null}
 
           {gallery}
-          {prize.canSubmitBankAccount || canReceive || canReport ? (
+          {sync ? (
+            <Button type="button" variant="outline" disabled={sync === "loading"} onClick={refresh}>
+              {sync === "loading" ? "Đang cập nhật…" : "Tải lại trạng thái"}
+            </Button>
+          ) : prize.canSubmitBankAccount || canReceive || canReport ? (
             <div className="flex flex-wrap gap-2 pt-1.5">
               {prize.canSubmitBankAccount ? (
                 <button
@@ -180,8 +196,10 @@ function Award({ reg, onChanged }: {
         onOpenChange={setBankOpen}
         regId={reg.id}
         prize={prize}
+        onConflict={refresh}
         onSaved={(next) => {
           update(next);
+          refresh();
           setBankOpen(false);
         }}
       />
@@ -239,12 +257,14 @@ function BankAccountDialog({
   onOpenChange,
   regId,
   prize,
+  onConflict,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   regId: string;
   prize: RegistrationPrizeDto;
+  onConflict: () => void;
   onSaved: (next: RegistrationPrizeDto) => void;
 }) {
   const [banks, setBanks] = useState<BankOption[]>([]);
@@ -348,6 +368,12 @@ function BankAccountDialog({
       toastSuccess("Đã gửi số tài khoản cho BTC.");
       onSaved(next);
     } catch (err) {
+      if ((err as { response?: { status?: number } })?.response?.status === 409) {
+        onOpenChange(false);
+        onConflict();
+        toastError("Trạng thái giải thưởng đã thay đổi.");
+        return;
+      }
       setError(getApiErrorMessage(err, "Không lưu được số tài khoản. Vui lòng thử lại."));
     } finally {
       setSaving(false);

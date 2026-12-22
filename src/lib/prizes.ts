@@ -191,6 +191,11 @@ export function totalPrizeAmount(prizes: Array<{ amount: number }>): number {
 
 type Tone = "amber" | "sky" | "red" | "emerald" | "muted";
 
+export function canConfirmFirstPayment(award: OrganizerPrizeAwardDto): boolean {
+  return award.status === "notified" && award.canConfirmPaid && award.amount > 0 &&
+    !award.paidAtUtc && !award.notReceivedCount;
+}
+
 /** Nhãn cho BTC (trang Trao giải). */
 export const ORGANIZER_AWARD_STATUS: Record<OrganizerPrizeAwardDto["status"], { label: string; tone: Tone }> = {
   notified: { label: "Chờ chuyển tiền", tone: "amber" },

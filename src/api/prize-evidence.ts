@@ -2,7 +2,7 @@ import api from "@/config/axios";
 import type { StoredUpload } from "@/api/organizer";
 import type { PrizeEvidenceLinks } from "@/dto/prize.dto";
 import {
-  fileError, imageId, imageTypes, isUploadPath, maxFiles,
+  fileError, imageId, imageTypes, isPublicImage, signedImage, isUploadPath, maxFiles,
   type EvidenceTarget, type RefreshEvidence,
 } from "@/lib/prize-evidence";
 
@@ -68,7 +68,7 @@ async function readImage(link: string, signal: AbortSignal) {
 export async function readPrizeEvidence(
   link: string, group: keyof PrizeEvidenceLinks, refresh: RefreshEvidence, signal: AbortSignal
 ) {
-  if (isUploadPath(link)) return link;
+  if (isPublicImage(link) || signedImage(link)) return link;
   try {
     return await readImage(link, signal);
   } catch (error) {
@@ -78,4 +78,16 @@ export async function readPrizeEvidence(
     if (!replacement || replacement === link) throw error;
     return readImage(replacement, signal);
   }
+}
+
+export async function renewSignedImage(
+  link: string, group: keyof PrizeEvidenceLinks, refresh: RefreshEvidence, signal: AbortSignal
+) {
+  const current = signedImage(link);
+  if (!current) return null;
+  const fresh = await refresh(signal);
+  return fresh?.[group]?.find((value) => {
+    const next = signedImage(value);
+    return next?.path === current.path && next.expires > Date.now() && value !== link;
+  }) ?? null;
 }
