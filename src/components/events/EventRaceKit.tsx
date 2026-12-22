@@ -7,7 +7,6 @@ import { getPublicRaceKit } from "@/api/race-kit";
 import type { RaceKit } from "@/dto/race-kit.dto";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 
@@ -75,10 +74,7 @@ export default function EventRaceKit({ eventId }: { eventId: string }) {
         <div role="status" className="space-y-3">
           <span className="sr-only">Đang tải thông tin áo và BIB…</span>
           <Skeleton className="h-5 w-1/2" />
-          <div className="grid grid-cols-2 gap-3">
-            <Skeleton className="aspect-square sm:aspect-[4/3]" />
-            <Skeleton className="aspect-square sm:aspect-[4/3]" />
-          </div>
+          <Skeleton className="aspect-[16/10]" />
         </div>
       ) : !shirt && !bib ? (
         <p className="rounded-xl border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
@@ -89,39 +85,14 @@ export default function EventRaceKit({ eventId }: { eventId: string }) {
           {shirt ? (
             <div className="space-y-4">
               <DesignTitle kind="Mẫu áo" name={shirt.name} description={shirt.description} />
-              {(shirt.imageUrl || shirt.backImageUrl) && (
-                <div className="grid grid-cols-2 gap-3">
-                  {shirt.imageUrl && <DesignPhoto url={shirt.imageUrl} side="Mặt trước" name={shirt.name} />}
-                  {shirt.backImageUrl && <DesignPhoto url={shirt.backImageUrl} side="Mặt sau" name={shirt.name} />}
-                </div>
+              {shirt.imageUrl && (
+                <DesignPhoto url={shirt.imageUrl} side="Mặt trước và mặt sau" name={shirt.name} wide />
               )}
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-foreground">Bảng size áo (cm)</h3>
-                {shirt.availableSizes?.length ? (
-                  <div className="overflow-hidden rounded-xl border border-border">
-                    <Table aria-label="Số đo áo theo size, đơn vị cm" className="text-center">
-                      <TableHeader className="bg-muted/50">
-                        <TableRow>
-                          {["Size", "Ngang ngực", "Dài áo", "Dài tay"].map((title) => (
-                            <TableHead key={title} scope="col" className="whitespace-normal text-center font-semibold">
-                              {title}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {shirt.availableSizes.map((row) => (
-                          <TableRow key={row.size} className="tabular-nums">
-                            <th scope="row" className="p-2 font-semibold text-foreground">{row.size}</th>
-                            <TableCell>{row.chestWidth}</TableCell>
-                            <TableCell>{row.shirtLength}</TableCell>
-                            <TableCell>{row.sleeveLength}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                ) : <p className="text-sm text-muted-foreground">BTC chưa cập nhật bảng size áo.</p>}
+                <h3 className="text-sm font-semibold text-foreground">Bảng size áo</h3>
+                {shirt.sizeChartImageUrl
+                  ? <DesignPhoto url={shirt.sizeChartImageUrl} side="Bảng size áo" name={shirt.name} wide />
+                  : <p className="text-sm text-muted-foreground">BTC chưa cập nhật bảng size áo.</p>}
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">BTC chưa công bố mẫu áo cho giải này.</p>}

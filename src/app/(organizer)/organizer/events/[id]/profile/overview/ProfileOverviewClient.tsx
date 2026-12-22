@@ -15,10 +15,13 @@ import {
   Map,
   Route,
   ScrollText,
+  Shirt,
 } from "lucide-react";
 import { getEventById } from "@/api/events";
+import { getRaceKit } from "@/api/race-kit";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import type { RaceEventDto } from "@/dto/event.dto";
+import type { RaceKit } from "@/dto/race-kit.dto";
 import { getApiErrorMessage } from "@/lib/error";
 import { PROFILE_DOC_TYPES } from "@/lib/event-profile-docs";
 import { getRaceDetails } from "@/lib/race-details";
@@ -36,12 +39,19 @@ export default function ProfileOverviewClient() {
   const params = useParams();
   const eventId = String(params?.id || "");
   const [event, setEvent] = useState<RaceEventDto | null>(null);
+  // null = chưa tải được (không chặn trang tổng hợp).
+  const [raceKit, setRaceKit] = useState<RaceKit | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!eventId) return;
     let cancelled = false;
+    getRaceKit(eventId)
+      .then((kit) => {
+        if (!cancelled) setRaceKit(kit);
+      })
+      .catch(() => undefined);
     (async () => {
       try {
         const data = await getEventById(eventId);
@@ -89,6 +99,11 @@ export default function ProfileOverviewClient() {
         event.organizer?.email &&
         !String(event.organizer.email).includes("pending-")
     );
+    const raceKitMissing = [
+      !raceKit?.shirt?.imageUrl && "ảnh áo",
+      !raceKit?.shirt?.sizeChartImageUrl && "bảng size",
+      !raceKit?.bib?.imageUrl && "ảnh BIB",
+    ].filter((x): x is string => Boolean(x));
     return [
       {
         id: "basic",
@@ -167,6 +182,18 @@ export default function ProfileOverviewClient() {
           : "Nội dung nhập tay — kiểm tra khớp tài liệu",
       },
       {
+        id: "race-kit",
+        label: "Áo và BIB",
+        href: `${base}/race-kit`,
+        icon: Shirt,
+        ok: raceKitMissing.length === 0,
+        hint: !raceKit
+          ? "Ảnh mẫu áo, bảng size và mẫu BIB"
+          : raceKitMissing.length === 0
+            ? "Đã có ảnh áo, bảng size và BIB"
+            : `Thiếu ${raceKitMissing.join(", ")}`,
+      },
+      {
         id: "supplies",
         label: "Vật phẩm tiếp tế",
         href: `${base}/supplies`,
@@ -175,7 +202,7 @@ export default function ProfileOverviewClient() {
         hint: "Tùy chọn — cấu hình điểm / vật phẩm tiếp tế",
       },
     ];
-  }, [event, eventId]);
+  }, [event, eventId, raceKit]);
 
   if (loading) {
     return (
@@ -201,7 +228,11 @@ export default function ProfileOverviewClient() {
   }
 
   const coreItems = items.filter(
-    (i) => i.id !== "supplies" && i.id !== "bib" && i.id !== "map"
+    (i) =>
+      i.id !== "supplies" &&
+      i.id !== "bib" &&
+      i.id !== "map" &&
+      i.id !== "race-kit"
   );
   const done = coreItems.filter((i) => i.ok).length;
 
