@@ -8,6 +8,8 @@ export type CheckInRequest = {
   eventId: string;
   bib?: string;
   qrPayload?: string;
+  outsideWindowReason?: string;
+  capturedAtUtc?: string;
 };
 
 export type CheckInResult = {
@@ -20,7 +22,36 @@ export type CheckInResult = {
   alreadyCheckedIn: boolean;
   distanceLabel?: string | null;
   distanceKm?: number | null;
+  requiresTicketClaim?: boolean;
+  kitCollectedAtUtc?: string | null;
 };
+
+export type CheckInPreview = CheckInListItem & {
+  eventId: string;
+  idNumber?: string | null;
+  canConfirmPresence?: boolean;
+  fromCache?: boolean;
+};
+
+export const KIT_OUTSIDE_WINDOW = "KIT_OUTSIDE_WINDOW";
+
+export class CheckInError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+    this.name = "CheckInError";
+  }
+}
+
+export async function previewCheckIn(body: CheckInRequest): Promise<CheckInPreview> {
+  return (await api.post(`${EVENT_API}/check-in/preview`, body)) as CheckInPreview;
+}
+
+export async function confirmKitCollected(eventId: string, registrationId: string, photo: Blob): Promise<{ kitCollectedAtUtc: string }> {
+  const form = new FormData();
+  form.append("file", photo, "kit-photo.jpg");
+  return (await api.post(`${EVENT_API}/check-in/${encodeURIComponent(registrationId)}/kit/photo`, form,
+    { params: { eventId }, headers: { "Content-Type": undefined } })) as { kitCollectedAtUtc: string };
+}
 
 export type StaffAssignmentDto = {
   eventId: string;
@@ -49,7 +80,9 @@ export async function checkInRegistration(
   try {
     return (await api.post(`${EVENT_API}/check-in`, body)) as CheckInResult;
   } catch (e) {
-    throw new Error(getApiErrorMessage(e, "Check-in thất bại."));
+    const code = (e as { response?: { data?: { code?: string } } }).response?.data?.code;
+    if (!((e as { response?: unknown }).response)) throw e;
+    throw new CheckInError(getApiErrorMessage(e, "Check-in thất bại."), code);
   }
 }
 
@@ -61,6 +94,8 @@ export type CheckInListItem = {
   raceStatus?: RaceStatus | null;
   checkedIn: boolean;
   checkedInAtUtc?: string | null;
+  kitCollectedAtUtc?: string | null;
+  requiresTicketClaim?: boolean;
   distanceLabel?: string | null;
   distanceKm?: number | null;
 };

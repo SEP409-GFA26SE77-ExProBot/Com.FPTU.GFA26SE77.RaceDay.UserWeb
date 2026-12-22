@@ -1,5 +1,6 @@
 import type {
   CheckInListItem,
+  CheckInPreview,
   CheckInResult,
   StaffAssignmentDto,
 } from "@/api/check-in";
@@ -17,6 +18,7 @@ export type PendingCheckIn = {
   distanceLabel?: string | null;
   createdAtUtc: string;
   qrPayload?: string;
+  error?: string;
 };
 
 function safeParse<T>(raw: string | null): T | null {
@@ -103,6 +105,10 @@ export function removePending(eventId: string, id: string) {
   );
 }
 
+export function markPendingFailed(eventId: string, id: string, error: string) {
+  writeQueue(eventId, readQueue(eventId).map((item) => item.id === id ? { ...item, error } : item));
+}
+
 /** Gộp trạng thái pending vào list để UI hiện “Đã check-in (chờ sync)”. */
 export function mergeListWithPending(
   list: CheckInListItem[],
@@ -117,7 +123,8 @@ export function mergeListWithPending(
       byReg.get(row.registrationId) ||
       byBib.get((row.bibNumber || "").trim().toLowerCase());
     if (!p) return row;
-    if (row.checkedIn) return row;
+    if (row.checkedIn && row.status !== "pending_sync") return row;
+    if (p.error) return { ...row, checkedIn: false, checkedInAtUtc: null, status: "confirmed" };
     return {
       ...row,
       checkedIn: true,
@@ -153,11 +160,11 @@ export function extractBibAndEventFromQr(raw: string): {
 /**
  * Check-in local khi mất mạng — cần đã cache list confirmed trước đó.
  */
-export function offlineCheckIn(opts: {
+export function previewOfflineCheckIn(opts: {
   eventId: string;
   bib?: string;
   qrPayload?: string;
-}): CheckInResult {
+}): CheckInPreview {
   const { eventId } = opts;
   let bib = opts.bib?.trim() || "";
   if (!bib && opts.qrPayload) {
@@ -178,6 +185,23 @@ export function offlineCheckIn(opts: {
       `Offline: không thấy BIB ${bib} trong cache. Cần tải list khi còn mạng trước.`
     );
   }
+
+  if (row.requiresTicketClaim) throw new Error("Vé nhận qua email cần kết nối mạng để check-in.");
+  if (row.status !== "confirmed" && row.status !== "pending_sync")
+    throw new Error("Chỉ VĐV đã được duyệt mới check-in được.");
+  const failed = readQueue(eventId).find((item) => item.registrationId === row.registrationId && item.error);
+  if (failed) throw new Error(`Máy chủ đã từ chối lượt check-in: ${failed.error}`);
+  return { ...row, eventId, fromCache: true, canConfirmPresence: true };
+}
+
+export function offlineCheckIn(opts: {
+  eventId: string;
+  bib?: string;
+  qrPayload?: string;
+}): CheckInResult {
+  const { eventId } = opts;
+  const row = previewOfflineCheckIn(opts);
+  const list = mergeListWithPending(readCachedCheckInList(eventId), eventId);
 
   const at = new Date().toISOString();
   if (row.checkedIn) {
