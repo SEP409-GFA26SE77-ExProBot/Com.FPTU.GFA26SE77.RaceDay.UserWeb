@@ -37,6 +37,7 @@ import {
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
+import KitPhotoButton from "@/components/runner/KitPhotoButton";
 import PageLoading from "@/components/ui/PageLoading";
 import CancelRefundPanel from "@/components/runner/CancelRefundPanel";
 import BibPreview from "@/components/runner/BibPreview";
@@ -516,6 +517,12 @@ export default function RegistrationDetailPage() {
           </div>
         </div>
         <div className="p-6 space-y-5">
+          {reg.kitCollectedAtUtc ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm">
+              <span>Đã nhận kit · {new Date(reg.kitCollectedAtUtc).toLocaleString("vi-VN")}</span>
+              {reg.hasKitPhoto ? <KitPhotoButton registrationId={reg.id} /> : null}
+            </div>
+          ) : null}
           {reg.bibNumber ? (
             <figure className="mx-auto w-full max-w-md">
               <BibPreview

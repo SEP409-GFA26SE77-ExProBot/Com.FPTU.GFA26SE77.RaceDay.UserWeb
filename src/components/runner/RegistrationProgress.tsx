@@ -5,6 +5,7 @@ import { Check, Loader2, PackageCheck, PackageX } from "lucide-react";
 import type { RegistrationDto } from "@/dto/event.dto";
 import { buildRaceProgress, canShowKitNotReceived } from "@/lib/race-progress";
 import { reportKitNotReceived } from "@/api/events";
+import KitPhotoButton from "@/components/runner/KitPhotoButton";
 import PrizeAwardPanel from "@/components/runner/PrizeAwardPanel";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -153,6 +154,7 @@ export default function RegistrationProgress({
         </div>
       ) : null}
 
+      {reg.hasKitPhoto ? <KitPhotoButton registrationId={reg.id} /> : null}
       <PrizeAwardPanel reg={reg} onChanged={onChanged} />
 
       <Dialog open={open} onOpenChange={(v) => !sending && setOpen(v)}>
