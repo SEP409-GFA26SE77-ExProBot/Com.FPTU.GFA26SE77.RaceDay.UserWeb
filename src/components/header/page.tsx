@@ -30,6 +30,7 @@ import {
   LayoutDashboard,
   Wallet,
 } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 
 
 interface NavLink {
@@ -180,9 +181,12 @@ export default function Header() {
           href="/"
           aria-label="RaceDay — Trang chủ"
           onClick={closeMenus}
-          className="flex min-h-11 shrink-0 items-center rounded-lg text-2xl font-extrabold italic tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg text-2xl font-extrabold italic tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
         >
-          Race<span className="text-brand">Day</span>
+          <BrandMark className="size-9 text-brand" />
+          <span>
+            Race<span className="text-brand">Day</span>
+          </span>
         </Link>
 
         <nav aria-label="Điều hướng chính" className="hidden h-full items-stretch gap-7 lg:flex">

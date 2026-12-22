@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import "./auth.css";
 
 export const metadata: Metadata = {
@@ -29,7 +30,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="auth-main">
         <header className="auth-topbar">
           <Link href="/" className="auth-brand" aria-label="RaceDay — Trang chủ">
-            Race<span>Day</span>
+            <BrandMark className="size-9 text-brand" />
+            <strong>
+              Race<span>Day</span>
+            </strong>
           </Link>
           <Link href="/" className="auth-home-btn" id="btn-auth-home">
             <ArrowLeft size={16} aria-hidden="true" />
