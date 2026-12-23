@@ -1,4 +1,5 @@
 "use client";
+import { useAuthStore } from "@/stores/auth-store";
 import { getAuthUser } from "@/stores/auth-store";
 
 import { useEffect, useMemo, useState } from "react";
@@ -41,6 +42,11 @@ type FilterKey =
   | "cancelled";
 
 export default function MyRegistrationsPage() {
+  const owner = useAuthStore((state) => state.user?.id);
+  return <AccountContent key={owner} />;
+}
+
+function AccountContent() {
   const [list, setList] = useState<RegistrationDto[]>([]);
   const [eventMap, setEventMap] = useState<Record<string, RaceEventDto | undefined>>({});
   const [ready, setReady] = useState(false);

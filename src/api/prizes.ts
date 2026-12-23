@@ -1,3 +1,4 @@
+import { validateEvidenceLinks } from "@/lib/prize-evidence";
 /** Giải thưởng (BTC cấu hình) và trao thưởng (VĐV nhập STK, BTC xác nhận chuyển). */
 import api from "@/config/axios";
 import { invalidateEventCache } from "@/api/events";
@@ -33,6 +34,7 @@ export async function submitPrizeBankAccount(
 export async function confirmPrizeReceived(
   registrationId: string, body: ConfirmPrizeEvidenceRequest, signal?: AbortSignal
 ): Promise<RegistrationPrizeDto> {
+  validateEvidenceLinks(body.evidenceLinks);
   return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/received`, body, { signal })) as RegistrationPrizeDto;
 }
 
@@ -42,6 +44,8 @@ export async function reportPrizeNotReceived(
   body: ReportPrizeNotReceivedRequest,
   signal?: AbortSignal
 ): Promise<RegistrationPrizeDto> {
+  validateEvidenceLinks(body.evidenceLinks ?? [], true);
+  if ((body.note?.length ?? 0) > 500) throw new Error("Invalid note");
   return (await api.post(`${EVENT_API}/registrations/${registrationId}/prize/not-received`, body, { signal })) as RegistrationPrizeDto;
 }
 
@@ -58,6 +62,7 @@ export async function listOrganizerPrizeAwards(eventId: string, signal?: AbortSi
 export async function confirmPrizePaid(
   eventId: string, awardId: string, body: ConfirmPrizeEvidenceRequest, signal?: AbortSignal
 ): Promise<OrganizerPrizeAwardDto> {
+  validateEvidenceLinks(body.evidenceLinks);
   return (await api.post(
     `${EVENT_API}/organizer/${eventId}/prize-awards/${awardId}/confirm-paid`, body, { signal }
   )) as OrganizerPrizeAwardDto;
