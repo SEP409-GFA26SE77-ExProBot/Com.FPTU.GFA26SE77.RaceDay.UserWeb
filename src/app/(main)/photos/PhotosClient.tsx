@@ -15,6 +15,8 @@ import {
   Loader2,
   Search,
   Ticket,
+  UserCheck,
+  Users,
 } from "lucide-react";
 import { getEvents, getMyRegistrations } from "@/api/events";
 import {
@@ -55,14 +57,37 @@ type BibOption = {
   eventId: string;
   eventName: string;
   bibNumber: string;
+  fullName: string;
+  distanceLabel: string;
+  isProxy: boolean;
+  groupId?: string | null;
 };
+
+type GroupEventBundle = {
+  eventId: string;
+  eventName: string;
+  bibs: string[];
+  memberCount: number;
+};
+
+function parseBibTokens(raw: string): string[] {
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,;]+/)
+        .map((x) => x.trim().toUpperCase())
+        .filter(Boolean)
+    )
+  );
+}
 
 function PhotosInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const bibFromUrl = (searchParams.get("bib") || "").trim();
-  const eventFromUrl = (searchParams.get("eventId") || "").trim();
+  const bibsFromUrl = (searchParams.get("bibs") || "").trim();
   const photoIdFromUrl = (searchParams.get("photoId") || "").trim();
+  const eventFromUrl = (searchParams.get("eventId") || "").trim();
   const pageFromUrl = Math.max(
     1,
     Number.parseInt(searchParams.get("page") || "1", 10) || 1
@@ -75,7 +100,10 @@ function PhotosInner() {
   const [loadingRegs, setLoadingRegs] = useState(true);
 
   const [eventId, setEventId] = useState(eventFromUrl);
-  const [bib, setBib] = useState(bibFromUrl);
+  const [bib, setBib] = useState(() => bibsFromUrl || bibFromUrl);
+  const [groupSearchBibs, setGroupSearchBibs] = useState<string[]>(() =>
+    bibsFromUrl ? parseBibTokens(bibsFromUrl) : []
+  );
   const [page, setPage] = useState(pageFromUrl);
   const [photos, setPhotos] = useState<PhotoListItemDto[]>([]);
   const [total, setTotal] = useState(0);
@@ -100,17 +128,73 @@ function PhotosInner() {
       const b = (r.bibNumber || "").trim();
       if (!b || !r.eventId) continue;
       const key = `${r.eventId}:${b.toUpperCase()}`;
+      const distanceLabel =
+        r.distanceName ||
+        (typeof r.distanceKm === "number" && r.distanceKm > 0
+          ? `${r.distanceKm}KM`
+          : "");
       if (!map.has(key)) {
         map.set(key, {
           key,
           eventId: r.eventId,
           eventName: r.eventName || "Giải",
           bibNumber: b,
+          fullName: (r.bibName || r.fullName || "").trim(),
+          distanceLabel,
+          isProxy: Boolean(r.isProxy),
+          groupId: r.groupId ?? null,
         });
       }
     }
     return Array.from(map.values());
   }, [regs]);
+
+  const personalBibOptions = useMemo(
+    () => bibOptions.filter((o) => !o.isProxy),
+    [bibOptions]
+  );
+
+  const groupMemberBibOptions = useMemo(
+    () => bibOptions.filter((o) => o.isProxy),
+    [bibOptions]
+  );
+
+  const groupEventBundles = useMemo((): GroupEventBundle[] => {
+    const byEvent = new Map<
+      string,
+      { eventName: string; bibs: string[]; hasGroupOrProxy: boolean }
+    >();
+    for (const o of bibOptions) {
+      const cur = byEvent.get(o.eventId) ?? {
+        eventName: o.eventName,
+        bibs: [],
+        hasGroupOrProxy: false,
+      };
+      if (!cur.bibs.includes(o.bibNumber.toUpperCase())) {
+        cur.bibs.push(o.bibNumber.toUpperCase());
+      }
+      if (o.isProxy || o.groupId) {
+        cur.hasGroupOrProxy = true;
+      }
+      byEvent.set(o.eventId, cur);
+    }
+    return Array.from(byEvent.entries())
+      .filter(([, v]) => v.bibs.length >= 2 && (v.hasGroupOrProxy || v.bibs.length >= 2))
+      .map(([eId, v]) => ({
+        eventId: eId,
+        eventName: v.eventName,
+        bibs: v.bibs,
+        memberCount: v.bibs.length,
+      }));
+  }, [bibOptions]);
+
+  const bibOwnerMap = useMemo(() => {
+    const m = new Map<string, BibOption>();
+    for (const o of bibOptions) {
+      m.set(`${o.eventId}:${o.bibNumber.toUpperCase()}`, o);
+    }
+    return m;
+  }, [bibOptions]);
 
   const myEventOptions = useMemo(() => {
     const map = new Map<string, { eventId: string; eventName: string }>();
@@ -225,13 +309,15 @@ function PhotosInner() {
   const runSearch = useCallback(
     async (
       nextEventId: string,
-      nextBib: string,
+      nextBibOrBibs: string | string[],
       nextPage = 1,
       syncUrl = true
     ) => {
       const eId = nextEventId.trim();
-      const b = nextBib.trim();
-      if (!eId || !b) {
+      const tokens = Array.isArray(nextBibOrBibs)
+        ? nextBibOrBibs.map((x) => x.trim().toUpperCase()).filter(Boolean)
+        : parseBibTokens(nextBibOrBibs);
+      if (!eId || tokens.length === 0) {
         setError("Chọn giải và nhập số BIB.");
         return;
       }
@@ -239,10 +325,13 @@ function PhotosInner() {
       setSearching(true);
       setError(null);
       setSearched(true);
+      const isGroup = tokens.length > 1;
+      setGroupSearchBibs(isGroup ? tokens : []);
       try {
         let result = await searchPhotos({
           eventId: eId,
-          bib: b,
+          bib: isGroup ? undefined : tokens[0],
+          bibs: isGroup ? tokens : undefined,
           page: safePage,
           pageSize: PAGE_SIZE,
         });
@@ -252,7 +341,8 @@ function PhotosInner() {
           safePage = pages;
           result = await searchPhotos({
             eventId: eId,
-            bib: b,
+            bib: isGroup ? undefined : tokens[0],
+            bibs: isGroup ? tokens : undefined,
             page: safePage,
             pageSize: PAGE_SIZE,
           });
@@ -264,9 +354,10 @@ function PhotosInner() {
         if (syncUrl) {
           const qs = new URLSearchParams({
             eventId: eId,
-            bib: b,
             page: String(safePage),
           });
+          if (isGroup) qs.set("bibs", tokens.join(","));
+          else qs.set("bib", tokens[0]);
           router.replace(`/photos?${qs.toString()}`, { scroll: false });
         }
       } catch (e) {
@@ -284,16 +375,17 @@ function PhotosInner() {
   useEffect(() => {
     if (loadingRegs || searched || searching) return;
     const eId = eventId.trim();
-    const b = bib.trim();
-    if (!eId || !b) return;
+    const tokens = groupSearchBibs.length > 1 ? groupSearchBibs : parseBibTokens(bib);
+    if (!eId || tokens.length === 0) return;
     const id = window.setTimeout(() => {
-      void runSearch(eId, b, pageFromUrl);
+      void runSearch(eId, tokens, pageFromUrl);
     }, 0);
     return () => window.clearTimeout(id);
   }, [
     loadingRegs,
     eventId,
     bib,
+    groupSearchBibs,
     pageFromUrl,
     searched,
     searching,
@@ -303,12 +395,21 @@ function PhotosInner() {
   const pickBib = (opt: BibOption) => {
     setEventId(opt.eventId);
     setBib(opt.bibNumber);
+    setGroupSearchBibs([]);
     void runSearch(opt.eventId, opt.bibNumber, 1);
+  };
+
+  const pickGroupBundle = (bundle: GroupEventBundle) => {
+    setEventId(bundle.eventId);
+    setBib(bundle.bibs.join(", "));
+    setGroupSearchBibs(bundle.bibs);
+    void runSearch(bundle.eventId, bundle.bibs, 1);
   };
 
   const goToPage = (next: number) => {
     if (next < 1 || next === page || searching) return;
-    void runSearch(eventId, bib, next);
+    const target = groupSearchBibs.length > 1 ? groupSearchBibs : bib;
+    void runSearch(eventId, target, next);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -350,7 +451,10 @@ function PhotosInner() {
     setZipBusy(true);
     setZipProgress({ done: 0, total: targets.length });
     try {
-      const zipName = `raceday-bib-${(bib || "photos").trim().replace(/\s+/g, "-")}.zip`;
+      const zipName =
+        groupSearchBibs.length > 1
+          ? `raceday-nhom-${groupSearchBibs.length}-bib.zip`
+          : `raceday-bib-${(bib || "photos").trim().replace(/[\s,;]+/g, "-")}.zip`;
       const res = await downloadPhotosAsZip(
         targets.map((p, idx) => {
           const bibPart =
@@ -392,7 +496,8 @@ function PhotosInner() {
       const updatedDisputes = await listMyPhotoDisputes().catch(() => []);
       if (Array.isArray(updatedDisputes)) setMyDisputes(updatedDisputes);
       // Reload trang hiện tại (nếu trống sẽ tự lùi trang trong runSearch).
-      await runSearch(eventId, bib, page, true);
+      const target = groupSearchBibs.length > 1 ? groupSearchBibs : bib;
+      await runSearch(eventId, target, page, true);
     } catch (e) {
       toastError(getApiErrorMessage(e, "Gửi khiếu nại thất bại."));
     } finally {
@@ -531,29 +636,148 @@ function PhotosInner() {
       </form>
 
       {bibOptions.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 font-bold">
-            <Ticket className="h-4 w-4 text-orange-500" />
-            BIB của bạn
-          </h2>
-          <ul className="flex flex-wrap gap-2">
-            {bibOptions.map((o) => (
-              <li key={o.key}>
-                <button
-                  type="button"
-                  onClick={() => pickBib(o)}
-                  className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+        <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4">
+          {personalBibOptions.length > 0 && (
+            <div className="space-y-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <UserCheck className="h-4 w-4 text-orange-500" />
+                Ảnh của tôi (BIB chính chủ)
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {personalBibOptions.map((o) => {
+                  const active =
+                    groupSearchBibs.length <= 1 &&
                     eventId === o.eventId &&
-                    bib.toUpperCase() === o.bibNumber.toUpperCase()
-                      ? "border-orange-500 bg-orange-500/10 text-orange-700"
-                      : ""
-                  }`}
-                >
-                  BIB {o.bibNumber} · {o.eventName}
-                </button>
-              </li>
-            ))}
-          </ul>
+                    bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
+                  return (
+                    <li key={o.key}>
+                      <button
+                        type="button"
+                        onClick={() => pickBib(o)}
+                        className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                          active
+                            ? "border-orange-500 bg-orange-500/10 text-orange-700"
+                            : "bg-background"
+                        }`}
+                      >
+                        <span className="font-mono font-bold">BIB {o.bibNumber}</span>
+                        {o.fullName ? <span>· {o.fullName}</span> : null}
+                        {o.distanceLabel ? (
+                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                            {o.distanceLabel}
+                          </span>
+                        ) : null}
+                        <span className="text-muted-foreground">· {o.eventName}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {(groupMemberBibOptions.length > 0 || groupEventBundles.length > 0) && (
+            <div className="space-y-2.5 border-t border-border/60 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <Users className="h-4 w-4 text-orange-500" />
+                  Ảnh của Nhóm / Đăng ký hộ
+                </h2>
+                <span className="text-xs text-muted-foreground">
+                  Các BIB bạn đã đăng ký hộ hoặc cùng nhóm — bấm từng người hoặc xem gộp cả nhóm.
+                </span>
+              </div>
+
+              {groupEventBundles.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {groupEventBundles.map((bundle) => {
+                    const isActiveBundle =
+                      eventId === bundle.eventId &&
+                      groupSearchBibs.length === bundle.bibs.length &&
+                      bundle.bibs.every((b) => groupSearchBibs.includes(b));
+                    return (
+                      <button
+                        key={`group-${bundle.eventId}`}
+                        type="button"
+                        onClick={() => pickGroupBundle(bundle)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                          isActiveBundle
+                            ? "border-orange-500 bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-sm"
+                            : "border-orange-500/40 bg-orange-500/10 text-orange-700 hover:bg-orange-500/15"
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        Xem gộp ảnh cả nhóm ({bundle.memberCount} VĐV) · {bundle.eventName}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {groupMemberBibOptions.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {groupMemberBibOptions.map((o) => {
+                    const active =
+                      groupSearchBibs.length <= 1 &&
+                      eventId === o.eventId &&
+                      bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
+                    return (
+                      <li key={o.key}>
+                        <button
+                          type="button"
+                          onClick={() => pickBib(o)}
+                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                            active
+                              ? "border-orange-500 bg-orange-500/10 text-orange-700"
+                              : "bg-background"
+                          }`}
+                        >
+                          <span className="font-mono font-bold">BIB {o.bibNumber}</span>
+                          {o.fullName ? <span>· {o.fullName}</span> : null}
+                          {o.distanceLabel ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                              {o.distanceLabel}
+                            </span>
+                          ) : null}
+                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-700">
+                            Đăng ký hộ
+                          </span>
+                          <span className="text-muted-foreground">· {o.eventName}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {personalBibOptions.length === 0 && groupMemberBibOptions.length === 0 && (
+            <div className="space-y-2">
+              <h2 className="flex items-center gap-2 text-sm font-bold">
+                <Ticket className="h-4 w-4 text-orange-500" />
+                BIB của bạn
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {bibOptions.map((o) => (
+                  <li key={o.key}>
+                    <button
+                      type="button"
+                      onClick={() => pickBib(o)}
+                      className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                        eventId === o.eventId &&
+                        bib.toUpperCase() === o.bibNumber.toUpperCase()
+                          ? "border-orange-500 bg-orange-500/10 text-orange-700"
+                          : ""
+                      }`}
+                    >
+                      BIB {o.bibNumber} · {o.eventName}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
@@ -590,7 +814,19 @@ function PhotosInner() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
               <Flag className="mr-1 inline h-3.5 w-3.5 text-orange-500" />
-              {total} ảnh · BIB <span className="font-semibold">{bib}</span>
+              {total} ảnh ·{" "}
+              {groupSearchBibs.length > 1 ? (
+                <>
+                  Nhóm ({groupSearchBibs.length} BIB):{" "}
+                  <span className="font-semibold">
+                    {groupSearchBibs.join(", ")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  BIB <span className="font-semibold">{bib}</span>
+                </>
+              )}
               {totalPages > 1 ? (
                 <span>
                   {" "}
@@ -672,10 +908,29 @@ function PhotosInner() {
                     )}
                   </button>
                   <div className="space-y-2 p-3">
-                    <p className="text-xs text-muted-foreground">
-                      {p.tags?.map((t) => t.bib).filter(Boolean).join(", ") ||
-                        bib}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(p.tags?.length ? p.tags : [{ bib, confidence: 1, source: "search" }]).map(
+                        (t, idx) => {
+                          const owner = bibOwnerMap.get(
+                            `${p.eventId}:${(t.bib || "").toUpperCase()}`
+                          );
+                          return (
+                            <span
+                              key={`${p.id}-${t.bib}-${idx}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 text-[11px] font-semibold text-foreground"
+                            >
+                              <span className="font-mono">BIB {t.bib}</span>
+                              {owner?.fullName ? (
+                                <span className="text-muted-foreground">
+                                  · {owner.fullName}
+                                  {owner.isProxy ? " (Nhóm)" : ""}
+                                </span>
+                              ) : null}
+                            </span>
+                          );
+                        }
+                      )}
+                    </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
