@@ -41,17 +41,26 @@ export async function getPublicPhotoShare(
 
 // ─── Authenticated (runner) ────────────────────────────
 
-/** Search ảnh đã index theo event + BIB (Matched / ManualCorrected). Không gọi OCR. */
+/** Search ảnh đã index theo event + 1 BIB hoặc nhiều BIB nhóm (Matched / ManualCorrected). Không gọi OCR. */
 export async function searchPhotos(params: {
   eventId: string;
-  bib: string;
+  bib?: string;
+  bibs?: string[];
   page?: number;
   pageSize?: number;
 }): Promise<PagedPhotosDto> {
   const q = new URLSearchParams({
     eventId: params.eventId,
-    bib: params.bib.trim(),
   });
+  const list = (params.bibs ?? [])
+    .map((b) => b.trim().toUpperCase())
+    .filter(Boolean);
+  if (list.length > 1) {
+    q.set("bibs", list.join(","));
+  } else {
+    const single = (list[0] ?? params.bib ?? "").trim();
+    if (single) q.set("bib", single);
+  }
   if (params.page != null) q.set("page", String(params.page));
   if (params.pageSize != null) q.set("pageSize", String(params.pageSize));
   const raw = await api.get<PagedPhotosDto, PagedPhotosDto>(`${PHOTO_API}/photos?${q.toString()}`);
