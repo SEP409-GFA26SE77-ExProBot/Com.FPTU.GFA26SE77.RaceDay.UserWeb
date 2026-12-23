@@ -15,6 +15,7 @@ import type {
   OrganizerStaffStatusFilter,
   RemoveOrganizerStaffResultDto,
   ResetStaffPasswordResultDto,
+  StaffDistanceOption,
   StaffLookupResultDto,
   StaffRouteDto,
   StaffStationDto,
@@ -40,7 +41,11 @@ export async function listStaffStations(
 export async function listStaffMapData(
   eventId: string,
   role: EventStaffRole
-): Promise<{ stations: StaffStationDto[]; routes: StaffRouteDto[] }> {
+): Promise<{
+  stations: StaffStationDto[];
+  routes: StaffRouteDto[];
+  distances: StaffDistanceOption[];
+}> {
   return buildStaffMapDataForEvent(eventId, role);
 }
 
@@ -61,6 +66,7 @@ export async function assignEventStaff(
 ): Promise<EventStaffMemberDto> {
   return api.post(`${STAFF_API}/organizer/${eventId}/staff`, {
     organizerStaffId: body.organizerStaffId,
+    distanceId: body.distanceId ?? null,
     stationId: body.stationId ?? null,
     stationLabel: body.stationLabel ?? null,
     stations: body.stations ?? [],
@@ -74,6 +80,7 @@ export async function assignEventStaffStation(
   return api.post(
     `${STAFF_API}/organizer/${eventId}/staff/${body.memberId}/station`,
     {
+      distanceId: body.distanceId ?? null,
       stationId: body.stationId,
       stationLabel: body.stationLabel ?? null,
       stations: body.stations ?? undefined,

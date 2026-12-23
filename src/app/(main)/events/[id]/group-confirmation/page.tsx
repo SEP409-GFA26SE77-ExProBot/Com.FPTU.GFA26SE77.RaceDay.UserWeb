@@ -47,7 +47,12 @@ function MemberTicket({ m }: { m: RegistrationDto }) {
         CCCD {maskIdNumber(m.idNumber || "")} · {m.email}
       </p>
 
-      {confirmed ? (
+      {m.requiresTicketClaim && (confirmed || m.status === "pending_approval") ? (
+        <p className="mt-4 rounded-xl bg-muted p-3 text-sm">
+          {m.claimedAtUtc ? "Đã nhận vé vào tài khoản cá nhân." : "Chờ VĐV nhận vé qua email."}
+          {m.status === "pending_approval" && " Hồ sơ đang chờ BTC duyệt."}
+        </p>
+      ) : confirmed ? (
         <div className="mt-4 flex items-center gap-4">
           <div className="rounded-xl border border-border bg-white p-2">
             <QRCodeSVG
@@ -88,7 +93,7 @@ function MemberTicket({ m }: { m: RegistrationDto }) {
         </div>
       )}
       <Link
-        href={`/my-registrations/${m.id}`}
+        href={m.requiresTicketClaim ? "/my-registrations/groups" : `/my-registrations/${m.id}`}
         className={`mt-4 inline-flex min-h-8 items-center gap-1 self-start rounded text-xs font-semibold text-orange-600 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50`}
       >
         <Ticket className="h-3.5 w-3.5" /> Chi tiết vé

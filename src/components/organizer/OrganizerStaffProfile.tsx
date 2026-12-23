@@ -315,6 +315,13 @@ export default function OrganizerStaffProfile({ staffId }: { staffId: string }) 
               {removed ? <Field label="Đã xoá lúc" value={dateTimeLabel(staff.removedAt)} /> : null}
             </dl>
 
+            {staff.onDutyEventName && !removed ? (
+              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Nhân sự đang làm việc ở giải đã bắt đầu «{staff.onDutyEventName}» nên chưa sửa thông tin hoặc xoá
+                khỏi danh sách được. Bạn vẫn có thể đặt lại mật khẩu hoặc khoá tài khoản.
+              </p>
+            ) : null}
+
             {staff.emailNeedsFix && !removed ? (
               <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 Hồ sơ đang dùng email tạm do trùng khi chuyển dữ liệu. Bấm «Sửa» để nhập email thật của
@@ -335,7 +342,13 @@ export default function OrganizerStaffProfile({ staffId }: { staffId: string }) 
                 )
               ) : (
                 <>
-                  <Button variant="outline" className="min-h-11 gap-2" disabled={busy} onClick={openEdit}>
+                  <Button
+                    variant="outline"
+                    className="min-h-11 gap-2"
+                    disabled={busy || !!staff.onDutyEventName}
+                    title={staff.onDutyEventName ? "Giải đã bắt đầu, chưa sửa thông tin được" : undefined}
+                    onClick={openEdit}
+                  >
                     <Pencil /> Sửa
                   </Button>
                   {staff.hasAccount ? (
@@ -363,7 +376,13 @@ export default function OrganizerStaffProfile({ staffId }: { staffId: string }) 
                       <UserCheck /> Cấp tài khoản
                     </Button>
                   )}
-                  <Button variant="destructive" className="min-h-11 gap-2" disabled={busy} onClick={() => { setActionError(null); setConfirm("remove"); }}>
+                  <Button
+                    variant="destructive"
+                    className="min-h-11 gap-2"
+                    disabled={busy || !!staff.onDutyEventName}
+                    title={staff.onDutyEventName ? "Giải đã bắt đầu, chưa xoá khỏi danh sách được" : undefined}
+                    onClick={() => { setActionError(null); setConfirm("remove"); }}
+                  >
                     <UserX /> Xoá khỏi Organizer
                   </Button>
                 </>

@@ -26,12 +26,12 @@ const complaint = {
   responseContent: null, createdAtUtc: "2026-10-28T08:00:00Z", repliedAtUtc: null,
 };
 
-function api() {
+function api(detail = complaint) {
   const calls = [];
   const client = {
     get: async (url, options) => {
       calls.push({ method: "GET", url, ...options });
-      return url.endsWith("/detail") ? complaint : { items: [complaint], page: 1, pageSize: 10, totalCount: 1 };
+      return url.endsWith("/detail") ? detail : { items: [complaint], page: 1, pageSize: 10, totalCount: 1 };
     },
     post: async (url, body) => { calls.push({ method: "POST", url, body }); return { ...complaint, status: "accepted", responseContent: "Verified" }; },
   };
@@ -146,4 +146,22 @@ test("new creation and detail routes require an authenticated session", () => {
 test("malformed or missing complaint IDs cannot trigger a detail request", () => {
   for (const value of ["", "invalid", "00000000-0000-0000-0000-000000000000"]) assert.equal(helpers.isComplaintId(value), false);
   assert.equal(helpers.isComplaintId(complaint.id), true);
+});
+
+test("complaint detail keeps ordinary links and defaults missing historical photo groups independently", async () => {
+  for (const paymentEvidenceLinks of [undefined, ["payment"]]) {
+    for (const disputeEvidenceLinks of [undefined, ["dispute"]]) {
+      const service = api({ ...complaint, paymentEvidenceLinks, disputeEvidenceLinks });
+      const signal = new AbortController().signal;
+      for (let load = 0; load < 2; load++) {
+        const detail = await service.getComplaintDetail(complaint.id, signal);
+        assert.deepEqual([...detail.paymentEvidenceLinks], paymentEvidenceLinks ?? []);
+        assert.deepEqual([...detail.disputeEvidenceLinks], disputeEvidenceLinks ?? []);
+        assert.deepEqual(detail.evidenceLinks, complaint.evidenceLinks);
+        assert.equal(service.calls[load].params.complaintId, complaint.id);
+        assert.equal(service.calls[load].signal, signal);
+        assert.equal(service.calls[load].method, "GET");
+      }
+    }
+  }
 });

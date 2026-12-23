@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import TicketRecipientControls from "@/components/organizer/TicketRecipientControls";
 import {
   Check,
   ExternalLink,
@@ -133,6 +134,9 @@ export default function RegistrationReviewModal({
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+          {r.requiresTicketClaim && (r.status === "pending_approval" || r.status === "confirmed") && (
+            <TicketRecipientControls key={r.id} registration={r} />
+          )}
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <section className="min-w-0 space-y-3 rounded-2xl border border-border/60 bg-muted/20 p-4">
               <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600">

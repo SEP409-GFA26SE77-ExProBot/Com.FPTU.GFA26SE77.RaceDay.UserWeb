@@ -59,6 +59,16 @@ function FitBounds({
   return null;
 }
 
+/** Màu lộ trình khi hiện nhiều cự ly cùng lúc. */
+const ROUTE_PALETTE = [
+  MAP_COLORS.route,
+  "#2563eb",
+  "#7c3aed",
+  "#0f766e",
+  "#db2777",
+  "#ca8a04",
+];
+
 function mapTypeLabel(t?: StaffMapPointType | null) {
   switch (t) {
     case "start":
@@ -77,6 +87,7 @@ export default function StaffAssignmentMap({
   stations,
   routes = [],
   members,
+  distanceId,
   selectedStationId,
   onSelectStation,
 }: {
@@ -84,12 +95,20 @@ export default function StaffAssignmentMap({
   stations: StaffStationDto[];
   routes?: StaffRouteDto[];
   members: EventStaffMemberDto[];
+  /** Cự ly đang xem (bộ lọc nằm ở trang / form cha); null = mọi cự ly. */
+  distanceId: string | null;
   selectedStationId: string | null;
   onSelectStation: (stationId: string | null) => void;
 }) {
   const [mounted, setMounted] = useState(false);
-  const [distanceId, setDistanceId] = useState<string>("");
-  const [kind, setKind] = useState<"all" | StaffMapPointType>("all");
+  // Loại điểm tự về "Tất cả" khi đổi vai trò (không dùng effect).
+  const [kindState, setKindState] = useState<{
+    role: EventStaffRole;
+    kind: "all" | StaffMapPointType;
+  }>({ role, kind: "all" });
+  const kind = kindState.role === role ? kindState.kind : "all";
+  const setKind = (next: "all" | StaffMapPointType) =>
+    setKindState({ role, kind: next });
 
   useEffect(() => {
     setMounted(true);
@@ -98,29 +117,7 @@ export default function StaffAssignmentMap({
 
   const mapStations = useMemo(() => mapStationsWithCoords(stations), [stations]);
 
-  const distances = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const s of mapStations) {
-      if (s.distanceId) {
-        map.set(s.distanceId, s.distanceName || "Cự ly");
-      }
-    }
-    for (const r of routes) {
-      if (r.distanceId && !map.has(r.distanceId)) {
-        map.set(r.distanceId, r.distanceName || "Cự ly");
-      }
-    }
-    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [mapStations, routes]);
-
-  useEffect(() => {
-    setKind("all");
-    onSelectStation(null);
-    setDistanceId((prev) => {
-      if (prev && distances.some((d) => d.id === prev)) return prev;
-      return distances[0]?.id ?? "";
-    });
-  }, [role, onSelectStation, distances]);
+  // Bỏ chọn điểm do cha lo (khi đổi vai trò / cự ly) để chọn điểm ở cự ly khác không bị xoá.
 
   const assignedIds = useMemo(() => {
     const set = new Set<string>();
@@ -131,16 +128,15 @@ export default function StaffAssignmentMap({
   }, [members]);
 
   const filtered = useMemo(() => {
-    if (!distanceId) return [];
     return mapStations.filter((s) => {
-      if (s.distanceId !== distanceId) return false;
+      if (distanceId && s.distanceId !== distanceId) return false;
       if (kind !== "all" && s.mapType !== kind) return false;
       return true;
     });
   }, [mapStations, distanceId, kind]);
 
   const visibleRoutes = useMemo(() => {
-    if (!distanceId) return [];
+    if (!distanceId) return routes;
     return routes.filter((r) => r.distanceId === distanceId);
   }, [routes, distanceId]);
 
@@ -167,8 +163,12 @@ export default function StaffAssignmentMap({
     if (fitPoints.length === 0) return "empty";
     const first = fitPoints[0];
     const routeLen = visibleRoutes.reduce((n, r) => n + r.polyline.length, 0);
-    return `${filtered.length}-${routeLen}-${first.lat}-${first.lng}-${distanceId}-${kind}`;
+    return `${filtered.length}-${routeLen}-${first.lat}-${first.lng}-${distanceId ?? "all"}-${kind}`;
   }, [fitPoints, filtered.length, visibleRoutes, distanceId, kind]);
+
+  const multiRoute = !distanceId && visibleRoutes.length > 1;
+  const routeColor = (i: number) =>
+    multiRoute ? ROUTE_PALETTE[i % ROUTE_PALETTE.length] : MAP_COLORS.route;
 
   const assignedCount = filtered.filter((s) => assignedIds.has(s.id)).length;
   const unassignedCount = filtered.length - assignedCount;
@@ -199,25 +199,6 @@ export default function StaffAssignmentMap({
   return (
     <div className="flex h-full min-h-[320px] flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1.5">
-        <select
-          value={distanceId}
-          onChange={(e) => {
-            setDistanceId(e.target.value);
-            onSelectStation(null);
-          }}
-          disabled={distances.length === 0}
-          className="rounded-lg border border-border bg-background px-2 py-1.5 text-[11px] font-semibold disabled:opacity-50"
-        >
-          {distances.length === 0 ? (
-            <option value="">Chưa có cự ly</option>
-          ) : (
-            distances.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))
-          )}
-        </select>
         {KIND_FILTERS.map((f) => (
           <button
             key={f.id}
@@ -243,6 +224,17 @@ export default function StaffAssignmentMap({
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-red-500" />
           Chưa phân bổ ({unassignedCount})
         </span>
+        {multiRoute
+          ? visibleRoutes.map((r, i) => (
+              <span key={r.distanceId} className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-1 w-4 rounded-full"
+                  style={{ backgroundColor: routeColor(i) }}
+                />
+                {r.distanceName}
+              </span>
+            ))
+          : null}
       </div>
 
       <div className="relative min-h-[280px] flex-1 overflow-hidden rounded-2xl border border-border/60">
@@ -255,14 +247,14 @@ export default function StaffAssignmentMap({
         >
           <BasemapTileLayer />
           <FitBounds points={fitPoints} token={fitToken} />
-          {visibleRoutes.map((r) => (
+          {visibleRoutes.map((r, i) => (
             <Polyline
               key={r.distanceId}
               positions={r.polyline.map(
                 (p) => [p.lat, p.lng] as [number, number]
               )}
               pathOptions={{
-                color: MAP_COLORS.route,
+                color: routeColor(i),
                 weight: 5,
                 opacity: 0.88,
               }}
@@ -298,6 +290,12 @@ export default function StaffAssignmentMap({
             );
           })}
         </MapContainer>
+        {distanceId && filtered.length === 0 && visibleRoutes.length === 0 ? (
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-[400] rounded-xl border border-amber-300 bg-amber-50/95 px-3 py-2 text-center text-xs text-amber-900 shadow-sm">
+            Cự ly này chưa có lộ trình hoặc điểm có tọa độ. Vào{" "}
+            <span className="font-semibold">Thiết lập bản đồ</span> để vẽ.
+          </div>
+        ) : null}
       </div>
 
       {selected ? (

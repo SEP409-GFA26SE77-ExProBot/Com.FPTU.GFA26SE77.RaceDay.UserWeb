@@ -1,7 +1,8 @@
 "use client";
 
+import { useAuthStore } from "@/stores/auth-store";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Award, Copy, Loader2, RefreshCw, Search } from "lucide-react";
 import { confirmPrizePaid, listOrganizerPrizeAwards } from "@/api/prizes";
 import type { OrganizerPrizeAwardDto, OrganizerPrizeAwardsDto } from "@/dto/prize.dto";
@@ -11,20 +12,15 @@ import {
   ORGANIZER_AWARD_STATUS,
   PRIZE_GENDERS,
   PRIZE_TONE_CLASS,
+  canConfirmFirstPayment,
   formatPrizeAmount,
   prizeGenderLabel,
   totalPrizeAmount,
 } from "@/lib/prizes";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { PrizeEvidenceDialog } from "@/components/prizes/PrizeEvidenceDialog";
+import { PrizeEvidenceGallery } from "@/components/prizes/PrizeEvidenceGallery";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -53,7 +49,7 @@ function matchesStatus(a: OrganizerPrizeAwardDto, f: StatusFilter): boolean {
     case "all":
       return true;
     case "to-pay":
-      return a.canConfirmPaid;
+      return canConfirmFirstPayment(a);
     case "need-bank":
       return a.status === "notified" && a.amount > 0 && !a.bankAccountNumber;
     default:
@@ -70,6 +66,15 @@ function clock(utc: string | null | undefined): string {
 
 /** Trang "Trao giải": VĐV trúng giải sau khi công bố kết quả, STK nhận tiền và xác nhận đã chuyển. */
 export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
+  const owner = useAuthStore((state) => state.user?.id);
+  return <AccountContent key={owner + ":" + eventId} eventId={eventId} />;
+}
+
+function AccountContent({ eventId }: { eventId: string }) {
+  return <Awards key={eventId} eventId={eventId} />;
+}
+
+function Awards({ eventId }: { eventId: string }) {
   const [data, setData] = useState<OrganizerPrizeAwardsDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -78,43 +83,35 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
   const [genderFilter, setGenderFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
-  const [confirming, setConfirming] = useState<OrganizerPrizeAwardDto | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const request = useRef<AbortController | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await listOrganizerPrizeAwards(eventId);
+  const load = useCallback(() => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    return listOrganizerPrizeAwards(eventId, controller.signal).then((res) => {
+      if (controller.signal.aborted) return;
       setData(res);
       setError(null);
-    } catch (e) {
-      setError(getApiErrorMessage(e, "Không tải được danh sách trao giải."));
-    }
+    }).catch((e) => {
+      if (!controller.signal.aborted) setError(getApiErrorMessage(e, "Không tải được danh sách trao giải."));
+    }).finally(() => {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    });
   }, [eventId]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await listOrganizerPrizeAwards(eventId);
-        if (!cancelled) {
-          setData(res);
-          setError(null);
-        }
-      } catch (e) {
-        if (!cancelled) setError(getApiErrorMessage(e, "Không tải được danh sách trao giải."));
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [eventId]);
+    void load();
+    return () => request.current?.abort();
+  }, [load]);
 
-  const refresh = async () => {
+  const refresh = () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    void load();
   };
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -134,7 +131,7 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
     );
   }, [items, distanceFilter, genderFilter, statusFilter, search]);
 
-  const toPay = items.filter((a) => a.canConfirmPaid);
+  const toPay = items.filter(canConfirmFirstPayment);
   const needBank = items.filter((a) => a.status === "notified" && a.amount > 0 && !a.bankAccountNumber);
   const notReceived = items.filter((a) => a.status === "not_received");
   const done = items.filter((a) => a.status === "received");
@@ -148,22 +145,16 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
     setSearch("");
   };
 
-  const doConfirmPaid = async () => {
-    if (!confirming) return;
-    setPaying(true);
-    try {
-      const updated = await confirmPrizePaid(eventId, confirming.id);
-      setData((prev) =>
-        prev ? { ...prev, items: prev.items.map((a) => (a.id === updated.id ? updated : a)) } : prev
-      );
-      toastSuccess(`Đã xác nhận chuyển ${formatPrizeAmount(updated.amount)} cho ${updated.runnerName}.`);
-      setConfirming(null);
-    } catch (e) {
-      toastError(getApiErrorMessage(e, "Không xác nhận được. Vui lòng thử lại."));
-    } finally {
-      setPaying(false);
-    }
-  };
+  const confirming = items.find((a) => a.id === confirmingId && canConfirmFirstPayment(a));
+
+  const gallery = (award: OrganizerPrizeAwardDto) => award.amount > 0 && (
+    <PrizeEvidenceGallery prize={award} refresh={async (signal) => {
+      const result = await listOrganizerPrizeAwards(eventId, signal);
+      if (signal.aborted) return null;
+      setData(result);
+      return result.items.find((item) => item.id === award.id);
+    }} />
+  );
 
   const copy = async (text: string) => {
     try {
@@ -237,7 +228,7 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
             <Stat
               label="VĐV báo chưa nhận"
               value={notReceived.length}
-              hint={notReceived.length ? "Kiểm tra và chuyển lại" : "Không có"}
+              hint={notReceived.length ? "Xem mục Khiếu nại" : "Không có"}
               tone="red"
               onClick={() => setStatusFilter("not_received")}
             />
@@ -413,15 +404,27 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
                               {a.status === "received" && a.receivedAtUtc ? `Lúc ${clock(a.receivedAtUtc)}` : null}
                               {a.status === "notified" ? `Công bố lúc ${clock(a.notifiedAtUtc)}` : null}
                             </p>
+                            {gallery(a)}
                           </TableCell>
                           <TableCell className="text-right">
-                            {a.canConfirmPaid ? (
+                            {a.status === "not_received" ? (
+                              <p className="w-56 whitespace-normal text-left text-sm leading-5">
+                                VĐV đã báo chưa nhận được tiền thưởng. Vui lòng xem và phản hồi tại mục{" "}
+                                <Link
+                                  href={`/organizer/disputes?eventId=${encodeURIComponent(eventId)}`}
+                                  className="font-semibold text-orange-800 underline underline-offset-2"
+                                >
+                                  Khiếu nại
+                                </Link>.
+                              </p>
+                            ) : canConfirmFirstPayment(a) ? (
                               <Button
                                 type="button"
-                                onClick={() => setConfirming(a)}
+                                disabled={refreshing}
+                                onClick={() => setConfirmingId(a.id)}
                                 className="min-h-10 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-3 text-xs font-bold text-white hover:opacity-95"
                               >
-                                {a.status === "not_received" ? "Xác nhận đã chuyển lại" : "Xác nhận đã chuyển"}
+                                Xác nhận đã chuyển
                               </Button>
                             ) : (
                               <span className="text-xs text-muted-foreground">—</span>
@@ -438,45 +441,37 @@ export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
         </>
       )}
 
-      <Dialog open={confirming !== null} onOpenChange={(v) => !paying && !v && setConfirming(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xác nhận đã chuyển tiền thưởng</DialogTitle>
-            <DialogDescription>
-              Chỉ xác nhận sau khi chuyển khoản thành công. VĐV sẽ được báo để kiểm tra tài khoản.
-            </DialogDescription>
-          </DialogHeader>
-          {confirming ? (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl border border-border bg-muted/30 p-3 text-sm">
-              <dt className="text-muted-foreground">VĐV</dt>
-              <dd className="font-semibold">{confirming.runnerName}</dd>
-              <dt className="text-muted-foreground">Giải</dt>
-              <dd>{confirming.title} · {confirming.distanceName}</dd>
-              <dt className="text-muted-foreground">Số tiền</dt>
-              <dd className="font-bold text-orange-700">{formatPrizeAmount(confirming.amount)}</dd>
-              <dt className="text-muted-foreground">Tài khoản</dt>
-              <dd className="break-words">
-                {confirming.bankName} · <span className="font-mono">{confirming.bankAccountNumber}</span> ·{" "}
-                {confirming.bankAccountHolder}
-              </dd>
-            </dl>
-          ) : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" className="min-h-11" onClick={() => setConfirming(null)} disabled={paying}>
-              Huỷ
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void doConfirmPaid()}
-              disabled={paying}
-              className="min-h-11 bg-gradient-to-r from-orange-500 to-red-600 text-white hover:opacity-95"
-            >
-              {paying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              {paying ? "Đang xác nhận…" : "Đã chuyển khoản"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirming && (
+        <PrizeEvidenceDialog
+          key={confirming.id}
+          target={{ purpose: "prize-payment", awardId: confirming.id }}
+          onClose={() => setConfirmingId(null)}
+          onRefresh={refresh}
+          onConfirm={async (evidenceLinks, _, signal) => {
+            const updated = await confirmPrizePaid(eventId, confirming.id, { evidenceLinks }, signal);
+            signal.throwIfAborted();
+            setData((prev) => prev && {
+              ...prev, items: prev.items.map((item) => item.id === updated.id ? updated : item),
+            });
+            toastSuccess(`Đã xác nhận chuyển ${formatPrizeAmount(updated.amount)} cho ${updated.runnerName}.`);
+          }}
+        >
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl border border-border bg-muted/30 p-3 text-sm">
+            <dt className="text-muted-foreground">VĐV</dt>
+            <dd className="font-semibold">{confirming.runnerName} · BIB {confirming.bibNumber || "—"}</dd>
+            <dt className="text-muted-foreground">Giải</dt>
+            <dd>{confirming.title} · {confirming.distanceName} · Hạng {confirming.rank}</dd>
+            <dt className="text-muted-foreground">Số tiền</dt>
+            <dd className="font-bold text-orange-700">{formatPrizeAmount(confirming.amount)}</dd>
+            <dt className="text-muted-foreground">Tài khoản</dt>
+            <dd className="break-words">
+              {confirming.bankName} · <span className="font-mono">{confirming.bankAccountNumber}</span> ·{" "}
+              {confirming.bankAccountHolder}
+            </dd>
+          </dl>
+          {gallery(confirming)}
+        </PrizeEvidenceDialog>
+      )}
     </div>
   );
 }

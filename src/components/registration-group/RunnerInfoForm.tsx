@@ -136,8 +136,7 @@ export default function RunnerInfoForm({
         </div>
         {!isSelf ? (
           <p className="text-xs text-muted-foreground">
-            Không cần tài khoản. Vé (QR, BIB) gửi về email bên dưới và hiện trong tài khoản của
-            bạn.
+            Kiểm tra kỹ địa chỉ email. Hệ thống dùng địa chỉ này để gửi thông tin vé sau khi thanh toán.
           </p>
         ) : null}
       </header>

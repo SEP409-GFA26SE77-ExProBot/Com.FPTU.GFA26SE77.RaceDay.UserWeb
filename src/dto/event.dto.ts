@@ -231,6 +231,9 @@ export interface RegistrationDto {
   liabilityAccepted?: boolean;
   bibNumber?: string;
   qrPayload?: string;
+  requiresTicketClaim?: boolean;
+  claimedAtUtc?: string | null;
+  ticketSuspended?: boolean;
   rejectionReason?: string;
   reviewedByName?: string | null;
   reviewedBy?: string | null;
@@ -252,6 +255,7 @@ export interface RegistrationDto {
   resultSeconds?: number | null;
   /** Staff bấm «Xác nhận đã nhận kit». */
   kitCollectedAtUtc?: string | null;
+  hasKitPhoto?: boolean;
   /** Thuộc đơn đăng ký nhóm (null = đăng ký lẻ). */
   groupId?: string | null;
   /** true = người được đăng ký hộ (không phải chủ tài khoản). */

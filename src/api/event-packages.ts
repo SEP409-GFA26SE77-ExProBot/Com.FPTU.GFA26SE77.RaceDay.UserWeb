@@ -10,6 +10,22 @@ import type {
 
 const EVENT_API = "api/v1/event";
 
+export type EventNameAvailability = { available: boolean; message?: string | null };
+
+/** GET /organizer/name-availability — tên giải phải duy nhất toàn hệ thống (không phân biệt hoa thường). */
+export async function checkEventNameAvailability(
+  name: string,
+  excludeEventId?: string
+): Promise<EventNameAvailability> {
+  try {
+    return (await api.get(`${EVENT_API}/organizer/name-availability`, {
+      params: { name, excludeEventId },
+    })) as EventNameAvailability;
+  } catch (e) {
+    throw new Error(getApiErrorMessage(e, "Không kiểm tra được tên giải."));
+  }
+}
+
 /** GET /packages/catalog — public */
 export async function getPackageCatalog(): Promise<PackageCatalogDto> {
   try {

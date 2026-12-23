@@ -6,6 +6,7 @@ import { getEventById } from "@/api/events";
 import { getEventCourse } from "@/api/race-map";
 import type {
   EventStaffRole,
+  StaffDistanceOption,
   StaffMapPointType,
   StaffRouteDto,
   StaffStationDto,
@@ -52,14 +53,22 @@ function isAssignableCheckpoint(type: string): type is StaffMapPointType {
 export async function buildStaffMapDataForEvent(
   eventId: string,
   role: EventStaffRole
-): Promise<{ stations: StaffStationDto[]; routes: StaffRouteDto[] }> {
+): Promise<{
+  stations: StaffStationDto[];
+  routes: StaffRouteDto[];
+  distances: StaffDistanceOption[];
+}> {
   const duty = DUTY_STATIONS[role].map((s) => ({ ...s }));
   const fromMap: StaffStationDto[] = [];
   const routes: StaffRouteDto[] = [];
+  const distanceOptions: StaffDistanceOption[] = [];
 
   try {
     const event = await getEventById(eventId);
     const distances = event.distances || [];
+    for (const d of distances) {
+      if (d.id) distanceOptions.push({ id: d.id, name: d.name || "Cự ly" });
+    }
 
     await Promise.all(
       distances.map(async (d) => {
@@ -116,7 +125,7 @@ export async function buildStaffMapDataForEvent(
 
   fromMap.sort((a, b) => a.label.localeCompare(b.label, "vi"));
   routes.sort((a, b) => a.distanceName.localeCompare(b.distanceName, "vi"));
-  return { stations: [...fromMap, ...duty], routes };
+  return { stations: [...fromMap, ...duty], routes, distances: distanceOptions };
 }
 
 export async function buildStaffStationsForEvent(
@@ -145,4 +154,61 @@ export function mapStationsWithCoords(stations: StaffStationDto[]): StaffStation
       Number.isFinite(s.lat) &&
       Number.isFinite(s.lng)
   );
+}
+
+/** Cự ly có điểm hoặc lộ trình trên bản đồ phân bổ (giữ thứ tự xuất hiện). */
+export function staffDistances(
+  stations: StaffStationDto[],
+  routes: StaffRouteDto[]
+): StaffDistanceOption[] {
+  const map = new Map<string, string>();
+  for (const r of routes) {
+    if (r.distanceId) map.set(r.distanceId, r.distanceName || "Cự ly");
+  }
+  for (const s of stations) {
+    if (s.source === "map" && s.distanceId && !map.has(s.distanceId)) {
+      map.set(s.distanceId, s.distanceName || "Cự ly");
+    }
+  }
+  return Array.from(map.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
+}
+
+/** Cự ly của một vị trí: tra danh mục, hoặc đọc từ id dạng `map:<distanceId>:<checkpointId>`. */
+export function stationDistanceId(
+  stations: StaffStationDto[],
+  stationId?: string | null
+): string | null {
+  if (!stationId) return null;
+  const found = stations.find((s) => s.id === stationId);
+  if (found) return found.source === "map" ? found.distanceId ?? null : null;
+  const m = /^map:([^:]+):/.exec(stationId);
+  return m ? m[1] : null;
+}
+
+/** Cự ly của một phân công: theo BE, phân công cũ thì suy từ checkpoint đầu tiên. */
+export function memberDistanceId(
+  member: { distanceId?: string | null; stationId?: string | null; stations?: { stationId: string }[] },
+  stations: StaffStationDto[] = []
+): string | null {
+  if (member.distanceId) return member.distanceId;
+  const ids = member.stations?.length
+    ? member.stations.map((s) => s.stationId)
+    : member.stationId
+      ? [member.stationId]
+      : [];
+  for (const id of ids) {
+    const d = stationDistanceId(stations, id);
+    if (d) return d;
+  }
+  return null;
+}
+
+/** Vị trí gán được trong 1 cự ly: nhiệm vụ (không gắn cự ly) + checkpoint của cự ly đó. */
+export function stationsForDistance(
+  stations: StaffStationDto[],
+  distanceId: string | null
+): StaffStationDto[] {
+  return stations.filter((s) => s.source !== "map" || (!!distanceId && s.distanceId === distanceId));
 }

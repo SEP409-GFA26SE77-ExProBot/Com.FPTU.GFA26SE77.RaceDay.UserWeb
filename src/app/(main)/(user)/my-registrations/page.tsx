@@ -1,4 +1,5 @@
 "use client";
+import { useAuthStore } from "@/stores/auth-store";
 import { getAuthUser } from "@/stores/auth-store";
 
 import { useEffect, useMemo, useState } from "react";
@@ -41,6 +42,11 @@ type FilterKey =
   | "cancelled";
 
 export default function MyRegistrationsPage() {
+  const owner = useAuthStore((state) => state.user?.id);
+  return <AccountContent key={owner} />;
+}
+
+function AccountContent() {
   const [list, setList] = useState<RegistrationDto[]>([]);
   const [eventMap, setEventMap] = useState<Record<string, RaceEventDto | undefined>>({});
   const [ready, setReady] = useState(false);
@@ -148,7 +154,7 @@ export default function MyRegistrationsPage() {
   return (
     <div className={`${PAGE_SHELL_FORM} py-7 space-y-5`}>
       <RunnerPageHeader title="Vé của tôi" description="Xem mã QR, theo dõi duyệt hồ sơ và tiếp tục các đăng ký đang chờ thanh toán." actions={
-        <Button asChild className="min-h-11 rounded-xl bg-orange-700 px-4 text-white hover:bg-orange-800"><Link href="/events">Khám phá giải chạy</Link></Button>
+        <Button asChild variant="outline" className="min-h-11"><Link href="/my-registrations/groups">Nhóm tôi quản lý</Link></Button>
       } />
 
       {error && (

@@ -15,8 +15,13 @@ api.interceptors.response.use(
     return response.data;
   },
   (error: AxiosError) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
     if (error.response) {
       const status = error.response.status;
+      // Never log backend error bodies for prize evidence or registration DTOs.
+      const endpoint = error.config?.url ?? "";
+      if (status !== 401 && (/\/(prize-awards|prize-evidence|prize)(\/|$)|\/registrations\/(mine|[\da-f-]{36})$/i.test(endpoint) ||
+          String(error.config?.params?.purpose).startsWith("prize-"))) return Promise.reject(error);
       const resData = error.response.data as
         | { error?: string; message?: string; title?: string }
         | undefined;

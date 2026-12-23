@@ -114,3 +114,42 @@ export function organizerStaffHref(staffId: string): string {
 export function eventStaffHref(eventId: string): string {
   return `/organizer/events/${eventId}/staff`;
 }
+
+/** Cự ly còn thiếu nhân sự trước khi gửi duyệt (khớp BE StaffCoverage). */
+export interface StaffCoverageGap {
+  distanceId: string;
+  distanceName: string;
+  missingRaceStaff: boolean;
+  missingPhotographer: boolean;
+}
+
+/**
+ * Mỗi cự ly cần ít nhất 1 Race staff và 1 Photographer được gán vào cự ly đó.
+ * `distanceOf` trả cự ly của một phân công (BE `distanceId`, phân công cũ suy từ checkpoint).
+ */
+export function staffCoverageGaps<M extends { role: EventStaffRole; status: EventStaffStatus }>(
+  distances: { id: string; name: string }[],
+  members: M[],
+  distanceOf: (m: M) => string | null
+): StaffCoverageGap[] {
+  const open = members.filter((m) => m.status !== "revoked");
+  const gaps: StaffCoverageGap[] = [];
+  for (const d of distances) {
+    const here = open.filter((m) => distanceOf(m) === d.id);
+    const missingRaceStaff = !here.some((m) => m.role === "race-staff");
+    const missingPhotographer = !here.some((m) => m.role === "photographer");
+    if (missingRaceStaff || missingPhotographer) {
+      gaps.push({ distanceId: d.id, distanceName: d.name, missingRaceStaff, missingPhotographer });
+    }
+  }
+  return gaps;
+}
+
+/** "21K: thiếu Photographer" */
+export function staffCoverageGapText(gap: StaffCoverageGap): string {
+  const parts = [
+    gap.missingRaceStaff ? "Race staff" : null,
+    gap.missingPhotographer ? "Photographer" : null,
+  ].filter(Boolean);
+  return `${gap.distanceName}: thiếu ${parts.join(" và ")}`;
+}

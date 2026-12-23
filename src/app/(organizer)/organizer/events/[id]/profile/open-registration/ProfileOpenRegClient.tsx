@@ -17,6 +17,12 @@ import {
 import { getEventById } from "@/api/events";
 import { submitRaceEvent } from "@/api/organizer";
 import { listEventStaff } from "@/api/event-staff";
+import { memberDistanceId } from "@/lib/event-staff-stations";
+import {
+  staffCoverageGapText,
+  staffCoverageGaps,
+  type StaffCoverageGap,
+} from "@/lib/organizer-staff";
 import { getEventCourse } from "@/api/race-map";
 import OrganizerEventStatusModal from "@/components/events/OrganizerEventStatusModal";
 import CancelEventDialog from "@/components/organizer/CancelEventDialog";
@@ -105,10 +111,8 @@ export default function ProfileOpenRegClient() {
   const params = useParams();
   const eventId = String(params?.id || "");
   const [event, setEvent] = useState<RaceEventDto | null>(null);
-  const [staffCounts, setStaffCounts] = useState({
-    raceStaff: 0,
-    photographer: 0,
-  });
+  /** Cự ly còn thiếu Race staff / Photographer (BE chặn gửi duyệt khi còn thiếu). */
+  const [staffGaps, setStaffGaps] = useState<StaffCoverageGap[]>([]);
   const [mapReady, setMapReady] = useState(false);
   const [mapWarnings, setMapWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -124,15 +128,16 @@ export default function ProfileOpenRegClient() {
 
     try {
       const staff = await listEventStaff(eventId);
-      const activeStaff = Array.isArray(staff)
-        ? staff.filter((m) => m.status !== "revoked")
-        : [];
-      setStaffCounts({
-        raceStaff: activeStaff.filter((m) => m.role === "race-staff").length,
-        photographer: activeStaff.filter((m) => m.role === "photographer").length,
-      });
+      const distanceOptions = (data.distances || [])
+        .filter((d) => !!d.id)
+        .map((d) => ({ id: d.id!, name: d.name || "Cự ly" }));
+      setStaffGaps(
+        staffCoverageGaps(distanceOptions, Array.isArray(staff) ? staff : [], (m) =>
+          memberDistanceId(m)
+        )
+      );
     } catch {
-      setStaffCounts({ raceStaff: 0, photographer: 0 });
+      setStaffGaps([{ distanceId: "", distanceName: "Nhân sự", missingRaceStaff: true, missingPhotographer: true }]);
     }
 
     // Map module course (polyline + checkpoints) — không tin tọa độ start seed.
@@ -202,20 +207,15 @@ export default function ProfileOpenRegClient() {
     };
   }, [eventId, load]);
 
-  const staffOk = staffCounts.raceStaff >= 1 && staffCounts.photographer >= 1;
-  const missingStaffParts = useMemo(() => {
-    const parts: string[] = [];
-    if (staffCounts.raceStaff < 1) parts.push("Race Staff");
-    if (staffCounts.photographer < 1) parts.push("Photographer");
-    return parts;
-  }, [staffCounts.raceStaff, staffCounts.photographer]);
+  const staffOk = staffGaps.length === 0;
+  const missingStaffParts = useMemo(() => staffGaps.map(staffCoverageGapText), [staffGaps]);
 
   const checks: CheckItem[] = useMemo(() => {
     if (!event) return [];
     const base = `/organizer/events/${eventId}/profile`;
     const staffDetail = staffOk
       ? undefined
-      : `Thiếu ${missingStaffParts.join(" và ")}`;
+      : missingStaffParts.join("; ");
     return [
       {
         id: "basic",
@@ -268,7 +268,7 @@ export default function ProfileOpenRegClient() {
       },
       {
         id: "staff",
-        label: "Có ít nhất 1 Race Staff và 1 Photographer",
+        label: "Mỗi cự ly có ít nhất 1 Race Staff và 1 Photographer",
         detail: staffDetail,
         ok: staffOk,
         href: `/organizer/events/${eventId}/staff`,
@@ -282,7 +282,7 @@ export default function ProfileOpenRegClient() {
         href: `${base}/basic#registration-window`,
       },
     ];
-  }, [event, eventId, staffOk, staffCounts.raceStaff, staffCounts.photographer, missingStaffParts, mapReady]);
+  }, [event, eventId, staffOk, missingStaffParts, mapReady]);
 
   const requiredReady = checks.every((c) => c.ok);
   const sk = event ? statusKey(event.status) : "";
@@ -486,9 +486,9 @@ export default function ProfileOpenRegClient() {
               <p className="font-bold">Lưu ý trước khi gửi duyệt</p>
               {!staffOk && (
                 <p>
-                  Cần có ít nhất 1 <strong>Race Staff</strong> và 1{" "}
-                  <strong>Photographer</strong> (đang thiếu:{" "}
-                  {missingStaffParts.join(", ")}).
+                  Mỗi cự ly cần ít nhất 1 <strong>Race Staff</strong> và 1{" "}
+                  <strong>Photographer</strong> được gán vào cự ly đó (
+                  {missingStaffParts.join("; ")}).
                 </p>
               )}
               {mapWarnings.map((w) => (
