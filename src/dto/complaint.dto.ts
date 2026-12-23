@@ -39,6 +39,11 @@ export interface ComplaintDto {
   category?: ComplaintCategory;
 }
 
+export interface ComplaintDetailDto extends ComplaintDto {
+  paymentEvidenceLinks: string[];
+  disputeEvidenceLinks: string[];
+}
+
 export interface ComplaintsPageDto {
   items: ComplaintDto[];
   page: number;

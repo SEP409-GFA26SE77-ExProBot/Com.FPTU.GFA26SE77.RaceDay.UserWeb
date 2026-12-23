@@ -16,11 +16,17 @@ import {
 import { listOrganizerEvents } from "@/api/organizer";
 import {
   checkInRegistration,
+  previewCheckIn,
+  confirmKitCollected,
+  CheckInError,
+  KIT_OUTSIDE_WINDOW,
   listEventCheckIns,
   listMyStaffAssignments,
   type CheckInListItem,
   type CheckInResult,
   type StaffAssignmentDto,
+  type CheckInPreview,
+  type CheckInRequest,
 } from "@/api/check-in";
 import type { RaceEventListItemDto } from "@/dto/event.dto";
 import {
@@ -29,6 +35,8 @@ import {
   isProbablyOffline,
   mergeListWithPending,
   offlineCheckIn,
+  previewOfflineCheckIn,
+  markPendingFailed,
   readCachedAssignment,
   readCachedCheckInList,
   readQueue,
@@ -40,6 +48,7 @@ import { formatDateTime } from "@/lib/format";
 import { PAGE_SHELL } from "@/lib/page-shell";
 import { extractBibFromQrPayload } from "@/lib/registration-qr";
 import { usePositionAlerts } from "@/hooks/usePositionAlerts";
+import KitPhotoDialog from "@/components/organizer/KitPhotoDialog";
 
 type ActiveContext = {
   eventId: string;
@@ -84,6 +93,12 @@ export default function ScanQrPage() {
   const [online, setOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
   const cooldownRef = useRef(false);
+  const requestBusyRef = useRef(false);
+  const [preview, setPreview] = useState<{ data: CheckInPreview; request: CheckInRequest } | null>(null);
+  const [outsideReason, setOutsideReason] = useState("");
+  const [outsideMessage, setOutsideMessage] = useState("");
+  const [kitTarget, setKitTarget] = useState<CheckInListItem | null>(null);
+  const [kitBusy, setKitBusy] = useState(false);
 
   const eventId = ctx?.eventId ?? "";
   usePositionAlerts(eventId);
@@ -186,12 +201,20 @@ export default function ScanQrPage() {
       setSyncing(true);
       try {
         for (const p of [...q].reverse()) {
+          if (p.error) continue;
           try {
-            await checkInRegistration({ eventId: eid, bib: p.bib });
+            const request = { eventId: eid, bib: p.bib, qrPayload: p.qrPayload, capturedAtUtc: p.createdAtUtc };
+            try {
+              await checkInRegistration(request);
+            } catch (e) {
+              if (!(e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW)) throw e;
+              await checkInRegistration({ ...request, outsideWindowReason: "Phát kit lúc mất mạng, đồng bộ sau" });
+            }
             removePending(eid, p.id);
           } catch (e) {
             if (isProbablyOffline(e)) break;
-            removePending(eid, p.id);
+            markPendingFailed(eid, p.id, getApiErrorMessage(e, "Máy chủ từ chối check-in."));
+            setError(getApiErrorMessage(e, "Máy chủ từ chối check-in."));
           }
         }
         await loadList(eid);
@@ -227,15 +250,33 @@ export default function ScanQrPage() {
   }, [eventId, flushQueue]);
 
   const submit = useCallback(
-    async (payload: { bib?: string; qrPayload?: string }) => {
+    async (payload: { bib?: string; qrPayload?: string }, verified = false) => {
       if (!eventId.trim()) {
         toastError("Chưa có giải được phân công.");
         return;
       }
-      if (cooldownRef.current || busy) return;
+      if (requestBusyRef.current || busy || kitBusy || kitTarget || (!verified && (cooldownRef.current || preview))) return;
+      if (verified && (!preview || preview.data.eventId !== eventId || preview.data.checkedIn || preview.data.canConfirmPresence === false)) return;
       cooldownRef.current = true;
+      requestBusyRef.current = true;
       setBusy(true);
       try {
+        if (!verified) {
+          const request = { eventId, ...payload };
+          let data: CheckInPreview;
+          try {
+            data = navigator.onLine ? await previewCheckIn(request) : previewOfflineCheckIn(request);
+          } catch (e) {
+            if (!isProbablyOffline(e)) throw e;
+            data = previewOfflineCheckIn(request);
+            setOnline(false);
+          }
+          setPreview({ data, request });
+          setLast(null);
+          setOutsideMessage("");
+          setOutsideReason("");
+          return;
+        }
         if (!navigator.onLine) {
           const result = offlineCheckIn({
             eventId: eventId.trim(),
@@ -243,6 +284,7 @@ export default function ScanQrPage() {
             qrPayload: payload.qrPayload,
           });
           setLast(result);
+          setPreview(null);
           if (payload.bib) setManualBib("");
           applyList(eventId, readCachedCheckInList(eventId));
           return;
@@ -253,11 +295,20 @@ export default function ScanQrPage() {
             eventId: eventId.trim(),
             bib: payload.bib,
             qrPayload: payload.qrPayload,
+            outsideWindowReason: outsideReason.trim() || undefined,
           });
           setLast(result);
+          setPreview(null);
+          setOutsideMessage("");
+          for (const pending of readQueue(eventId).filter((item) => item.registrationId === result.registrationId))
+            removePending(eventId, pending.id);
           if (payload.bib) setManualBib("");
           await loadList(eventId);
         } catch (e) {
+          if (e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW) {
+            setOutsideMessage(e.message);
+            return;
+          }
           if (isProbablyOffline(e)) {
             const result = offlineCheckIn({
               eventId: eventId.trim(),
@@ -265,6 +316,7 @@ export default function ScanQrPage() {
               qrPayload: payload.qrPayload,
             });
             setLast(result);
+            setPreview(null);
             if (payload.bib) setManualBib("");
             applyList(eventId, readCachedCheckInList(eventId));
             setOnline(false);
@@ -280,14 +332,31 @@ export default function ScanQrPage() {
             : getApiErrorMessage(e, "Check-in thất bại.")
         );
       } finally {
+        requestBusyRef.current = false;
         setBusy(false);
         window.setTimeout(() => {
           cooldownRef.current = false;
         }, 1600);
       }
     },
-    [eventId, busy, loadList, applyList]
+    [eventId, busy, kitBusy, kitTarget, preview, outsideReason, loadList, applyList]
   );
+
+  const confirmKit = async (photo: Blob) => {
+    if (!kitTarget || kitBusy) return;
+    if (!navigator.onLine) throw new Error("Xác nhận nhận kit cần kết nối mạng.");
+    setKitBusy(true);
+    try {
+      const result = await confirmKitCollected(eventId, kitTarget.registrationId, photo);
+      setPreview((value) => value?.data.registrationId === kitTarget.registrationId
+        ? { ...value, data: { ...value.data, kitCollectedAtUtc: result.kitCollectedAtUtc } } : value);
+      setLast((value) => value?.registrationId === kitTarget.registrationId
+        ? { ...value, kitCollectedAtUtc: result.kitCollectedAtUtc } : value);
+      await loadList(eventId);
+    } finally {
+      setKitBusy(false);
+    }
+  };
 
   const onScan = useCallback(
     (detected: { rawValue?: string }[]) => {
@@ -424,7 +493,7 @@ export default function ScanQrPage() {
                 scanDelay={1800}
                 components={{ torch: true, finder: true }}
                 styles={{ container: { width: "100%" } }}
-                paused={busy || !eventId}
+                paused={busy || !!preview || !!kitTarget || !eventId}
               />
             ) : (
               <div className="flex aspect-[4/3] items-center justify-center px-6 text-center text-sm text-white/60">
@@ -455,13 +524,13 @@ export default function ScanQrPage() {
                     autoComplete="off"
                     placeholder="VD: 0001 hoặc 150001"
                     className="h-10 w-full rounded-xl border border-border bg-background py-2 pl-10 pr-3 text-sm font-semibold outline-none focus:border-orange-500/50 focus:ring-2 focus:ring-orange-500/20"
-                    disabled={busy || !eventId}
+                    disabled={busy || !!preview || !!kitTarget || !eventId}
                   />
                 </div>
                 <button
                   type="button"
                   onClick={onManual}
-                  disabled={busy || !eventId}
+                  disabled={busy || !!preview || !!kitTarget || !eventId}
                   className="inline-flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-4 text-sm font-bold text-white disabled:opacity-50"
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : "OK"}
@@ -474,6 +543,35 @@ export default function ScanQrPage() {
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-800">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               {error}
+            </div>
+          ) : null}
+
+          {preview ? (
+            <div className="space-y-3 rounded-xl border border-border p-4">
+              <p className="font-bold">BIB {preview.data.bibNumber} · {preview.data.fullName}</p>
+              <p className="text-sm text-muted-foreground">{preview.data.distanceLabel}</p>
+              {preview.data.idNumber ? <p className="text-sm">CCCD / hộ chiếu {preview.data.idNumber}</p> : null}
+              <p className="text-sm">{preview.data.checkedIn ? "Đã check-in trước đó" : "Đối chiếu thông tin và VĐV trước khi xác nhận check-in."}</p>
+              {preview.data.canConfirmPresence === false ? <p className="text-sm text-amber-700">VĐV cần nhận vé hợp lệ trước khi check-in.</p> : null}
+              {outsideMessage ? (
+                <label className="block text-sm text-amber-800">{outsideMessage}
+                  <input value={outsideReason} onChange={(event) => setOutsideReason(event.target.value)} maxLength={500}
+                    placeholder="Lý do check-in ngoài giờ" className="mt-2 block w-full rounded-lg border bg-background p-2" />
+                </label>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {!preview.data.checkedIn && preview.data.canConfirmPresence !== false ? (
+                  <button type="button" disabled={busy || (!!outsideMessage && !outsideReason.trim())}
+                    onClick={() => void submit(preview.request, true)}
+                    className="min-h-10 rounded-lg bg-orange-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận check-in</button>
+                ) : null}
+                {preview.data.checkedIn && !preview.data.fromCache && !preview.data.kitCollectedAtUtc ? (
+                  <button type="button" disabled={busy || kitBusy} onClick={() => setKitTarget(preview.data)}
+                    className="min-h-10 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
+                ) : null}
+                <button type="button" disabled={busy || kitBusy} onClick={() => { setPreview(null); setOutsideMessage(""); setOutsideReason(""); }}
+                  className="min-h-10 rounded-lg border px-3 text-sm">Đóng</button>
+              </div>
             </div>
           ) : null}
 
@@ -510,6 +608,10 @@ export default function ScanQrPage() {
                   {last.distanceLabel ? ` · ${last.distanceLabel}` : ""} ·{" "}
                   {formatDateTime(last.checkedInAtUtc)}
                 </p>
+                {last.status !== "pending_sync" && !last.kitCollectedAtUtc ? (
+                  <button type="button" disabled={kitBusy} onClick={() => setKitTarget({ ...last, checkedIn: true })}
+                    className="mt-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
+                ) : last.kitCollectedAtUtc ? <p className="mt-1 text-xs text-emerald-700">Đã nhận kit</p> : null}
               </div>
             </div>
           ) : null}
@@ -597,6 +699,10 @@ export default function ScanQrPage() {
                           ? formatDateTime(r.checkedInAtUtc)
                           : "—"}
                       </p>
+                      {r.checkedIn && r.status !== "pending_sync" && !r.kitCollectedAtUtc ? (
+                        <button type="button" disabled={busy || kitBusy || !!preview || !!kitTarget} onClick={() => setKitTarget(r)}
+                          className="mt-1 rounded-lg border px-2 py-1 text-xs font-semibold disabled:opacity-50">Xác nhận đã nhận kit</button>
+                      ) : r.kitCollectedAtUtc ? <p className="text-xs text-emerald-700">Đã nhận kit</p> : null}
                     </div>
                   </li>
                 ))}
@@ -606,6 +712,7 @@ export default function ScanQrPage() {
         </section>
       </div>
 
+      {kitTarget ? <KitPhotoDialog runner={kitTarget} onClose={() => setKitTarget(null)} onConfirm={confirmKit} /> : null}
       <p className="text-center text-xs text-muted-foreground">
         <Link href="/" className="font-semibold text-orange-600 hover:underline">
           Về trang chủ

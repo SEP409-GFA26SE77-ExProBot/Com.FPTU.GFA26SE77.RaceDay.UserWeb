@@ -29,6 +29,7 @@ jobs:
           docker build -t raceday-userweb \
             --build-arg NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api.raceday.site' }} \
             --build-arg NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL=${{ secrets.R2_API_URL || 'https://pub-36bb0ea536ef493b9c291b1bf1ec2e20.r2.dev' }} \
+            --build-arg NEXT_PUBLIC_STORAGE_PRIVATE_ORIGIN=${{ vars.NEXT_PUBLIC_STORAGE_PRIVATE_ORIGIN }} \
             --build-arg NEXT_PUBLIC_FIREBASE_API_KEY=${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY || '' }} \
             --build-arg NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '' }} \
             --build-arg NEXT_PUBLIC_FIREBASE_PROJECT_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '' }} \

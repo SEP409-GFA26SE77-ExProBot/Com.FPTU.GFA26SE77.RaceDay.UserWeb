@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuthStore } from "@/stores/auth-store";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Award, Copy, Loader2, RefreshCw, Search } from "lucide-react";
@@ -11,6 +12,7 @@ import {
   ORGANIZER_AWARD_STATUS,
   PRIZE_GENDERS,
   PRIZE_TONE_CLASS,
+  canConfirmFirstPayment,
   formatPrizeAmount,
   prizeGenderLabel,
   totalPrizeAmount,
@@ -47,7 +49,7 @@ function matchesStatus(a: OrganizerPrizeAwardDto, f: StatusFilter): boolean {
     case "all":
       return true;
     case "to-pay":
-      return a.canConfirmPaid;
+      return canConfirmFirstPayment(a);
     case "need-bank":
       return a.status === "notified" && a.amount > 0 && !a.bankAccountNumber;
     default:
@@ -64,6 +66,11 @@ function clock(utc: string | null | undefined): string {
 
 /** Trang "Trao giải": VĐV trúng giải sau khi công bố kết quả, STK nhận tiền và xác nhận đã chuyển. */
 export default function OrganizerPrizeAwards({ eventId }: { eventId: string }) {
+  const owner = useAuthStore((state) => state.user?.id);
+  return <AccountContent key={owner + ":" + eventId} eventId={eventId} />;
+}
+
+function AccountContent({ eventId }: { eventId: string }) {
   return <Awards key={eventId} eventId={eventId} />;
 }
 
@@ -124,7 +131,7 @@ function Awards({ eventId }: { eventId: string }) {
     );
   }, [items, distanceFilter, genderFilter, statusFilter, search]);
 
-  const toPay = items.filter((a) => a.canConfirmPaid);
+  const toPay = items.filter(canConfirmFirstPayment);
   const needBank = items.filter((a) => a.status === "notified" && a.amount > 0 && !a.bankAccountNumber);
   const notReceived = items.filter((a) => a.status === "not_received");
   const done = items.filter((a) => a.status === "received");
@@ -138,11 +145,13 @@ function Awards({ eventId }: { eventId: string }) {
     setSearch("");
   };
 
-  const confirming = items.find((a) => a.id === confirmingId && a.amount > 0 && a.canConfirmPaid);
+  const confirming = items.find((a) => a.id === confirmingId && canConfirmFirstPayment(a));
 
   const gallery = (award: OrganizerPrizeAwardDto) => award.amount > 0 && (
     <PrizeEvidenceGallery prize={award} refresh={async (signal) => {
       const result = await listOrganizerPrizeAwards(eventId, signal);
+      if (signal.aborted) return null;
+      setData(result);
       return result.items.find((item) => item.id === award.id);
     }} />
   );
@@ -219,7 +228,7 @@ function Awards({ eventId }: { eventId: string }) {
             <Stat
               label="VĐV báo chưa nhận"
               value={notReceived.length}
-              hint={notReceived.length ? "Kiểm tra và chuyển lại" : "Không có"}
+              hint={notReceived.length ? "Xem mục Khiếu nại" : "Không có"}
               tone="red"
               onClick={() => setStatusFilter("not_received")}
             />
@@ -398,14 +407,24 @@ function Awards({ eventId }: { eventId: string }) {
                             {gallery(a)}
                           </TableCell>
                           <TableCell className="text-right">
-                            {a.amount > 0 && a.canConfirmPaid ? (
+                            {a.status === "not_received" ? (
+                              <p className="w-56 whitespace-normal text-left text-sm leading-5">
+                                VĐV đã báo chưa nhận được tiền thưởng. Vui lòng xem và phản hồi tại mục{" "}
+                                <Link
+                                  href={`/organizer/disputes?eventId=${encodeURIComponent(eventId)}`}
+                                  className="font-semibold text-orange-800 underline underline-offset-2"
+                                >
+                                  Khiếu nại
+                                </Link>.
+                              </p>
+                            ) : canConfirmFirstPayment(a) ? (
                               <Button
                                 type="button"
                                 disabled={refreshing}
                                 onClick={() => setConfirmingId(a.id)}
                                 className="min-h-10 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-3 text-xs font-bold text-white hover:opacity-95"
                               >
-                                {a.status === "not_received" ? "Xác nhận đã chuyển lại" : "Xác nhận đã chuyển"}
+                                Xác nhận đã chuyển
                               </Button>
                             ) : (
                               <span className="text-xs text-muted-foreground">—</span>
@@ -437,11 +456,6 @@ function Awards({ eventId }: { eventId: string }) {
             toastSuccess(`Đã xác nhận chuyển ${formatPrizeAmount(updated.amount)} cho ${updated.runnerName}.`);
           }}
         >
-          {confirming.status === "not_received" && (
-            <p className="rounded-xl bg-amber-50 p-3 text-amber-900">
-              VĐV báo chưa nhận được tiền. Hãy đối soát giao dịch trước khi chuyển lại và chọn ảnh biên lai mới.
-            </p>
-          )}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-xl border border-border bg-muted/30 p-3 text-sm">
             <dt className="text-muted-foreground">VĐV</dt>
             <dd className="font-semibold">{confirming.runnerName} · BIB {confirming.bibNumber || "—"}</dd>

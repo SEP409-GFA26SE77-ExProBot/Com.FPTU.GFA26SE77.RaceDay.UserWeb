@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import BrandMark from "@/components/BrandMark";
 
 const COLUMNS = [
   {
@@ -32,9 +33,12 @@ export default function Footer() {
           <div>
             <Link
               href="/"
-              className="inline-flex min-h-11 items-center rounded text-2xl font-extrabold italic tracking-tight focus-visible:outline-2 focus-visible:outline-white"
+              className="inline-flex min-h-11 items-center gap-2 rounded text-2xl font-extrabold italic tracking-tight focus-visible:outline-2 focus-visible:outline-white"
             >
-              Race<span className="text-orange-400">Day</span>
+              <BrandMark className="size-9 text-orange-400" />
+              <span>
+                Race<span className="text-orange-400">Day</span>
+              </span>
             </Link>
             <p className="mt-2 max-w-xs text-sm leading-relaxed text-gray-300">
               Nền tảng khám phá và đăng ký các giải chạy trên khắp Việt Nam, từ marathon đến chạy địa hình.

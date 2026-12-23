@@ -1,5 +1,6 @@
 import api from "@/config/axios";
 import type {
+  ComplaintDetailDto,
   ComplaintDto,
   ComplaintFilters,
   ComplaintsPageDto,
@@ -61,12 +62,17 @@ export function getComplaintEvents(): Promise<ComplaintEventOption[]> {
 
 export async function getComplaintDetail(
   complaintId: string,
-): Promise<ComplaintDto> {
-  return normalize(
-    await api.get<ComplaintDto, ComplaintDto>(`${API}/complaints/detail`, {
-      params: { complaintId },
-    }),
+  signal?: AbortSignal,
+): Promise<ComplaintDetailDto> {
+  const detail = await api.get<ComplaintDetailDto, ComplaintDetailDto>(
+    `${API}/complaints/detail`,
+    { params: { complaintId }, signal },
   );
+  return {
+    ...normalize(detail),
+    paymentEvidenceLinks: detail.paymentEvidenceLinks ?? [],
+    disputeEvidenceLinks: detail.disputeEvidenceLinks ?? [],
+  };
 }
 
 export async function createComplaint(

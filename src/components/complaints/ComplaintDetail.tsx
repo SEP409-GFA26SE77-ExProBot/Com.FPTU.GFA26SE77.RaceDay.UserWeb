@@ -12,7 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { getComplaintDetail, replyToComplaint } from "@/api/complaints";
-import type { ComplaintDto, ReplyComplaintDto } from "@/dto/complaint.dto";
+import { PrizeEvidenceGallery } from "@/components/prizes/PrizeEvidenceGallery";
+import type { ComplaintDetailDto, ComplaintDto, ReplyComplaintDto } from "@/dto/complaint.dto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,6 +97,7 @@ function DetailContent({
     [complaintId],
   );
   const detail = useComplaintResource(complaintId, fetchDetail);
+  const [refreshed, setRefreshed] = useState<ComplaintDetailDto | null>(null);
   const [updated, setUpdated] = useState<ComplaintDto | null>(null);
   const [decision, setDecision] = useState<
     ReplyComplaintDto["decision"] | null
@@ -103,7 +105,9 @@ function DetailContent({
   const [responseContent, setResponseContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [replyError, setReplyError] = useState("");
-  const complaint = updated ?? detail.data;
+  // Only GET detail identifies the evidence for the disputed transfer attempt.
+  const evidence = refreshed ?? detail.data;
+  const complaint = updated ?? evidence;
   async function reply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!decision || submitting) return;
@@ -135,7 +139,8 @@ function DetailContent({
   if (detail.loading) return <ComplaintLoading />;
   if (detail.error)
     return <ComplaintError message={detail.error} onRetry={detail.reload} />;
-  if (!complaint) return <ComplaintError message="Không tìm thấy khiếu nại." />;
+  if (!complaint || !evidence) return <ComplaintError message="Không tìm thấy khiếu nại." />;
+  const hasPhotos = evidence.paymentEvidenceLinks.length > 0 || evidence.disputeEvidenceLinks.length > 0;
   return (
     <>
       <Card className="shadow-none">
@@ -188,9 +193,21 @@ function DetailContent({
           <Separator />
           <section className="space-y-3">
             <h2 className="font-semibold">Bằng chứng</h2>
-            {complaint.evidenceLinks.length ? (
+            {hasPhotos && (
+              <PrizeEvidenceGallery
+                prize={{ ...evidence, receiptEvidenceLinks: [] }}
+                disputeLabel="VĐV báo chưa nhận tiền"
+                refresh={async (signal) => {
+                  const fresh = await getComplaintDetail(complaintId, signal);
+                  if (signal.aborted || fresh.id !== evidence.id) return null;
+                  setRefreshed(fresh);
+                  return { ...fresh, receiptEvidenceLinks: [] };
+                }}
+              />
+            )}
+            {evidence.evidenceLinks.length ? (
               <ul className="space-y-2">
-                {complaint.evidenceLinks.map((link, index) => {
+                {evidence.evidenceLinks.map((link, index) => {
                   const safeUrl = safeEvidenceUrl(link);
                   return (
                     <li
@@ -223,7 +240,7 @@ function DetailContent({
                   );
                 })}
               </ul>
-            ) : (
+            ) : hasPhotos ? null : (
               <p className="text-sm text-muted-foreground">
                 Không có link bằng chứng.
               </p>
