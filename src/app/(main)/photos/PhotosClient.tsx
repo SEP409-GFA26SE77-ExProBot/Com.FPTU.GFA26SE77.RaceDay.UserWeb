@@ -8,13 +8,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   Camera,
+  ChevronDown,
+  ChevronUp,
   Download,
   Eye,
   Flag,
   FolderArchive,
   Loader2,
   Search,
-  Ticket,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -119,6 +120,10 @@ function PhotosInner() {
   const [viewPhoto, setViewPhoto] = useState<PhotoListItemDto | null>(null);
   const [reporting, setReporting] = useState(false);
   const [myDisputes, setMyDisputes] = useState<PhotoDisputeDto[]>([]);
+  const [bibTab, setBibTab] = useState<"mine" | "group">("mine");
+  const [onlySelectedEvent, setOnlySelectedEvent] = useState(false);
+  const [showAllPersonal, setShowAllPersonal] = useState(false);
+  const [showAllGroupMembers, setShowAllGroupMembers] = useState(false);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -128,11 +133,21 @@ function PhotosInner() {
       const b = (r.bibNumber || "").trim();
       if (!b || !r.eventId) continue;
       const key = `${r.eventId}:${b.toUpperCase()}`;
-      const distanceLabel =
+      const rawDist = (
         r.distanceName ||
         (typeof r.distanceKm === "number" && r.distanceKm > 0
           ? `${r.distanceKm}KM`
-          : "");
+          : "")
+      ).trim();
+      const distParts = rawDist
+        .split("·")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      const distanceLabel =
+        distParts.length === 2 &&
+        distParts[1].toLowerCase().includes(distParts[0].toLowerCase())
+          ? distParts[1]
+          : rawDist;
       if (!map.has(key)) {
         map.set(key, {
           key,
@@ -149,15 +164,34 @@ function PhotosInner() {
     return Array.from(map.values());
   }, [regs]);
 
-  const personalBibOptions = useMemo(
-    () => bibOptions.filter((o) => !o.isProxy),
-    [bibOptions]
+  const photoEventIdSet = useMemo(
+    () => new Set(photoEventIds),
+    [photoEventIds]
   );
 
-  const groupMemberBibOptions = useMemo(
-    () => bibOptions.filter((o) => o.isProxy),
-    [bibOptions]
-  );
+  const personalBibOptions = useMemo(() => {
+    const mine = bibOptions.filter((o) => !o.isProxy);
+    return [...mine].sort((a, b) => {
+      const aSel = a.eventId === eventId ? 1 : 0;
+      const bSel = b.eventId === eventId ? 1 : 0;
+      if (aSel !== bSel) return bSel - aSel;
+      const aHas = photoEventIdSet.has(a.eventId) ? 1 : 0;
+      const bHas = photoEventIdSet.has(b.eventId) ? 1 : 0;
+      return bHas - aHas;
+    });
+  }, [bibOptions, eventId, photoEventIdSet]);
+
+  const groupMemberBibOptions = useMemo(() => {
+    const group = bibOptions.filter((o) => o.isProxy);
+    return [...group].sort((a, b) => {
+      const aSel = a.eventId === eventId ? 1 : 0;
+      const bSel = b.eventId === eventId ? 1 : 0;
+      if (aSel !== bSel) return bSel - aSel;
+      const aHas = photoEventIdSet.has(a.eventId) ? 1 : 0;
+      const bHas = photoEventIdSet.has(b.eventId) ? 1 : 0;
+      return bHas - aHas;
+    });
+  }, [bibOptions, eventId, photoEventIdSet]);
 
   const groupEventBundles = useMemo((): GroupEventBundle[] => {
     const byEvent = new Map<
@@ -185,8 +219,16 @@ function PhotosInner() {
         eventName: v.eventName,
         bibs: v.bibs,
         memberCount: v.bibs.length,
-      }));
-  }, [bibOptions]);
+      }))
+      .sort((a, b) => {
+        const aSel = a.eventId === eventId ? 1 : 0;
+        const bSel = b.eventId === eventId ? 1 : 0;
+        if (aSel !== bSel) return bSel - aSel;
+        const aHas = photoEventIdSet.has(a.eventId) ? 1 : 0;
+        const bHas = photoEventIdSet.has(b.eventId) ? 1 : 0;
+        return bHas - aHas;
+      });
+  }, [bibOptions, eventId, photoEventIdSet]);
 
   const bibOwnerMap = useMemo(() => {
     const m = new Map<string, BibOption>();
@@ -205,11 +247,6 @@ function PhotosInner() {
     }
     return Array.from(map.values());
   }, [bibOptions]);
-
-  const photoEventIdSet = useMemo(
-    () => new Set(photoEventIds),
-    [photoEventIds]
-  );
 
   const otherEventOptions = useMemo(() => {
     const mySet = new Set(myEventOptions.map((o) => o.eventId));
@@ -400,10 +437,12 @@ function PhotosInner() {
   };
 
   const pickGroupBundle = (bundle: GroupEventBundle) => {
+    const capped = bundle.bibs.slice(0, 25);
     setEventId(bundle.eventId);
-    setBib(bundle.bibs.join(", "));
-    setGroupSearchBibs(bundle.bibs);
-    void runSearch(bundle.eventId, bundle.bibs, 1);
+    setBib(capped.join(", "));
+    setGroupSearchBibs(capped);
+    setBibTab("group");
+    void runSearch(bundle.eventId, capped, 1);
   };
 
   const goToPage = (next: number) => {
@@ -635,151 +674,267 @@ function PhotosInner() {
         </button>
       </form>
 
-      {bibOptions.length > 0 && (
-        <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4">
-          {personalBibOptions.length > 0 && (
-            <div className="space-y-2">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <UserCheck className="h-4 w-4 text-orange-500" />
-                Ảnh của tôi (BIB chính chủ)
-              </h2>
-              <ul className="flex flex-wrap gap-2">
-                {personalBibOptions.map((o) => {
-                  const active =
-                    groupSearchBibs.length <= 1 &&
-                    eventId === o.eventId &&
-                    bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
-                  return (
-                    <li key={o.key}>
-                      <button
-                        type="button"
-                        onClick={() => pickBib(o)}
-                        className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
-                          active
-                            ? "border-orange-500 bg-orange-500/10 text-orange-700"
-                            : "bg-background"
-                        }`}
-                      >
-                        <span className="font-mono font-bold">BIB {o.bibNumber}</span>
-                        {o.fullName ? <span>· {o.fullName}</span> : null}
-                        {o.distanceLabel ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                            {o.distanceLabel}
-                          </span>
-                        ) : null}
-                        <span className="text-muted-foreground">· {o.eventName}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+      {bibOptions.length > 0 && (() => {
+        const hasGroup =
+          groupMemberBibOptions.length > 0 || groupEventBundles.length > 0;
+        const activeTab: "mine" | "group" =
+          bibTab === "group" && hasGroup ? "group" : "mine";
 
-          {(groupMemberBibOptions.length > 0 || groupEventBundles.length > 0) && (
-            <div className="space-y-2.5 border-t border-border/60 pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">
-                  <Users className="h-4 w-4 text-orange-500" />
-                  Ảnh của Nhóm / Đăng ký hộ
-                </h2>
-                <span className="text-xs text-muted-foreground">
-                  Các BIB bạn đã đăng ký hộ hoặc cùng nhóm — bấm từng người hoặc xem gộp cả nhóm.
-                </span>
+        const filteredMine =
+          onlySelectedEvent && eventId
+            ? personalBibOptions.filter((o) => o.eventId === eventId)
+            : personalBibOptions;
+        const PERSONAL_LIMIT = 4;
+        const visibleMine = showAllPersonal
+          ? filteredMine
+          : filteredMine.slice(0, PERSONAL_LIMIT);
+        const hiddenMineCount = Math.max(0, filteredMine.length - visibleMine.length);
+
+        const filteredBundles =
+          onlySelectedEvent && eventId
+            ? groupEventBundles.filter((b) => b.eventId === eventId)
+            : groupEventBundles;
+        const filteredMembers =
+          onlySelectedEvent && eventId
+            ? groupMemberBibOptions.filter((o) => o.eventId === eventId)
+            : groupMemberBibOptions;
+        const MEMBER_LIMIT = 6;
+        const visibleMembers = showAllGroupMembers
+          ? filteredMembers
+          : filteredMembers.slice(0, MEMBER_LIMIT);
+        const hiddenMembersCount = Math.max(
+          0,
+          filteredMembers.length - visibleMembers.length
+        );
+
+        const ownerName = personalBibOptions[0]?.fullName;
+
+        return (
+          <section className="space-y-3 rounded-2xl border border-border/60 bg-card p-3.5 sm:p-4">
+            {/* Thanh Tab + Công tắc lọc theo giải đang chọn */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2.5">
+              <div
+                role="tablist"
+                aria-label="Phân loại BIB đã đăng ký"
+                className="inline-flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "mine"}
+                  onClick={() => setBibTab("mine")}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                    activeTab === "mine"
+                      ? "bg-background text-orange-600 shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <UserCheck className="h-3.5 w-3.5" />
+                  Ảnh của tôi ({personalBibOptions.length})
+                </button>
+                {hasGroup && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === "group"}
+                    onClick={() => setBibTab("group")}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                      activeTab === "group"
+                        ? "bg-background text-orange-600 shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    Ảnh của Nhóm / Đăng ký hộ ({groupMemberBibOptions.length})
+                  </button>
+                )}
               </div>
 
-              {groupEventBundles.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {groupEventBundles.map((bundle) => {
-                    const isActiveBundle =
-                      eventId === bundle.eventId &&
-                      groupSearchBibs.length === bundle.bibs.length &&
-                      bundle.bibs.every((b) => groupSearchBibs.includes(b));
-                    return (
-                      <button
-                        key={`group-${bundle.eventId}`}
-                        type="button"
-                        onClick={() => pickGroupBundle(bundle)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
-                          isActiveBundle
-                            ? "border-orange-500 bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-sm"
-                            : "border-orange-500/40 bg-orange-500/10 text-orange-700 hover:bg-orange-500/15"
-                        }`}
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        Xem gộp ảnh cả nhóm ({bundle.memberCount} VĐV) · {bundle.eventName}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              {eventId && bibOptions.some((o) => o.eventId === eventId) ? (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={onlySelectedEvent}
+                    onChange={(e) => setOnlySelectedEvent(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-orange-500"
+                  />
+                  Chỉ hiện giải đang chọn
+                </label>
+              ) : null}
+            </div>
 
-              {groupMemberBibOptions.length > 0 && (
-                <ul className="flex flex-wrap gap-2">
-                  {groupMemberBibOptions.map((o) => {
-                    const active =
-                      groupSearchBibs.length <= 1 &&
-                      eventId === o.eventId &&
-                      bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
-                    return (
-                      <li key={o.key}>
+            {activeTab === "mine" ? (
+              <div className="space-y-2.5">
+                {ownerName ? (
+                  <p className="text-xs text-muted-foreground">
+                    Chủ tài khoản:{" "}
+                    <span className="font-semibold text-foreground">{ownerName}</span>{" "}
+                    · Ưu tiên giải đã có ảnh công khai lên đầu.
+                  </p>
+                ) : null}
+                {visibleMine.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Chưa có BIB chính chủ nào trong bộ lọc này.
+                  </p>
+                ) : (
+                  <ul className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
+                    {visibleMine.map((o) => {
+                      const active =
+                        groupSearchBibs.length <= 1 &&
+                        eventId === o.eventId &&
+                        bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
+                      const hasPhotos = photoEventIdSet.has(o.eventId);
+                      return (
+                        <li key={o.key}>
+                          <button
+                            type="button"
+                            onClick={() => pickBib(o)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                              active
+                                ? "border-orange-500 bg-orange-500/10 text-orange-700"
+                                : "bg-background"
+                            }`}
+                          >
+                            {hasPhotos ? (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                                title="Giải đã có ảnh công khai"
+                              />
+                            ) : (
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full bg-muted-foreground/30"
+                                title="Chưa có ảnh công khai"
+                              />
+                            )}
+                            <span className="font-mono font-bold">BIB {o.bibNumber}</span>
+                            <span className="max-w-[220px] truncate text-muted-foreground">
+                              · {o.eventName}
+                            </span>
+                            {o.distanceLabel ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                                {o.distanceLabel}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {(hiddenMineCount > 0 || (showAllPersonal && filteredMine.length > PERSONAL_LIMIT)) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPersonal((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-orange-600 hover:underline"
+                  >
+                    {showAllPersonal ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        Thu gọn bớt
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        Xem thêm {hiddenMineCount} giải / BIB khác
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredBundles.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {filteredBundles.map((bundle) => {
+                      const capped = bundle.bibs.slice(0, 25);
+                      const isActiveBundle =
+                        eventId === bundle.eventId &&
+                        groupSearchBibs.length === capped.length &&
+                        capped.every((b) => groupSearchBibs.includes(b));
+                      return (
                         <button
+                          key={`group-${bundle.eventId}`}
                           type="button"
-                          onClick={() => pickBib(o)}
-                          className={`inline-flex flex-wrap items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
-                            active
-                              ? "border-orange-500 bg-orange-500/10 text-orange-700"
-                              : "bg-background"
+                          onClick={() => pickGroupBundle(bundle)}
+                          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                            isActiveBundle
+                              ? "border-orange-500 bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-sm"
+                              : "border-orange-500/40 bg-orange-500/10 text-orange-700 hover:bg-orange-500/15"
                           }`}
                         >
-                          <span className="font-mono font-bold">BIB {o.bibNumber}</span>
-                          {o.fullName ? <span>· {o.fullName}</span> : null}
-                          {o.distanceLabel ? (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
-                              {o.distanceLabel}
-                            </span>
-                          ) : null}
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-700">
-                            Đăng ký hộ
-                          </span>
-                          <span className="text-muted-foreground">· {o.eventName}</span>
+                          <Users className="h-3.5 w-3.5" />
+                          Xem gộp cả nhóm ({bundle.memberCount > 25 ? "25/" + bundle.memberCount : bundle.memberCount} VĐV) · {bundle.eventName}
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
+                      );
+                    })}
+                  </div>
+                )}
 
-          {personalBibOptions.length === 0 && groupMemberBibOptions.length === 0 && (
-            <div className="space-y-2">
-              <h2 className="flex items-center gap-2 text-sm font-bold">
-                <Ticket className="h-4 w-4 text-orange-500" />
-                BIB của bạn
-              </h2>
-              <ul className="flex flex-wrap gap-2">
-                {bibOptions.map((o) => (
-                  <li key={o.key}>
-                    <button
-                      type="button"
-                      onClick={() => pickBib(o)}
-                      className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                {visibleMembers.length > 0 ? (
+                  <ul className="flex max-h-48 flex-wrap gap-2 overflow-y-auto pr-1">
+                    {visibleMembers.map((o) => {
+                      const active =
+                        groupSearchBibs.length <= 1 &&
                         eventId === o.eventId &&
-                        bib.toUpperCase() === o.bibNumber.toUpperCase()
-                          ? "border-orange-500 bg-orange-500/10 text-orange-700"
-                          : ""
-                      }`}
-                    >
-                      BIB {o.bibNumber} · {o.eventName}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-      )}
+                        bib.trim().toUpperCase() === o.bibNumber.toUpperCase();
+                      return (
+                        <li key={o.key}>
+                          <button
+                            type="button"
+                            onClick={() => pickBib(o)}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition hover:border-orange-500/40 ${
+                              active
+                                ? "border-orange-500 bg-orange-500/10 text-orange-700"
+                                : "bg-background"
+                            }`}
+                          >
+                            <span className="font-mono font-bold">BIB {o.bibNumber}</span>
+                            {o.fullName ? <span>· {o.fullName}</span> : null}
+                            {o.distanceLabel ? (
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">
+                                {o.distanceLabel}
+                              </span>
+                            ) : null}
+                            {!onlySelectedEvent ? (
+                              <span className="max-w-[180px] truncate text-muted-foreground">
+                                · {o.eventName}
+                              </span>
+                            ) : null}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Không có thành viên đăng ký hộ nào thuộc giải đang chọn.
+                  </p>
+                )}
+
+                {(hiddenMembersCount > 0 || (showAllGroupMembers && filteredMembers.length > MEMBER_LIMIT)) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllGroupMembers((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-orange-600 hover:underline"
+                  >
+                    {showAllGroupMembers ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" />
+                        Thu gọn danh sách thành viên
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" />
+                        Xem thêm {hiddenMembersCount} thành viên nhóm
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        );
+      })()}
 
       {error && (
         <div
