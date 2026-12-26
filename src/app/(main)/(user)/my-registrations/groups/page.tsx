@@ -49,20 +49,20 @@ export default function ManagedGroupsPage() {
     {groups?.length === 0 && <p>Bạn chưa có nhóm nhận vé qua email.</p>}
     {groups?.map((group) => <section key={group.id} className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="border-b border-border bg-muted/30 p-4 sm:p-5">
-        <h2 className="text-lg font-bold">{group.eventName || "Nhóm đăng ký"}</h2>
+        <h2 className="text-lg font-bold tracking-tight sm:text-xl">{group.eventName || "Nhóm đăng ký"}</h2>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground"><Users className="size-4" aria-hidden />{group.memberCount} thành viên</p>
         <dl className="mt-4 grid gap-2 sm:grid-cols-3">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-foreground">
-            <dt className="flex items-center gap-2 text-sm font-medium"><Ticket className="size-4" aria-hidden />Đã nhận vé</dt>
-            <dd className="text-lg font-bold tabular-nums">{group.members.filter((m) => m.claimedAtUtc).length}/{group.memberCount}</dd>
+            <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Ticket className="size-4" aria-hidden />Đã nhận vé</dt>
+            <dd className="text-2xl font-bold tabular-nums">{group.members.filter((m) => m.claimedAtUtc).length}<span className="ml-0.5 text-sm font-medium text-muted-foreground">/{group.memberCount}</span></dd>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-foreground">
-            <dt className="flex items-center gap-2 text-sm font-medium"><PackageCheck className="size-4" aria-hidden />Đã nhận kit</dt>
-            <dd className="text-lg font-bold tabular-nums">{group.members.filter((m) => m.kitCollectedAtUtc).length}/{group.memberCount}</dd>
+            <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><PackageCheck className="size-4" aria-hidden />Đã nhận kit</dt>
+            <dd className="text-2xl font-bold tabular-nums">{group.members.filter((m) => m.kitCollectedAtUtc).length}<span className="ml-0.5 text-sm font-medium text-muted-foreground">/{group.memberCount}</span></dd>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-foreground">
-            <dt className="flex items-center gap-2 text-sm font-medium"><ScanLine className="size-4" aria-hidden />Đã check-in</dt>
-            <dd className="text-lg font-bold tabular-nums">{group.members.filter((m) => m.checkedInAtUtc).length}/{group.memberCount}</dd>
+            <dt className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><ScanLine className="size-4" aria-hidden />Đã check-in</dt>
+            <dd className="text-2xl font-bold tabular-nums">{group.members.filter((m) => m.checkedInAtUtc).length}<span className="ml-0.5 text-sm font-medium text-muted-foreground">/{group.memberCount}</span></dd>
           </div>
         </dl>
       </div>
@@ -98,27 +98,27 @@ export default function ManagedGroupsPage() {
               <dl className="flex flex-wrap gap-x-5 gap-y-3">
                 <div className="space-y-1">
                   <dt className="text-xs font-medium text-muted-foreground">Nhận vé</dt>
-                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.claimedAtUtc ? "bg-muted text-foreground" : "bg-card text-muted-foreground"}`}>
+                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.claimedAtUtc ? "border-transparent bg-muted/60 text-muted-foreground" : eligible && !member.ticketSuspended ? "border-orange-200 bg-orange-50 text-orange-800" : "bg-card text-muted-foreground"}`}>
                     {member.claimedAtUtc ? <CheckCircle2 aria-hidden /> : <Clock3 aria-hidden />}
                     {member.claimedAtUtc ? "Đã nhận vé" : eligible ? "Chờ nhận vé" : "Chưa thể nhận vé"}
                   </Badge></dd>
                 </div>
                 <div className="space-y-1">
                   <dt className="text-xs font-medium text-muted-foreground">Race kit</dt>
-                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.kitCollectedAtUtc ? "bg-muted text-foreground" : "bg-card text-muted-foreground"}`}>
+                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.kitCollectedAtUtc ? "border-transparent bg-muted/60 text-muted-foreground" : "bg-card text-muted-foreground"}`}>
                     <PackageCheck aria-hidden />{member.kitCollectedAtUtc ? "Đã nhận kit" : "Chưa nhận kit"}
                   </Badge></dd>
                 </div>
                 <div className="space-y-1">
                   <dt className="text-xs font-medium text-muted-foreground">Có mặt tại giải</dt>
-                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.checkedInAtUtc ? "bg-muted text-foreground" : "bg-card text-muted-foreground"}`}>
+                  <dd><Badge variant="outline" className={`h-auto py-1 ${member.checkedInAtUtc ? "border-transparent bg-muted/60 text-muted-foreground" : "bg-card text-muted-foreground"}`}>
                     <ScanLine aria-hidden />{member.checkedInAtUtc ? "Đã check-in" : "Chưa check-in"}
                   </Badge></dd>
                 </div>
               </dl>
             </div>
             {eligible && !member.claimedAtUtc && !member.ticketSuspended && (
-              <Button variant="outline" className="min-h-11 self-start lg:self-center" disabled={!!sending} onClick={() => void resend(group.id, member.id)}>
+              <Button variant="outline" className="min-h-11 self-start border-orange-200 text-orange-800 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-900 focus-visible:border-orange-500 focus-visible:ring-orange-500/25 lg:self-center" disabled={!!sending} onClick={() => void resend(group.id, member.id)}>
                 <Mail aria-hidden />
                 {sending === member.id ? "Đang gửi…" : "Gửi lại link"}
               </Button>
