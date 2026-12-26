@@ -172,7 +172,7 @@ function LoginForm() {
 
       <p className="auth-switch">
         Chưa có tài khoản?{" "}
-        <Link href="/register" className="auth-switch-link">
+        <Link href={fromPath === "/claim-ticket" ? "/register?claim=1" : "/register"} className="auth-switch-link">
           Đăng ký ngay
         </Link>
       </p>

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { register } from "@/api/auth";
+import { ticketClaimRequest, type ClaimContext } from "@/api/ticket-claim";
 import { Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react";
 import { getZodFieldErrors } from "@/lib/error";
 import { toastError } from "@/lib/toast";
@@ -38,14 +39,32 @@ function passwordStrength(pw: string): { level: number; label: string } {
   return { level: score, label: labels[score] };
 }
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const claiming = useSearchParams().get("claim") === "1";
+  const [invitation, setInvitation] = useState<ClaimContext>();
+  const [invitationError, setInvitationError] = useState("");
   const [form, setForm] = useState<RegisterForm>(INITIAL);
   const [showPw, setShowPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!claiming) return;
+    let active = true;
+    ticketClaimRequest<ClaimContext>("context").then((context) => {
+      if (!active) return;
+      if (context.account !== "new") {
+        router.replace("/claim-ticket");
+        return;
+      }
+      setInvitation(context);
+      setForm((previous) => ({ ...previous, email: context.email, fullName: context.fullName, phone: context.phone ?? "" }));
+    }).catch((err: Error) => { if (active) setInvitationError(err.message); });
+    return () => { active = false; };
+  }, [claiming, router]);
 
   const strength = passwordStrength(form.password);
 
@@ -62,6 +81,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (claiming && !invitation) return;
     const parsed = RegisterFormSchema.safeParse(form);
     if (!parsed.success) {
       setFieldErrors(getZodFieldErrors(parsed.error));
@@ -71,12 +91,16 @@ export default function RegisterPage() {
     setFieldErrors({});
     try {
       const { confirmPassword: _confirmPassword, ...payload } = parsed.data;
-      await register(payload);
+      if (claiming) {
+        await ticketClaimRequest("register", { ...payload, phone: payload.phone ?? "" });
+      } else {
+        await register(payload);
+      }
       setSuccess(true);
       setTimeout(
         () =>
           router.push(
-            `/verify-email?email=${encodeURIComponent(parsed.data.email)}`
+            claiming ? "/verify-email?claim=1" : `/verify-email?email=${encodeURIComponent(parsed.data.email)}`
           ),
         1500
       );
@@ -101,11 +125,17 @@ export default function RegisterPage() {
       {/* Card header */}
       <div className="auth-card-header">
         <h1 className="auth-title">Tạo tài khoản</h1>
-        <p className="auth-subtitle">Một tài khoản để đăng ký giải, nhận BIB và xem kết quả</p>
+        <p className="auth-subtitle">{claiming ? "Kiểm tra thông tin đã được điền sẵn. Sau khi xác thực và đăng nhập, vé sẽ tự động được nhận." : "Một tài khoản để đăng ký giải, nhận BIB và xem kết quả"}</p>
       </div>
 
+      {claiming && !invitation && <p role={invitationError ? "alert" : "status"} className="auth-hint">
+        {invitationError || "Đang tải thông tin từ lời mời…"}
+        {invitationError && <> <Link href="/claim-ticket" className="auth-switch-link">Kiểm tra lại lời mời</Link></>}
+      </p>}
+
       {/* Form */}
-      <form onSubmit={handleSubmit} className="auth-form" noValidate>
+      <form onSubmit={handleSubmit} className="auth-form" noValidate aria-busy={loading || (claiming && !invitation)}>
+        <fieldset disabled={loading || (claiming && !invitation)} className="flex min-w-0 flex-col gap-[1.1rem] border-0 p-0">
 
         {/* 2-col grid on large screens */}
         <div className="auth-grid">
@@ -174,12 +204,14 @@ export default function RegisterPage() {
               autoComplete="email"
               placeholder="mail@example.com"
               value={form.email}
+              readOnly={claiming}
+              aria-describedby={claiming ? "reg-email-hint" : fieldErrors.email ? "reg-email-error" : undefined}
               onChange={handleChange}
               className={`auth-input${fieldErrors.email ? " auth-input--error" : ""}`}
               disabled={loading}
               aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? "reg-email-error" : undefined}
             />
+            {claiming && <p id="reg-email-hint" className="auth-hint">Email gắn với lời mời nhận vé. Nếu email sai, hãy nhờ người đại diện sửa và gửi lại lời mời.</p>}
             {fieldErrors.email ? (
               <p id="reg-email-error" className="auth-field-error">
                 {fieldErrors.email}
@@ -345,14 +377,23 @@ export default function RegisterPage() {
             "Đăng ký tài khoản"
           )}
         </button>
+        </fieldset>
       </form>
 
       <p className="auth-switch">
         Đã có tài khoản?{" "}
-        <Link href="/login" className="auth-switch-link">
+        <Link href={claiming ? "/login?from=%2Fclaim-ticket" : "/login"} className="auth-switch-link">
           Đăng nhập
         </Link>
       </p>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="auth-card" role="status">Đang tải trang đăng ký…</div>}>
+      <RegisterForm />
+    </Suspense>
   );
 }
