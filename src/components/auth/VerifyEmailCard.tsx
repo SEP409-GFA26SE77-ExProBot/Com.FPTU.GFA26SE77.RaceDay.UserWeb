@@ -25,6 +25,7 @@ interface VerifyEmailCardProps {
   redirectOnSuccess?: string;
   cooldownSeconds?: number;
   isModal?: boolean;
+  lockEmail?: boolean;
 }
 
 export const VerifyEmailCard: React.FC<VerifyEmailCardProps> = ({
@@ -34,6 +35,7 @@ export const VerifyEmailCard: React.FC<VerifyEmailCardProps> = ({
   redirectOnSuccess = "/login",
   cooldownSeconds = 60,
   isModal = false,
+  lockEmail = false,
 }) => {
   const router = useRouter();
   const [email, setEmail] = useState<string>(initialEmail);
@@ -199,7 +201,7 @@ export const VerifyEmailCard: React.FC<VerifyEmailCardProps> = ({
             <span className="verify-email-address" title={email || "Chưa có email"}>
               {email || "Chưa có email"}
             </span>
-            <button
+            {!lockEmail && <button
               type="button"
               onClick={() => {
                 setTempEmail(email);
@@ -210,7 +212,7 @@ export const VerifyEmailCard: React.FC<VerifyEmailCardProps> = ({
             >
               <Edit3 size={14} />
               <span>Đổi</span>
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -309,11 +311,11 @@ export const VerifyEmailCard: React.FC<VerifyEmailCardProps> = ({
           </button>
         ) : (
           <div className="verify-nav-links">
-            <Link href="/login" className="auth-switch-link verify-nav-item">
+            <Link href={redirectOnSuccess} className="auth-switch-link verify-nav-item">
               Quay lại Đăng nhập
             </Link>
             <span className="verify-nav-dot">•</span>
-            <Link href="/register" className="auth-switch-link verify-nav-item">
+            <Link href={lockEmail ? "/register?claim=1" : "/register"} className="auth-switch-link verify-nav-item">
               Tạo tài khoản mới
             </Link>
           </div>
