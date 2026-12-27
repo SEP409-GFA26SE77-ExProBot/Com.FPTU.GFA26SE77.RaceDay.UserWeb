@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
+import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
 import {
   ArrowLeft,
   ArrowRight,
@@ -1083,6 +1084,7 @@ function RegisterPageContent() {
                 <>
                   <fieldset className="min-w-0 space-y-5">
                     <legend className="mb-4 text-base font-semibold">Sức khỏe</legend>
+                    <HealthDeclarationNote />
                     <Field
                       id="reg-bloodType"
                       label="Nhóm máu"

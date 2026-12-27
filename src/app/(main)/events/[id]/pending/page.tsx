@@ -213,8 +213,8 @@ function PendingInner() {
       <PaymentSuccessLoading
         description={
           redirectingToTicket
-            ? "Đã cấp số BIB — đang mở vé và mã QR…"
-            : "Đang xác nhận đơn và cấp số BIB / mã QR…"
+            ? "Đã cấp số BIB — đang mở vé…"
+            : "Đang xác nhận đơn và cấp số BIB…"
         }
       />
     );
@@ -362,10 +362,10 @@ function PendingInner() {
       ? "Thanh toán thành công"
       : "Hồ sơ đang chờ duyệt";
   const heroDesc = fromResubmit
-    ? "Hồ sơ đã gửi lại cho Ban tổ chức. Trang tự cập nhật khi được duyệt và có BIB/QR."
+    ? "Hồ sơ đã gửi lại cho Ban tổ chức. Trang tự cập nhật khi được duyệt và có BIB."
     : justPaid
-      ? "Đơn đã ghi nhận. Ban tổ chức đang duyệt hồ sơ — trang tự cập nhật khi có BIB/QR."
-      : "Ban tổ chức đang duyệt hồ sơ — trang tự cập nhật khi có BIB/QR.";
+      ? "Đơn đã ghi nhận. Ban tổ chức đang duyệt hồ sơ — trang tự cập nhật khi có BIB."
+      : "Ban tổ chức đang duyệt hồ sơ — trang tự cập nhật khi có BIB.";
 
   return (
     <div className={`${PAGE_SHELL_FORM} max-w-3xl py-8 sm:py-10 space-y-6`}>
