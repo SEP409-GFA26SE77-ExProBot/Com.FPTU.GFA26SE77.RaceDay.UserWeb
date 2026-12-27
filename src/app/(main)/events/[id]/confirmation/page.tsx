@@ -22,6 +22,7 @@ import { RaceEventDto, RegistrationDto } from "@/dto/event.dto";
 import { formatPrice, formatDate } from "@/lib/format";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
+import ActivateTicketCard from "@/components/runner/ActivateTicketCard";
 import PaymentSuccessLoading from "@/components/payment/PaymentSuccessLoading";
 
 function ConfirmationContent() {
@@ -143,21 +144,14 @@ function ConfirmationContent() {
     img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svgData)));
   };
 
-  // Khớp BE BuildQrJson — không stringify object API thành "[object Object]"
-  const qrPayload = buildCheckInQrValue({
-    userId: registration?.userId,
-    bibNumber: registration?.bibNumber,
-    eventId: registration?.eventId || eventId,
-    distanceKm: registration?.distanceKm,
-    qrPayload: registration?.qrPayload,
-  });
+  const qrPayload = registration ? buildCheckInQrValue(registration) : null;
 
   const isConfirmed = registration?.status === "confirmed";
   const isPendingApproval = registration?.status === "pending_approval" || !isConfirmed;
 
   if (loading) {
     return (
-      <PaymentSuccessLoading description="Đang tải vé, số BIB và mã QR…" />
+      <PaymentSuccessLoading description="Đang tải vé và số BIB…" />
     );
   }
 
@@ -200,7 +194,9 @@ function ConfirmationContent() {
         <p className="mt-2 text-muted-foreground max-w-md mx-auto">
           {isPendingApproval
             ? "Đơn đăng ký của bạn đã được ghi nhận và chuyển tới Ban tổ chức để kiểm tra hồ sơ."
-            : "Vé tham gia của bạn đã được xác nhận. Hãy lưu mã QR để làm thủ tục check-in nhận race kit."}
+            : qrPayload
+              ? "Vé tham gia của bạn đã được xác nhận. Hãy lưu mã QR để làm thủ tục check-in nhận race kit."
+              : "Vé tham gia của bạn đã được xác nhận. Kích hoạt vé để lấy mã QR check-in nhận race kit."}
         </p>
       </div>
 
@@ -328,8 +324,10 @@ function ConfirmationContent() {
             </div>
           </div>
 
-          {/* QR chỉ khi BTC đã duyệt + có BIB (đúng format check-in) */}
-          {isConfirmed && registration?.bibNumber ? (
+          {/* QR chỉ có sau khi đã duyệt + có BIB + VĐV kích hoạt vé */}
+          {isConfirmed && registration?.canActivateTicket ? (
+            <ActivateTicketCard reg={registration} onActivated={setRegistration} />
+          ) : isConfirmed && registration?.bibNumber && qrPayload ? (
             <div className="flex flex-col items-center space-y-4">
               <p className="text-sm font-semibold text-foreground">
                 Mã QR check-in
@@ -357,13 +355,13 @@ function ConfirmationContent() {
             </div>
           ) : (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50 px-4 py-3 text-center text-sm text-amber-950">
-              QR check-in sẽ hiện sau khi Ban tổ chức duyệt và cấp số BIB.
+              Sau khi Ban tổ chức duyệt và cấp số BIB, bạn kích hoạt vé để lấy mã QR check-in.
             </div>
           )}
 
           {/* Action buttons */}
           <div className="flex flex-col sm:flex-row gap-3">
-            {isConfirmed && (
+            {isConfirmed && qrPayload && (
               <button
                 type="button"
                 onClick={handleDownloadQR}
@@ -404,7 +402,7 @@ export default function ConfirmationPage() {
   return (
     <Suspense
       fallback={
-        <PaymentSuccessLoading description="Đang tải vé, số BIB và mã QR…" />
+        <PaymentSuccessLoading description="Đang tải vé và số BIB…" />
       }
     >
       <ConfirmationContent />

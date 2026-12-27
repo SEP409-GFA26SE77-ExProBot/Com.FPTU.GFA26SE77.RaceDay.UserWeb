@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
+import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
 import {
   Calendar,
   CheckCircle2,
@@ -269,9 +270,10 @@ export default function RunnerInfoForm({
       </div>
 
       {/* Sức khoẻ */}
-      <h3 className="mb-3 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
+      <h3 className="mb-1 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
         Khai báo sức khỏe
       </h3>
+      <HealthDeclarationNote isProxy={!isSelf} className="mb-4" />
       <div className="sm:max-w-xs">
         <label htmlFor={fieldId("bloodType")} className={label}>Nhóm máu *</label>
         <select
