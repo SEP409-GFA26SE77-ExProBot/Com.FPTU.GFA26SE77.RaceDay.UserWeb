@@ -45,9 +45,10 @@ test("preview only reads and verification forwards the common check-in request",
   await api.previewCheckIn(request);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "api/v1/event/check-in/preview");
-  await api.checkInRegistration({ ...request, outsideWindowReason: "BTC cho phép" });
+  await api.checkInRegistration({ ...request, capturedAtUtc: "2026-12-26T01:50:00Z" });
   assert.equal(calls[1][0], "api/v1/event/check-in");
-  assert.equal(calls[1][1].outsideWindowReason, "BTC cho phép");
+  assert.equal(calls[1][1].capturedAtUtc, "2026-12-26T01:50:00Z");
+  assert.equal(calls[1][1].outsideWindowReason, undefined);
   assert.equal(calls[1][1].confirmPresence, undefined);
 });
 

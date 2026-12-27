@@ -95,7 +95,6 @@ export default function ScanQrPage() {
   const cooldownRef = useRef(false);
   const requestBusyRef = useRef(false);
   const [preview, setPreview] = useState<{ data: CheckInPreview; request: CheckInRequest } | null>(null);
-  const [outsideReason, setOutsideReason] = useState("");
   const [outsideMessage, setOutsideMessage] = useState("");
   const [kitTarget, setKitTarget] = useState<CheckInListItem | null>(null);
   const [kitBusy, setKitBusy] = useState(false);
@@ -204,12 +203,7 @@ export default function ScanQrPage() {
           if (p.error) continue;
           try {
             const request = { eventId: eid, bib: p.bib, qrPayload: p.qrPayload, capturedAtUtc: p.createdAtUtc };
-            try {
-              await checkInRegistration(request);
-            } catch (e) {
-              if (!(e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW)) throw e;
-              await checkInRegistration({ ...request, outsideWindowReason: "Phát kit lúc mất mạng, đồng bộ sau" });
-            }
+            await checkInRegistration(request);
             removePending(eid, p.id);
           } catch (e) {
             if (isProbablyOffline(e)) break;
@@ -274,7 +268,6 @@ export default function ScanQrPage() {
           setPreview({ data, request });
           setLast(null);
           setOutsideMessage("");
-          setOutsideReason("");
           return;
         }
         if (!navigator.onLine) {
@@ -295,7 +288,6 @@ export default function ScanQrPage() {
             eventId: eventId.trim(),
             bib: payload.bib,
             qrPayload: payload.qrPayload,
-            outsideWindowReason: outsideReason.trim() || undefined,
           });
           setLast(result);
           setPreview(null);
@@ -339,7 +331,7 @@ export default function ScanQrPage() {
         }, 1600);
       }
     },
-    [eventId, busy, kitBusy, kitTarget, preview, outsideReason, loadList, applyList]
+    [eventId, busy, kitBusy, kitTarget, preview, loadList, applyList]
   );
 
   const confirmKit = async (photo: Blob) => {
@@ -553,15 +545,10 @@ export default function ScanQrPage() {
               {preview.data.idNumber ? <p className="text-sm">CCCD / hộ chiếu {preview.data.idNumber}</p> : null}
               <p className="text-sm">{preview.data.checkedIn ? "Đã check-in trước đó" : "Đối chiếu thông tin và VĐV trước khi xác nhận check-in."}</p>
               {preview.data.canConfirmPresence === false ? <p className="text-sm text-amber-700">VĐV cần nhận vé hợp lệ trước khi check-in.</p> : null}
-              {outsideMessage ? (
-                <label className="block text-sm text-amber-800">{outsideMessage}
-                  <input value={outsideReason} onChange={(event) => setOutsideReason(event.target.value)} maxLength={500}
-                    placeholder="Lý do check-in ngoài giờ" className="mt-2 block w-full rounded-lg border bg-background p-2" />
-                </label>
-              ) : null}
+              {outsideMessage ? <p role="alert" className="text-sm text-red-800">{outsideMessage}</p> : null}
               <div className="flex flex-wrap gap-2">
                 {!preview.data.checkedIn && preview.data.canConfirmPresence !== false ? (
-                  <button type="button" disabled={busy || (!!outsideMessage && !outsideReason.trim())}
+                  <button type="button" disabled={busy || !!outsideMessage}
                     onClick={() => void submit(preview.request, true)}
                     className="min-h-10 rounded-lg bg-orange-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận check-in</button>
                 ) : null}
@@ -569,7 +556,7 @@ export default function ScanQrPage() {
                   <button type="button" disabled={busy || kitBusy} onClick={() => setKitTarget(preview.data)}
                     className="min-h-10 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
                 ) : null}
-                <button type="button" disabled={busy || kitBusy} onClick={() => { setPreview(null); setOutsideMessage(""); setOutsideReason(""); }}
+                <button type="button" disabled={busy || kitBusy} onClick={() => { setPreview(null); setOutsideMessage(""); }}
                   className="min-h-10 rounded-lg border px-3 text-sm">Đóng</button>
               </div>
             </div>
