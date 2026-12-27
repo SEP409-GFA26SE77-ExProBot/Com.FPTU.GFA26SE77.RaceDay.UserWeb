@@ -8,7 +8,6 @@ export type CheckInRequest = {
   eventId: string;
   bib?: string;
   qrPayload?: string;
-  outsideWindowReason?: string;
   capturedAtUtc?: string;
 };
 
