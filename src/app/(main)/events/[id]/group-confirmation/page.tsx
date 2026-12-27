@@ -15,6 +15,7 @@ import { PAGE_SHELL } from "@/lib/page-shell";
 import { buildCheckInQrValue } from "@/lib/registration-qr";
 import { clearGroupDraft, distanceBadgeLabel } from "@/lib/registration-group";
 import { maskIdNumber } from "@/lib/registration-form";
+import ActivateTicketCard from "@/components/runner/ActivateTicketCard";
 import PaymentSuccessLoading from "@/components/payment/PaymentSuccessLoading";
 import { DistanceBadge } from "@/components/registration-group/RunnerInfoForm";
 
@@ -28,7 +29,14 @@ function settled(g: RegistrationGroupDto) {
   );
 }
 
-function MemberTicket({ m }: { m: RegistrationDto }) {
+function MemberTicket({
+  m,
+  onActivated,
+}: {
+  m: RegistrationDto;
+  onActivated: (reg: RegistrationDto) => void;
+}) {
+  const qrValue = buildCheckInQrValue(m);
   const confirmed = m.status === "confirmed" || m.status === "finished";
   return (
     <article className="flex flex-col rounded-2xl border border-border bg-card p-5 shadow-sm">
@@ -53,16 +61,20 @@ function MemberTicket({ m }: { m: RegistrationDto }) {
           {m.status === "pending_approval" && " Hồ sơ đang chờ BTC duyệt."}
         </p>
       ) : confirmed ? (
-        <div className="mt-4 flex items-center gap-4">
-          <div className="rounded-xl border border-border bg-white p-2">
-            <QRCodeSVG
-              value={buildCheckInQrValue(m)}
-              size={104}
-              level="M"
-              role="img"
-              aria-label={`Mã QR check-in của ${m.fullName}`}
-            />
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          {qrValue ? (
+            <div className="rounded-xl border border-border bg-white p-2">
+              <QRCodeSVG
+                value={qrValue}
+                size={104}
+                level="M"
+                role="img"
+                aria-label={`Mã QR check-in của ${m.fullName}`}
+              />
+            </div>
+          ) : m.canActivateTicket ? (
+            <ActivateTicketCard reg={m} onActivated={onActivated} />
+          ) : null}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Số BIB
@@ -78,7 +90,7 @@ function MemberTicket({ m }: { m: RegistrationDto }) {
       ) : m.status === "pending_approval" ? (
         <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
           <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Chờ BTC duyệt hồ sơ sức khỏe. BIB và mã QR sẽ có sau khi duyệt.</span>
+          <span>Chờ BTC duyệt hồ sơ sức khỏe. Sau khi duyệt sẽ có BIB và kích hoạt được vé để lấy mã QR.</span>
         </div>
       ) : (
         <div className="mt-4 flex items-start gap-2 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
@@ -170,7 +182,7 @@ function GroupConfirmationContent() {
   }
 
   if (!group || (!settled(group) && !timedOut)) {
-    return <PaymentSuccessLoading description="Đang xác nhận đơn nhóm và cấp số BIB / mã QR cho từng người…" />;
+    return <PaymentSuccessLoading description="Đang xác nhận đơn nhóm và cấp số BIB cho từng người…" />;
   }
 
   const confirmedCount = group.members.filter(
@@ -221,7 +233,13 @@ function GroupConfirmationContent() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {group.members.map((m) => (
-          <MemberTicket key={m.id} m={m} />
+          <MemberTicket
+            key={m.id}
+            m={m}
+            onActivated={(next) =>
+              setGroup((g) => g && { ...g, members: g.members.map((x) => (x.id === next.id ? { ...x, ...next } : x)) })
+            }
+          />
         ))}
       </div>
 

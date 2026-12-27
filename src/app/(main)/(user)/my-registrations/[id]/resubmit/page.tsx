@@ -23,6 +23,7 @@ import {
 } from "@/lib/input-rules";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import PageLoading from "@/components/ui/PageLoading";
+import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
 
 /** Khớp form đăng ký (events/[id]/register) — không thêm field ngoài. */
 const EMERGENCY_RELATIONS = [
@@ -482,6 +483,7 @@ export default function ResubmitRegistrationPage() {
 
         <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <h2 className="text-base font-bold">Thông tin y tế</h2>
+          <HealthDeclarationNote isProxy={reg.isProxy} />
           <label className="block max-w-xs">
             <span className={labelClass}>Nhóm máu *</span>
             <select

@@ -170,7 +170,7 @@ export interface RaceEventListItemDto {
 }
 
 export interface RegistrationTimelineItemDto {
-  /** Registered | Paid | Confirmed | CheckedIn | KitCollected | KitNotReceivedReported | Running | StartChip | Finished | DNS | DNF | DQ … */
+  /** Registered | Paid | Confirmed | TicketActivated | CheckedIn | KitCollected | KitNotReceivedReported | Running | StartChip | Finished | DNS | DNF | DQ … */
   step: string;
   occurredAtUtc: string;
   note?: string | null;
@@ -230,7 +230,12 @@ export interface RegistrationDto {
   healthCertUrl?: string;
   liabilityAccepted?: boolean;
   bibNumber?: string;
+  /** null khi vé chưa kích hoạt. */
   qrPayload?: string;
+  /** UTC khi VĐV bấm «Kích hoạt vé»; null = chưa có QR. */
+  ticketActivatedAtUtc?: string | null;
+  /** BE: người đang xem được phép kích hoạt vé này. */
+  canActivateTicket?: boolean;
   requiresTicketClaim?: boolean;
   claimedAtUtc?: string | null;
   ticketSuspended?: boolean;
