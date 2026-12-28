@@ -105,7 +105,7 @@ export function TicketLinks({ reg, named = false }: { reg: RegistrationDto; name
       {reg.status === "confirmed" && (
         <Link href={`/my-registrations/${reg.id}`} className={`${ACTION} hover:bg-muted`}>
           <QrCode className="h-3.5 w-3.5" aria-hidden />
-          <span>{reg.canActivateTicket ? "Kích hoạt vé" : "Xem vé & QR"}{suffix}</span>
+          <span>{reg.canActivateTicket ? "Tôi muốn check-in" : reg.qrPayload ? "Xem vé & QR" : "Xem vé"}{suffix}</span>
         </Link>
       )}
       {reg.bibNumber && isResultPublished(reg) && (

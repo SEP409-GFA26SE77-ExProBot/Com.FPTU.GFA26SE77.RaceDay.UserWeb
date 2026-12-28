@@ -594,6 +594,12 @@ export default function RegistrationDetailPage() {
 
           {reg.canActivateTicket ? <ActivateTicketCard reg={reg} onActivated={setReg} /> : null}
 
+          {reg.isProxy && !reg.requiresTicketClaim && reg.status === "confirmed" && !reg.checkedInAtUtc ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              Đây là vé đăng ký hộ nên bạn không check-in thay được. VĐV đến quầy và đưa CCCD để nhân viên tra cứu.
+            </p>
+          ) : null}
+
           {reg.bibNumber && qrPayload && (
             <>
               <div className="flex flex-col items-center gap-3">

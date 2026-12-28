@@ -2,7 +2,7 @@
 
 /**
  * Chuẩn hóa qrPayload API (object hoặc string) → chuỗi JSON cho QRCode.
- * null khi server chưa cấp QR (vé chưa kích hoạt): không tự dựng QR, vì QR thiếu chữ ký luôn bị từ chối.
+ * null khi server chưa cấp QR (VĐV chưa bấm «Tôi muốn check-in»): không tự dựng QR, vì QR thiếu chữ ký luôn bị từ chối.
  */
 export function buildCheckInQrValue(reg: { qrPayload?: unknown }): string | null {
   return normalizeQrPayload(reg.qrPayload);

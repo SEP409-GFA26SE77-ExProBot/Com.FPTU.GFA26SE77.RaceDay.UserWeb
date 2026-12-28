@@ -41,7 +41,7 @@ export default function ManagedGroupsPage() {
   return <div className={`${PAGE_SHELL_FORM} space-y-5 py-8`}>
     <RunnerPageHeader
       title="Nhóm tôi quản lý"
-      description="Theo dõi nhận vé, nhận race kit và check-in của từng thành viên."
+      description="Xem BIB và theo dõi nhận vé, nhận race kit, check-in của từng thành viên. Mỗi người tự check-in bằng tài khoản của mình."
       actions={<Button asChild variant="outline" className="min-h-11"><Link href="/my-registrations">Vé của tôi</Link></Button>}
     />
     {feedback && <p role={feedback.error ? "alert" : "status"} className={`rounded-xl border p-4 text-sm ${feedback.error ? "border-red-200 bg-red-50 text-red-800" : "border-border bg-card text-foreground"}`}>{feedback.text}</p>}

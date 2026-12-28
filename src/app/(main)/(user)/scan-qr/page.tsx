@@ -50,6 +50,9 @@ import { extractBibFromQrPayload } from "@/lib/registration-qr";
 import { usePositionAlerts } from "@/hooks/usePositionAlerts";
 import KitPhotoDialog from "@/components/organizer/KitPhotoDialog";
 
+/** Cùng một QR còn trong khung hình thì chỉ xử lý một lần. */
+const SAME_QR_MS = 4000;
+
 type ActiveContext = {
   eventId: string;
   eventName: string;
@@ -86,13 +89,15 @@ export default function ScanQrPage() {
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [last, setLast] = useState<CheckInResult | null>(null);
+  const [last, setLast] = useState<(CheckInResult & { idNumber?: string | null }) | null>(null);
   const [list, setList] = useState<CheckInListItem[]>([]);
   const [loadingList, setLoadingList] = useState(false);
   const [listFilter, setListFilter] = useState<"all" | "in" | "out">("all");
   const [online, setOnline] = useState(true);
   const [pendingCount, setPendingCount] = useState(0);
   const cooldownRef = useRef(false);
+  /** QR vừa đọc: camera đọc lại liên tục khi vé còn trong khung hình, bỏ qua để không gửi lặp. */
+  const lastScanRef = useRef({ raw: "", at: 0 });
   const requestBusyRef = useRef(false);
   const [preview, setPreview] = useState<{ data: CheckInPreview; request: CheckInRequest } | null>(null);
   const [outsideMessage, setOutsideMessage] = useState("");
@@ -254,6 +259,9 @@ export default function ScanQrPage() {
       cooldownRef.current = true;
       requestBusyRef.current = true;
       setBusy(true);
+      // Quét QR vé có chữ ký thì check-in luôn; nhập BIB vẫn phải đối chiếu rồi bấm xác nhận.
+      const direct = !verified && !!payload.qrPayload;
+      let runner = preview?.data;
       try {
         if (!verified) {
           const request = { eventId, ...payload };
@@ -265,10 +273,13 @@ export default function ScanQrPage() {
             data = previewOfflineCheckIn(request);
             setOnline(false);
           }
-          setPreview({ data, request });
+          runner = data;
           setLast(null);
           setOutsideMessage("");
-          return;
+          if (!direct || data.canConfirmPresence === false) {
+            setPreview({ data, request });
+            return;
+          }
         }
         if (!navigator.onLine) {
           const result = offlineCheckIn({
@@ -289,7 +300,7 @@ export default function ScanQrPage() {
             bib: payload.bib,
             qrPayload: payload.qrPayload,
           });
-          setLast(result);
+          setLast({ ...result, idNumber: runner?.idNumber });
           setPreview(null);
           setOutsideMessage("");
           for (const pending of readQueue(eventId).filter((item) => item.registrationId === result.registrationId))
@@ -297,7 +308,7 @@ export default function ScanQrPage() {
           if (payload.bib) setManualBib("");
           await loadList(eventId);
         } catch (e) {
-          if (e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW) {
+          if (verified && e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW) {
             setOutsideMessage(e.message);
             return;
           }
@@ -353,7 +364,15 @@ export default function ScanQrPage() {
   const onScan = useCallback(
     (detected: { rawValue?: string }[]) => {
       const raw = detected?.[0]?.rawValue?.trim();
-      if (!raw) return;
+      if (!raw || requestBusyRef.current) return;
+      const now = Date.now();
+      const repeated = raw === lastScanRef.current.raw && now - lastScanRef.current.at < SAME_QR_MS;
+      if (repeated) {
+        lastScanRef.current.at = now;
+        return;
+      }
+      if (cooldownRef.current) return;
+      lastScanRef.current = { raw, at: now };
       if (raw === "[object Object]") {
         toastError(
           "QR vé lỗi. Mở lại vé trong «Đăng ký của tôi», hoặc nhập BIB."
@@ -595,6 +614,9 @@ export default function ScanQrPage() {
                   {last.distanceLabel ? ` · ${last.distanceLabel}` : ""} ·{" "}
                   {formatDateTime(last.checkedInAtUtc)}
                 </p>
+                {last.idNumber ? (
+                  <p className="text-[11px] font-semibold">CCCD / hộ chiếu {last.idNumber}</p>
+                ) : null}
                 {last.status !== "pending_sync" && !last.kitCollectedAtUtc ? (
                   <button type="button" disabled={kitBusy} onClick={() => setKitTarget({ ...last, checkedIn: true })}
                     className="mt-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
@@ -617,8 +639,8 @@ export default function ScanQrPage() {
               {(
                 [
                   ["all", "Tất cả"],
-                  ["in", "Đã CI"],
-                  ["out", "Chưa"],
+                  ["out", "Chưa check-in"],
+                  ["in", "Đã check-in"],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -645,7 +667,7 @@ export default function ScanQrPage() {
               </div>
             ) : filtered.length === 0 ? (
               <p className="py-8 text-center text-xs text-muted-foreground">
-                Chưa có VĐV confirmed trên giải này.
+                {list.length ? "Không có VĐV nào trong mục này." : "Chưa có VĐV confirmed trên giải này."}
               </p>
             ) : (
               <ul className="divide-y divide-border/60">

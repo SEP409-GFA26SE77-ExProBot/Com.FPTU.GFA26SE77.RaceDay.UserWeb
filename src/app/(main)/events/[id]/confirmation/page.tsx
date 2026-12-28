@@ -196,7 +196,7 @@ function ConfirmationContent() {
             ? "Đơn đăng ký của bạn đã được ghi nhận và chuyển tới Ban tổ chức để kiểm tra hồ sơ."
             : qrPayload
               ? "Vé tham gia của bạn đã được xác nhận. Hãy lưu mã QR để làm thủ tục check-in nhận race kit."
-              : "Vé tham gia của bạn đã được xác nhận. Kích hoạt vé để lấy mã QR check-in nhận race kit."}
+              : "Vé tham gia của bạn đã được xác nhận. Khi đến quầy, bấm «Tôi muốn check-in» để hiện mã QR nhận race kit."}
         </p>
       </div>
 
@@ -324,7 +324,7 @@ function ConfirmationContent() {
             </div>
           </div>
 
-          {/* QR chỉ có sau khi đã duyệt + có BIB + VĐV kích hoạt vé */}
+          {/* QR chỉ có sau khi đã duyệt + có BIB + VĐV bấm «Tôi muốn check-in» */}
           {isConfirmed && registration?.canActivateTicket ? (
             <ActivateTicketCard reg={registration} onActivated={setRegistration} />
           ) : isConfirmed && registration?.bibNumber && qrPayload ? (
@@ -355,7 +355,7 @@ function ConfirmationContent() {
             </div>
           ) : (
             <div className="rounded-xl border border-amber-200/80 bg-amber-50 px-4 py-3 text-center text-sm text-amber-950">
-              Sau khi Ban tổ chức duyệt và cấp số BIB, bạn kích hoạt vé để lấy mã QR check-in.
+              Sau khi Ban tổ chức duyệt và cấp số BIB, bạn bấm «Tôi muốn check-in» để hiện mã QR.
             </div>
           )}
 

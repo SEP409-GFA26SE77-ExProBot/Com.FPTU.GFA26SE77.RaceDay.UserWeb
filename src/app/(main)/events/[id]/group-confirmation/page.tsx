@@ -57,7 +57,8 @@ function MemberTicket({
 
       {m.requiresTicketClaim && (confirmed || m.status === "pending_approval") ? (
         <p className="mt-4 rounded-xl bg-muted p-3 text-sm">
-          {m.claimedAtUtc ? "Đã nhận vé vào tài khoản cá nhân." : "Chờ VĐV nhận vé qua email."}
+          {m.bibNumber ? <strong className="mr-1 text-orange-700">BIB {m.bibNumber}.</strong> : null}
+          {m.claimedAtUtc ? "Đã nhận vé vào tài khoản cá nhân. VĐV tự check-in bằng tài khoản đó." : "Chờ VĐV nhận vé qua email."}
           {m.status === "pending_approval" && " Hồ sơ đang chờ BTC duyệt."}
         </p>
       ) : confirmed ? (
@@ -90,7 +91,7 @@ function MemberTicket({
       ) : m.status === "pending_approval" ? (
         <div className="mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
           <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Chờ BTC duyệt hồ sơ sức khỏe. Sau khi duyệt sẽ có BIB và kích hoạt được vé để lấy mã QR.</span>
+          <span>Chờ BTC duyệt hồ sơ sức khỏe. Sau khi duyệt sẽ có BIB và nút «Tôi muốn check-in» để hiện mã QR.</span>
         </div>
       ) : (
         <div className="mt-4 flex items-start gap-2 rounded-xl bg-muted p-3 text-sm text-muted-foreground">
