@@ -5,6 +5,7 @@
 import api from "@/config/axios";
 
 const SIM = "api/v1/simulation";
+export const ORGANIZER_SIMULATION_MODE = "CheckInAtCreation";
 
 export type SimulationPhase = "Ready" | "Running" | "Paused" | "Finished";
 export type SimulationCommitState =
@@ -33,6 +34,8 @@ export type SimulationAthleteSplitDto = {
 };
 
 export type SimulationAthleteDto = {
+  automaticDns?: boolean;
+  exclusionReason?: string | null;
   registrationId: string;
   bib: string;
   fullName: string;
@@ -72,6 +75,8 @@ export type SimulationLogLineDto = {
 };
 
 export type SimulationSnapshotDto = {
+  mode?: string;
+  excludedCount?: number;
   runId: string;
   generation: number;
   version: number;
@@ -118,6 +123,10 @@ export type SimulationDecisionDto = {
 };
 
 export type SimulationPreviewDto = {
+  mode?: string;
+  eligibleRunnerCount?: number;
+  automaticDnsCount?: number;
+  excludedCount?: number;
   eventId: string;
   distanceId: string;
   title: string;
@@ -160,11 +169,13 @@ function simError(e: unknown, fallback: string): Error {
 
 export async function getSimulationPreview(
   eventId: string,
-  distanceId: string
+  distanceId: string,
+  mode?: string
 ): Promise<SimulationPreviewDto> {
   try {
     return (await api.get(
-      `${SIM}/events/${eventId}/distances/${distanceId}`
+      `${SIM}/events/${eventId}/distances/${distanceId}`,
+      { params: { mode } }
     )) as SimulationPreviewDto;
   } catch (e) {
     throw simError(e, "Không tải preview giả lập.");
@@ -174,7 +185,7 @@ export async function getSimulationPreview(
 export async function createSimulationRun(
   eventId: string,
   distanceId: string,
-  body?: { runnerCount?: number | null; seed?: number | null }
+  body?: { runnerCount?: number | null; seed?: number | null; mode?: string }
 ): Promise<SimulationSnapshotDto> {
   try {
     return (await api.post(
@@ -275,8 +286,18 @@ export const newSimulationRun = (
     confirmDiscard?: boolean;
     seed?: number | null;
     runnerCount?: number | null;
+    mode?: string;
   }
 ) => postRun(runId, "new", body ?? { confirmDiscard: true });
+
+export async function getExcludedSimulationParticipants(runId: string, page: number, pageSize: number) {
+  return (await api.get(`${SIM}/runs/${runId}/participants`, {
+    params: { page, pageSize, excludedOnly: true },
+  })) as {
+    total: number;
+    items: { registrationId: string; bib: string; name: string; exclusionReason: string | null }[];
+  };
+}
 
 export async function commitSimulationRun(
   runId: string
