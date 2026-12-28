@@ -20,6 +20,12 @@ export async function getKitPickup(eventId: string): Promise<KitPickupInfo> {
   return (await api.get(`api/v1/event/${encodeURIComponent(eventId)}/kit-pickup`)) as KitPickupInfo;
 }
 
+export async function openSimulationRunnerCheckIn(eventId: string): Promise<KitPickupInfo> {
+  return (await api.post(
+    `api/v1/event/organizer/${encodeURIComponent(eventId)}/simulation/open-runner-check-in`,
+  )) as KitPickupInfo;
+}
+
 /** Bỏ trống cả opensAt và closesAt = dùng mặc định. */
 export async function updateKitPickup(
   eventId: string,
