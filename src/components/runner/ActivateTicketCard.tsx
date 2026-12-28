@@ -8,7 +8,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 
-/** Vé đã duyệt nhưng chưa có QR: VĐV bấm «Kích hoạt vé» thì server mới sinh mã QR check-in. */
+/** Vé đã duyệt nhưng chưa có QR: VĐV bấm «Tôi muốn check-in» thì server mới sinh mã QR cho staff quét. */
 export default function ActivateTicketCard({
   reg,
   onActivated,
@@ -22,9 +22,9 @@ export default function ActivateTicketCard({
     setBusy(true);
     try {
       onActivated(await activateTicket(reg.id));
-      toastSuccess("Đã kích hoạt vé. Mã QR check-in đã sẵn sàng.");
+      toastSuccess("Mã QR check-in đã sẵn sàng. Đưa mã cho nhân viên quét.");
     } catch (e) {
-      toastError(getApiErrorMessage(e, "Không kích hoạt được vé. Vui lòng thử lại."));
+      toastError(getApiErrorMessage(e, "Không lấy được mã QR check-in. Vui lòng thử lại."));
     } finally {
       setBusy(false);
     }
@@ -34,20 +34,20 @@ export default function ActivateTicketCard({
     <div className="flex w-full flex-col items-center gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-5 text-center">
       <QrCode className="h-8 w-8 text-orange-600" aria-hidden />
       <div className="space-y-1">
-        <p className="text-sm font-bold text-orange-950">Vé chưa kích hoạt</p>
+        <p className="text-sm font-bold text-orange-950">Bạn đã đến quầy check-in?</p>
         <p className="mx-auto max-w-sm text-sm text-orange-900">
-          Kích hoạt vé để tạo mã QR check-in. Nhân viên chỉ quét được vé sau khi bạn kích hoạt.
+          Bấm nút bên dưới để hiện mã QR, rồi đưa cho nhân viên quét.
         </p>
       </div>
       <Button
         type="button"
         onClick={() => void activate()}
         disabled={busy}
-        aria-label={`Kích hoạt vé của ${reg.fullName}`}
+        aria-label={`Tôi muốn check-in, vé của ${reg.fullName}`}
         className="min-h-11 rounded-xl bg-orange-600 px-6 font-bold text-white hover:bg-orange-700"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {busy ? "Đang kích hoạt…" : "Kích hoạt vé"}
+        {busy ? "Đang tạo mã QR…" : "Tôi muốn check-in"}
       </Button>
     </div>
   );

@@ -230,11 +230,11 @@ export interface RegistrationDto {
   healthCertUrl?: string;
   liabilityAccepted?: boolean;
   bibNumber?: string;
-  /** null khi vé chưa kích hoạt. */
+  /** null khi VĐV chưa bấm «Tôi muốn check-in». */
   qrPayload?: string;
-  /** UTC khi VĐV bấm «Kích hoạt vé»; null = chưa có QR. */
+  /** UTC khi VĐV bấm «Tôi muốn check-in»; null = chưa có QR. */
   ticketActivatedAtUtc?: string | null;
-  /** BE: người đang xem được phép kích hoạt vé này. */
+  /** BE: người đang xem là chủ vé và chưa bấm «Tôi muốn check-in». */
   canActivateTicket?: boolean;
   requiresTicketClaim?: boolean;
   claimedAtUtc?: string | null;

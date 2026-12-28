@@ -208,7 +208,7 @@ export async function cancelRegistration(registrationId: string): Promise<void> 
   return api.post(`${EVENT_API}/registrations/${registrationId}/cancel`);
 }
 
-/** VĐV kích hoạt vé: server sinh QR check-in, trả lại vé kèm `qrPayload`. Gọi lại không đổi gì. */
+/** VĐV bấm «Tôi muốn check-in»: server sinh QR check-in, trả lại vé kèm `qrPayload`. Gọi lại không đổi gì. */
 export async function activateTicket(registrationId: string): Promise<RegistrationDto> {
   const reg = (await api.post(
     `${EVENT_API}/registrations/${encodeURIComponent(registrationId)}/activate-ticket`
