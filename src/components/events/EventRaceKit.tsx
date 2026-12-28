@@ -41,7 +41,7 @@ function DesignTitle({ kind, name, description }: { kind: string; name: string; 
 
 export default function EventRaceKit({ eventId }: { eventId: string }) {
   const [raceKit, setRaceKit] = useState<RaceKit>();
-  const { shirt, bib } = raceKit ?? {};
+  const { shirt, bib, shirtSizes } = raceKit ?? {};
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
 
@@ -76,7 +76,7 @@ export default function EventRaceKit({ eventId }: { eventId: string }) {
           <Skeleton className="h-5 w-1/2" />
           <Skeleton className="aspect-[16/10]" />
         </div>
-      ) : !shirt && !bib ? (
+      ) : !shirt && !bib && !shirtSizes?.length ? (
         <p className="rounded-xl border border-dashed bg-muted/30 p-4 text-sm text-muted-foreground">
           BTC chưa công bố mẫu áo, bảng size và mẫu BIB cho giải này.
         </p>
@@ -96,6 +96,16 @@ export default function EventRaceKit({ eventId }: { eventId: string }) {
               </div>
             </div>
           ) : <p className="text-sm text-muted-foreground">BTC chưa công bố mẫu áo cho giải này.</p>}
+          {shirtSizes?.length ? (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-foreground">Các size có thể chọn</h3>
+              <ul className="flex flex-wrap gap-2">
+                {shirtSizes.map((size) => (
+                  <li key={size} className="rounded-lg border bg-muted/40 px-3 py-1.5 text-sm font-medium [overflow-wrap:anywhere]">{size}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="space-y-3 border-t pt-4">
             {bib ? (
               <>

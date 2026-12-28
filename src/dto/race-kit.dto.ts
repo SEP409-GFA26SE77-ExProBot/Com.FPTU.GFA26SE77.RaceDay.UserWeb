@@ -11,6 +11,8 @@ export type RaceKit = {
     sizeChartImageUrl: string | null;
   }) | null;
   bib: Design | null;
+  /** Size áo BTC cho VĐV chọn khi đăng ký; null = chưa cấu hình. */
+  shirtSizes?: string[] | null;
 };
 
 export type RaceKitImageKind = "shirt" | "size-chart" | "bib";
