@@ -183,6 +183,12 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           matchPath: `${base}/profile/documents`,
         },
         {
+          label: "Áo và BIB",
+          href: `${base}/profile/race-kit`,
+          icon: Shirt,
+          matchPath: `${base}/profile/race-kit`,
+        },
+        {
           label: "Quản lý nội dung",
           href: `${base}/profile/content`,
           icon: ScrollText,
@@ -193,12 +199,6 @@ function eventWorkspaceGroups(eventId: string): NavGroup[] {
           href: `${base}/profile/supplies`,
           icon: Boxes,
           matchPath: `${base}/profile/supplies`,
-        },
-        {
-          label: "Áo và BIB",
-          href: `${base}/profile/race-kit`,
-          icon: Shirt,
-          matchPath: `${base}/profile/race-kit`,
         },
       ],
     },

@@ -26,6 +26,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { MSG } from "@/lib/input-rules";
 import { isPublicRegistrationLive } from "@/lib/event-lifecycle";
 import { resolveDistanceTicketPrice } from "@/lib/ticket-pricing";
+import { useShirtSizes } from "@/hooks/useShirtSizes";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import {
   emptyRunnerForm,
@@ -46,6 +47,8 @@ import {
 } from "@/lib/registration-group";
 import GroupDistanceModal from "@/components/registration-group/GroupDistanceModal";
 import RunnerInfoForm, { DistanceBadge } from "@/components/registration-group/RunnerInfoForm";
+import { GroupPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
+import { hasSpecialMedical } from "@/lib/registration-medical";
 import DotPagination from "@/components/registration-group/DotPagination";
 
 function RegisterGroupContent() {
@@ -61,7 +64,16 @@ function RegisterGroupContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selfRegistered, setSelfRegistered] = useState(false);
 
-  const [members, setMembers] = useState<RunnerFormData[]>([]);
+  const [storedMembers, setMembers] = useState<RunnerFormData[]>([]);
+  const shirtSizes = useShirtSizes(eventId);
+  // Bản nháp có thể còn size BTC đã bỏ: coi như chưa chọn.
+  const members = useMemo(
+    () =>
+      shirtSizes
+        ? storedMembers.map((m) => (shirtSizes.includes(m.shirtSize) ? m : { ...m, shirtSize: "" }))
+        : storedMembers,
+    [storedMembers, shirtSizes]
+  );
   const [errors, setErrors] = useState<RunnerFormErrors[]>([]);
   const [completed, setCompleted] = useState<boolean[]>([]);
   const [current, setCurrent] = useState(0);
@@ -392,6 +404,7 @@ function RegisterGroupContent() {
                 isSelf={slots[current].isSelf}
                 lockedIdNumber={slots[current].isSelf ? profileIdNumber : null}
                 distanceLabel={distanceName(slots[current].distanceId)}
+                shirtSizes={shirtSizes}
                 value={members[current]}
                 errors={errors[current] || {}}
                 disabled={checking}
@@ -425,7 +438,7 @@ function RegisterGroupContent() {
                 </button>
                 <button
                   type="button"
-                  disabled={checking}
+                  disabled={checking || hasSpecialMedical(members[current].medicalCodes)}
                   onClick={() => void handleNext()}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/25 transition hover:shadow-orange-500/40 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -493,13 +506,13 @@ function RegisterGroupContent() {
               </div>
 
               <label
-                className={`flex cursor-pointer items-start gap-3 rounded-2xl border bg-card p-4 ${
-                  liabilityError ? "border-red-400" : "border-border"
+                className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${PLEDGE_BOX} ${
+                  liabilityError ? "ring-2 ring-red-600" : ""
                 }`}
               >
                 <input
                   type="checkbox"
-                  className="mt-1 h-4 w-4 rounded border-border text-orange-500 focus:ring-orange-500"
+                  className="mt-0.5 size-5 shrink-0 accent-red-700"
                   checked={liability}
                   disabled={submitting}
                   aria-invalid={liabilityError ? true : undefined}
@@ -509,12 +522,7 @@ function RegisterGroupContent() {
                     setLiabilityError(null);
                   }}
                 />
-                <span className="text-sm text-muted-foreground">
-                  Tôi xác nhận đã được từng VĐV trong nhóm đồng ý cho đăng ký hộ, thông tin khai
-                  báo là đúng, và các VĐV chấp nhận điều khoản trách nhiệm, hiểu rủi ro khi tham
-                  gia giải chạy. Đơn nhóm thanh toán một lần và không đổi người sau khi đã thanh
-                  toán. *
-                </span>
+                <GroupPledge />
               </label>
               {liabilityError ? (
                 <p id="group-liability-error" role="alert" className="text-xs text-red-600">

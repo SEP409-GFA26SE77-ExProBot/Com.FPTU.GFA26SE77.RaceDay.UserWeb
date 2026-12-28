@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Hash, ImagePlus, Save, Shirt, Trash2 } from "lucide-react";
 import { getRaceKit, RACE_KIT_IMAGE_TYPES, saveRaceKit, uploadRaceKitImage } from "@/api/race-kit";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
+import ShirtSizePicker from "@/components/organizer/ShirtSizePicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import PageLoading from "@/components/ui/PageLoading";
@@ -13,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { RaceKit, Design, RaceKitImageKind } from "@/dto/race-kit.dto";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
+import { DEFAULT_SHIRT_SIZES } from "@/lib/shirt-size-options";
 import { toastSuccess } from "@/lib/toast";
 
 const card = "min-w-0 space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5";
@@ -25,7 +27,7 @@ export default function RaceKitPage() {
   return (
     <div className="space-y-5">
       <EventProfileSectionHeader eventId={id} title="Áo và BIB"
-        description="Tải ảnh mẫu áo (gồm cả mặt trước và mặt sau), ảnh bảng size và mẫu BIB cho VĐV." />
+        description="Tải ảnh mẫu áo (gồm cả mặt trước và mặt sau), ảnh bảng size, chọn size áo và mẫu BIB cho VĐV." />
       <LoadRaceKit key={id + attempt} id={id} retry={() => setAttempt(attempt + 1)} />
     </div>
   );
@@ -64,6 +66,7 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
     "size-chart": initial.shirt?.sizeChartImageUrl ?? null,
     bib: initial.bib?.imageUrl ?? null,
   });
+  const [shirtSizes, setShirtSizes] = useState(initial.shirtSizes ?? DEFAULT_SHIRT_SIZES);
   const [saved, setSaved] = useState(initial);
 
   async function upload(kind: RaceKitImageKind, file: File) {
@@ -99,16 +102,14 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
     if (!bib.name && (bib.description || images.bib)) {
       return setError("Vui lòng nhập tên mẫu BIB.");
     }
-    if (!shirt.name && !bib.name && !saved.shirt && !saved.bib) {
-      return setError("Hãy nhập tên mẫu áo hoặc mẫu BIB để bắt đầu.");
-    }
+    if (!shirtSizes.length) return setError("Vui lòng chọn ít nhất một size áo.");
     if (((saved.shirt && !shirt.name) || (saved.bib && !bib.name)) &&
         !window.confirm("Mẫu đã để trống sẽ bị xóa khỏi giải. Bạn muốn tiếp tục?")) return;
 
     setError("");
     setBusy("Đang lưu…");
     try {
-      setSaved(await saveRaceKit(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null }));
+      setSaved(await saveRaceKit(id, { shirt: shirt.name ? shirt : null, bib: bib.name ? bib : null, shirtSizes }));
       toastSuccess("Đã lưu cấu hình áo và BIB.");
     } catch (err) {
       setError(getApiErrorMessage(err, "Không thể lưu. Vui lòng thử lại."));
@@ -176,6 +177,7 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
             {photo("shirt", "Ảnh áo", "Một ảnh gồm cả mặt trước và mặt sau.")}
             {photo("size-chart", "Bảng size", "BTC tự thiết kế, số đo theo cm.")}
           </div>
+          <ShirtSizePicker value={shirtSizes} onChange={setShirtSizes} />
         </section>
         <section className={card} aria-labelledby="race-kit-bib">
           <h2 id="race-kit-bib" className={heading}>

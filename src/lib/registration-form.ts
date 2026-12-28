@@ -15,6 +15,7 @@ import {
   phonesMatch,
   MSG,
 } from "@/lib/input-rules";
+import { MEDICAL_REFUSED_MESSAGE, hasSpecialMedical } from "@/lib/registration-medical";
 
 export const MEDICAL_OPTIONS = [
   { code: "cardiovascular", label: "Bệnh lý tim mạch" },
@@ -38,10 +39,6 @@ export const EMERGENCY_RELATIONS = [
 ] as const;
 
 export const BLOOD_OPTIONS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "O", "A", "B", "AB"] as const;
-
-export const SHIRT_SIZES = ["XS", "S", "M", "L", "XL", "XXL"] as const;
-
-export const HEALTH_CERT_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Thông tin 1 VĐV — gộp cá nhân + sức khoẻ + người thân (đăng ký nhóm). */
 export interface RunnerFormData {
@@ -89,24 +86,11 @@ export function emptyRunnerForm(): RunnerFormData {
   };
 }
 
-export function isMedicalNoneOnly(codes: string[]): boolean {
-  return codes.length === 1 && codes[0] === "none";
-}
-
 /** Chọn/bỏ 1 mục bệnh lý; «Không mắc…» loại trừ các mục khác. */
 export function toggleMedicalCode(codes: string[], code: string): string[] {
   if (code === "none") return codes.includes("none") ? [] : ["none"];
   const next = codes.filter((c) => c !== "none");
   return next.includes(code) ? next.filter((c) => c !== code) : [...next, code];
-}
-
-export function isAllowedHealthCertFile(file: File): string | null {
-  const okType =
-    ["application/pdf", "image/jpeg", "image/png", "image/jpg"].includes(file.type) ||
-    /\.(pdf|jpe?g|png)$/i.test(file.name);
-  if (!okType) return "Chỉ chấp nhận PDF, JPG, PNG.";
-  if (file.size > HEALTH_CERT_MAX_BYTES) return "File tối đa 5MB.";
-  return null;
 }
 
 /** Validate toàn bộ form 1 người (form gộp). Trả map lỗi rỗng khi hợp lệ. */
@@ -141,11 +125,7 @@ export function validateRunnerForm(data: RunnerFormData): RunnerFormErrors {
 
   if (data.medicalCodes.length === 0)
     e.medicalCodes = "Chọn ít nhất một mục bệnh lý (hoặc «Không mắc…»).";
-  else if (data.medicalCodes.includes("none") && data.medicalCodes.length > 1)
-    e.medicalCodes = "Không thể chọn «Không mắc bệnh lý đặc biệt» cùng các bệnh khác.";
-
-  if (!isMedicalNoneOnly(data.medicalCodes) && data.medicalCodes.length > 0 && !data.healthCertUrl)
-    e.healthCert = "Vui lòng đính kèm phiếu khám sức khỏe.";
+  else if (hasSpecialMedical(data.medicalCodes)) e.medicalCodes = MEDICAL_REFUSED_MESSAGE;
 
   if (!data.emergencyName.trim()) e.emergencyName = "Vui lòng nhập người liên hệ khẩn cấp";
   else if (data.emergencyName.trim().length > 100)

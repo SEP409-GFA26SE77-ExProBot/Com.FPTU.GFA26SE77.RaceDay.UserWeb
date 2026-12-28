@@ -1,29 +1,23 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
 import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
+import MedicalRefusal from "@/components/registration/MedicalRefusal";
 import {
   Calendar,
-  CheckCircle2,
-  FileUp,
   HeartPulse,
   IdCard,
-  Loader2,
   Mail,
   Phone,
   Shirt,
   User,
 } from "lucide-react";
-import { uploadHealthCert } from "@/api/events";
-import { getApiErrorMessage } from "@/lib/error";
+import { hasSpecialMedical } from "@/lib/registration-medical";
 import {
   BLOOD_OPTIONS,
   EMERGENCY_RELATIONS,
   MEDICAL_OPTIONS,
-  SHIRT_SIZES,
-  isAllowedHealthCertFile,
-  isMedicalNoneOnly,
   toggleMedicalCode,
   type RunnerFormData,
   type RunnerFormErrors,
@@ -34,13 +28,15 @@ type Props = {
   index: number;
   total: number;
   distanceLabel: string;
+  /** Size áo của giải; undefined khi đang tải. */
+  shirtSizes: string[] | undefined;
   isSelf: boolean;
   /** CCCD trong hồ sơ tài khoản (chỉ người chính chủ): có thì khóa ô CCCD. */
   lockedIdNumber?: string | null;
   value: RunnerFormData;
   errors: RunnerFormErrors;
   disabled?: boolean;
-  onChange: (next: RunnerFormData, changedField: keyof RunnerFormData | "healthCert") => void;
+  onChange: (next: RunnerFormData, changedField: keyof RunnerFormData) => void;
 };
 
 /** Badge cự ly (góc form). */
@@ -58,6 +54,7 @@ export default function RunnerInfoForm({
   index,
   total,
   distanceLabel,
+  shirtSizes,
   isSelf,
   lockedIdNumber,
   value,
@@ -65,8 +62,7 @@ export default function RunnerInfoForm({
   disabled,
   onChange,
 }: Props) {
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const refused = hasSpecialMedical(value.medicalCodes);
   const uid = useId();
 
   const set = <K extends keyof RunnerFormData>(field: K, v: RunnerFormData[K]) =>
@@ -93,31 +89,6 @@ export default function RunnerInfoForm({
         {errors[field]}
       </p>
     ) : null;
-
-  const medicalNoneOnly = isMedicalNoneOnly(value.medicalCodes);
-  const needCert = value.medicalCodes.length > 0 && !medicalNoneOnly;
-
-  const onPickFile = async (file: File | null) => {
-    setUploadError(null);
-    if (!file) return;
-    const bad = isAllowedHealthCertFile(file);
-    if (bad) {
-      setUploadError(bad);
-      return;
-    }
-    setUploading(true);
-    try {
-      const res = await uploadHealthCert(file);
-      onChange(
-        { ...value, healthCertFileName: res.fileName, healthCertUrl: res.fileUrl },
-        "healthCert"
-      );
-    } catch (e) {
-      setUploadError(getApiErrorMessage(e, "Upload phiếu khám thất bại."));
-    } finally {
-      setUploading(false);
-    }
-  };
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-sm">
@@ -223,11 +194,11 @@ export default function RunnerInfoForm({
             {...a11y("shirtSize")}
             className={input("shirtSize")}
             value={value.shirtSize}
-            disabled={disabled}
+            disabled={disabled || !shirtSizes}
             onChange={(e) => set("shirtSize", e.target.value)}
           >
             <option value="">Chọn size</option>
-            {SHIRT_SIZES.map((s) => (
+            {shirtSizes?.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -273,7 +244,7 @@ export default function RunnerInfoForm({
       <h3 className="mb-1 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
         Khai báo sức khỏe
       </h3>
-      <HealthDeclarationNote isProxy={!isSelf} className="mb-4" />
+      <HealthDeclarationNote isProxy={!isSelf} className="mb-4 mt-2" />
       <div className="sm:max-w-xs">
         <label htmlFor={fieldId("bloodType")} className={label}>Nhóm máu *</label>
         <select
@@ -292,8 +263,8 @@ export default function RunnerInfoForm({
         </select>
         {err("bloodType")}
       </div>
-      <p id={`${uid}-medical-label`} className="mt-4 mb-2 text-xs text-muted-foreground">
-        Tình trạng bệnh lý * (chọn nhiều mục; có bệnh lý thì cần phiếu khám và chờ BTC duyệt).
+      <p id={`${uid}-medical-label`} className="mt-4 mb-2 text-xs font-medium text-foreground">
+        Tình trạng bệnh lý * (chọn tất cả mục đang mắc). Có bất kỳ bệnh lý nào sẽ không được đăng ký.
       </p>
       <div
         role="group"
@@ -322,45 +293,15 @@ export default function RunnerInfoForm({
           );
         })}
       </div>
-      {err("medicalCodes")}
-      {needCert ? (
-        <div className="mt-4">
-          <label htmlFor={fieldId("healthCert")} className={label}>
-            <FileUp className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
-            Phiếu khám sức khỏe (PDF/JPG/PNG, ≤5MB) *
-          </label>
-          <input
-            {...a11y("healthCert")}
-            type="file"
-            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
-            disabled={disabled || uploading}
-            onChange={(e) => void onPickFile(e.target.files?.[0] || null)}
-            className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-full file:border-0 file:bg-orange-500 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-orange-600"
-          />
-          {uploading ? (
-            <p
-              role="status"
-              className="mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground"
-            >
-              <Loader2 className="h-3 w-3 animate-spin" /> Đang tải lên…
-            </p>
-          ) : value.healthCertUrl ? (
-            <p
-              role="status"
-              className="mt-1.5 inline-flex min-w-0 items-center gap-1 break-all text-xs text-emerald-700"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> Đã đính kèm: {value.healthCertFileName}
-            </p>
-          ) : null}
-          {uploadError ? (
-            <p role="alert" className="mt-1 text-xs text-red-600">
-              {uploadError}
-            </p>
-          ) : (
-            err("healthCert")
-          )}
-        </div>
-      ) : null}
+      {refused ? null : err("medicalCodes")}
+      <MedicalRefusal
+        codes={value.medicalCodes}
+        hint={
+          isSelf
+            ? "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ chọn «Tôi cũng tham gia»."
+            : "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ người này."
+        }
+      />
 
       {/* Người thân */}
       <h3 className="mb-3 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">

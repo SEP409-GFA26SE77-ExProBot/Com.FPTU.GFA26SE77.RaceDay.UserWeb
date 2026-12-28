@@ -1,8 +1,8 @@
 # Điều khoản sử dụng dành cho vận động viên — RaceDay
 
 > **Trạng thái:** Dự thảo phục vụ đồ án tốt nghiệp  
-> **Phiên bản:** 1.6  
-> **Ngày cập nhật:** 22/12/2026 (soạn lần đầu 28/10/2026)  
+> **Phiên bản:** 1.7  
+> **Ngày cập nhật:** 28/12/2026 (soạn lần đầu 28/10/2026)  
 > **Đối tượng áp dụng:** Vận động viên (VĐV)
 
 ## 1. Giới thiệu và chấp thuận
@@ -27,6 +27,7 @@ VĐV phải khai báo trung thực thông tin sức khỏe bắt buộc theo bi�
 
 **VĐV cam kết thông tin sức khỏe đã khai báo là đúng sự thật, đầy đủ và tự chịu toàn bộ trách nhiệm về nội dung khai báo. Cụ thể:**
 
+- VĐV có bệnh lý hoặc tình trạng sức khỏe thuộc danh sách khai báo (tim mạch, hô hấp, thần kinh, chấn thương, mang thai và các mục khác) không được đăng ký tham gia. Hệ thống từ chối ngay khi khai báo, không chuyển BTC duyệt.
 - VĐV khai báo sai, che giấu bệnh lý hoặc nộp phiếu khám sức khỏe không đúng sự thật phải tự chịu trách nhiệm về các rủi ro sức khỏe, tai nạn, chi phí và thiệt hại phát sinh từ việc khai báo sai đó.
 - Nếu tình trạng sức khỏe thay đổi sau khi đăng ký, VĐV phải báo cho BTC trước khi thi đấu và không nên tham gia khi không đủ sức khỏe.
 - BTC có quyền từ chối đăng ký, không cho xuất phát hoặc dừng phần thi của VĐV khi phát hiện khai báo sai. Các trường hợp này không được hoàn tiền.
@@ -125,4 +126,4 @@ RaceDay có thể cập nhật điều khoản khi tính năng hoặc chính sá
 
 Tài liệu này là bản dự thảo dành cho đồ án tốt nghiệp, chưa phải văn bản pháp lý hoàn chỉnh. Chủ thể vận hành, thông tin liên hệ chính thức, lưu giữ dữ liệu và thủ tục chấp thuận cần được xác nhận trước khi sử dụng thương mại.
 
-Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Phiên bản 1.6 (22/12/2026) bổ sung trách nhiệm khi khai báo sai thông tin sức khỏe tại Mục 3. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
+Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Phiên bản 1.6 (22/12/2026) bổ sung trách nhiệm khi khai báo sai thông tin sức khỏe tại Mục 3. Phiên bản 1.7 (28/12/2026) quy định VĐV có bệnh lý không được đăng ký. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
