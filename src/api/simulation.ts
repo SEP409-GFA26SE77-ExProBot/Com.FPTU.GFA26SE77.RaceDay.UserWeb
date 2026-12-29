@@ -359,6 +359,13 @@ export function formatSimClock(sec: number | null | undefined): string {
   return [h, m, r].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
+/** Kết quả tới phần trăm giây (HH:mm:ss.ff), giống bảng xếp hạng. */
+export function formatResultTime(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(sec)) return "—";
+  const hundredths = Math.max(0, Math.round(sec * 100));
+  return `${formatSimClock(Math.floor(hundredths / 100))}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
 /** Map BIB string → số ổn định cho MapView (marker key). */
 export function bibMapKey(bib: string, fallback: number): number {
   const digits = parseInt(bib.replace(/\D/g, ""), 10);
