@@ -20,6 +20,8 @@ export interface GroupMemberInputDto {
   shirtType?: string;
   shirtSize?: string;
   shirtColor?: string;
+  /** Tên in trên BIB (khác số BIB); bỏ trống thì BIB dùng họ tên. */
+  bibName?: string;
   medicalCodes: string[];
   medication?: string;
   healthCertFileName?: string;

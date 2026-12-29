@@ -7,8 +7,10 @@ import { ArrowLeft, ArrowUpRight, Loader2, Trophy } from "lucide-react";
 import { getEventById } from "@/api/events";
 import { getEventLeaderboard, getLeaderboardDistances, getMyLeaderboard } from "@/api/leaderboards";
 import type { RaceEventDto } from "@/dto/event.dto";
+import type { EventPrizeDto } from "@/dto/prize.dto";
 import type { LeaderboardDistanceDto, LeaderboardEntryDto, LeaderboardGender } from "@/dto/leaderboard.dto";
 import { distanceCategory, LEADERBOARD_GENDERS, leaderboardEntryKey, mergeLeaderboardEntries } from "@/lib/leaderboard";
+import { formatPrizeAmount, prizeGenderLabel, prizesForLeaderboard } from "@/lib/prizes";
 import { getApiErrorMessage } from "@/lib/error";
 import { formatDate } from "@/lib/format";
 import { PAGE_SHELL } from "@/lib/page-shell";
@@ -28,6 +30,17 @@ function RaceTime({ value }: { value: string | null }) {
       {date.toLocaleTimeString("vi-VN", { hour12: false })}
       <span className="mt-0.5 block text-[11px] text-slate-400">{date.toLocaleDateString("vi-VN")}</span>
     </span>
+  );
+}
+
+function PrizeCell({ prize }: { prize: EventPrizeDto | null }) {
+  const reward = prize?.reward?.trim();
+  if (!prize || (!reward && prize.amount <= 0)) return <span className="text-xs text-slate-400">-</span>;
+  return (
+    <div title={`${prize.title} · ${prizeGenderLabel(prize.gender)}`}>
+      {prize.amount > 0 && <p className="whitespace-nowrap font-extrabold tabular-nums text-orange-700">{formatPrizeAmount(prize.amount)}</p>}
+      {reward && <p className="break-words text-xs leading-relaxed text-slate-600">{reward}</p>}
+    </div>
   );
 }
 
@@ -63,10 +76,11 @@ function MyRankBar({ entry, loading = false, error, onRetry }: {
   );
 }
 
-function CategoryLeaderboard({ eventId, distance, gender }: {
+function CategoryLeaderboard({ eventId, distance, gender, prizes }: {
   eventId: string;
   distance: LeaderboardDistanceDto;
   gender: LeaderboardGender;
+  prizes: EventPrizeDto[] | null | undefined;
 }) {
   const [rows, setRows] = useState<LeaderboardEntryDto[]>([]);
   const [page, setPage] = useState(1);
@@ -145,6 +159,8 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
     };
   }, [loading, hasMore, error, loadMore]);
 
+  const rowPrizes = prizesForLeaderboard(rows, prizes, distance.id);
+
   return (
     <>
       <section aria-label="Bảng xếp hạng" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -155,12 +171,13 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
           {fetchedAt && <p className="text-[11px] text-slate-400">Cập nhật {new Date(fetchedAt).toLocaleString("vi-VN")}</p>}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-sm" aria-busy={loading}>
+          <table className="w-full min-w-[1140px] text-left text-sm" aria-busy={loading}>
             <caption className="sr-only">Kết quả {distance.type}, {LEADERBOARD_GENDERS.find((item) => item.value === gender)?.label}</caption>
             <thead className="bg-gradient-to-r from-amber-400 to-orange-400 text-slate-950">
               <tr className="text-[11px] font-extrabold uppercase tracking-wide">
                 <th scope="col" className="w-20 px-5 py-4 text-center">Hạng</th>
                 <th scope="col" className="px-4 py-4">Vận động viên</th>
+                <th scope="col" className="px-4 py-4">Giải thưởng</th>
                 <th scope="col" className="px-4 py-4">BIB</th>
                 <th scope="col" className="px-4 py-4">Cự ly</th>
                 <th scope="col" className="px-4 py-4">Xuất phát</th>
@@ -170,7 +187,7 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {rows.map((row) => {
+              {rows.map((row, index) => {
                 const ownRow = Boolean(mine?.bib && mine.bib === row.bib);
                 const podium = row.rank !== null && row.rank >= 1 && row.rank <= 3;
                 return (
@@ -182,6 +199,7 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
                       {row.fullName || "-"}
                       {ownRow && <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-bold text-orange-700">BẠN</span>}
                     </th>
+                    <td className="min-w-40 max-w-64 px-4 py-5"><PrizeCell prize={rowPrizes[index]} /></td>
                     <td className="px-4 py-5 text-xs font-semibold text-slate-500">{row.bib || "-"}</td>
                     <td className="px-4 py-5 text-xs text-slate-500">{row.distanceName || "-"}</td>
                     <td className="whitespace-nowrap px-4 py-5 text-xs text-slate-600"><RaceTime value={row.startAtUtc} /></td>
@@ -193,10 +211,10 @@ function CategoryLeaderboard({ eventId, distance, gender }: {
               })}
               {loading && rows.length === 0 && Array.from({ length: 6 }, (_, index) => (
                 <tr key={index} className="animate-pulse" aria-hidden="true">
-                  {Array.from({ length: 8 }, (_, cell) => <td key={cell} className="px-4 py-6"><div className="h-3.5 rounded bg-slate-100" /></td>)}
+                  {Array.from({ length: 9 }, (_, cell) => <td key={cell} className="px-4 py-6"><div className="h-3.5 rounded bg-slate-100" /></td>)}
                 </tr>
               ))}
-              {!loading && !error && rows.length === 0 && <tr><td colSpan={8} className="px-5 py-16 text-center text-sm text-slate-500">Chưa có kết quả cho hạng mục này.</td></tr>}
+              {!loading && !error && rows.length === 0 && <tr><td colSpan={9} className="px-5 py-16 text-center text-sm text-slate-500">Chưa có kết quả cho hạng mục này.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -299,7 +317,7 @@ export default function EventLeaderboard({ eventId, initialDistanceId, distanceN
               ))}
             </div>
           </div>
-          <CategoryLeaderboard key={`${eventId}:${distance.id}:${gender}`} eventId={eventId} distance={distance} gender={gender} />
+          <CategoryLeaderboard key={`${eventId}:${distance.id}:${gender}`} eventId={eventId} distance={distance} gender={gender} prizes={event.prizes} />
         </>
       ) : <><div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-16 text-center text-sm text-slate-500">Giải này chưa có cự ly để hiển thị kết quả.</div><MyRankBar entry={null} /></>}
     </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, backendOrigin, cookieOptions, sameOriginMutation } from "@/lib/server-auth";
+import { isStaffToken } from "@/lib/staff-account";
 
 const CLAIM_COOKIE = "raceday_ticket_claim";
 
@@ -20,7 +21,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "Hãy mở link nhận vé trong email." }, { status: 400 });
   }
 
-  const session = request.cookies.get(SESSION_COOKIE)?.value;
+  const cookie = request.cookies.get(SESSION_COOKIE)?.value;
+  const session = isStaffToken(cookie) ? undefined : cookie;
   const upstream = await fetch(backendOrigin() + "/api/v1/event/ticket-claims/" + action, {
     method: "POST",
     headers: {
