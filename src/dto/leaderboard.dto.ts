@@ -12,6 +12,8 @@ export interface LeaderboardEntryDto {
   distanceName: string;
   bib: string | null;
   fullName: string;
+  /** Giới tính như lúc đăng ký (Male/Nam/M, Female/Nữ/F…). */
+  gender?: string | null;
   startAtUtc: string | null;
   finishAtUtc: string | null;
   totalTime: string | null;

@@ -486,6 +486,9 @@ function RegisterGroupContent() {
                         <p className="break-all text-xs text-muted-foreground">
                           CCCD {maskIdNumber(members[i]?.idNumber || "")} · {members[i]?.email}
                         </p>
+                        <p className="break-words text-xs text-muted-foreground">
+                          Tên trên BIB: {members[i]?.bibName.trim() || members[i]?.fullName.trim() || "—"}
+                        </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
                         <DistanceBadge label={distanceName(s.distanceId)} />

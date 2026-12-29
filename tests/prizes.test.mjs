@@ -86,3 +86,27 @@ test("account numbers are masked to the last four digits", () => {
   assert.equal(prizes.maskAccountNumber("0123456789"), "•••• 6789");
   assert.equal(prizes.maskAccountNumber("123"), "123");
 });
+
+test("leaderboard rows get the prize of their gender rank, ties share it", () => {
+  const list = [
+    { id: "m1", distanceId: "d1", gender: "male", rank: 1, title: "Top 1", amount: 3000000, reward: "Cúp" },
+    { id: "m2", distanceId: "d1", gender: "male", rank: 2, title: "Top 2", amount: 2000000, reward: null },
+    { id: "m3", distanceId: "d1", gender: "male", rank: 3, title: "Top 3", amount: 1000000, reward: null },
+    { id: "f1", distanceId: "d1", gender: "female", rank: 1, title: "Top 1", amount: 0, reward: "Cúp" },
+    { id: "x1", distanceId: "d2", gender: "male", rank: 1, title: "Top 1", amount: 9, reward: null },
+  ];
+  const rows = [
+    { gender: "Male", totalTime: "00:20:00" },
+    { gender: "Nam", totalTime: "00:21:00" },
+    { gender: "Nữ", totalTime: "00:21:00" },
+    { gender: "M", totalTime: "00:21:00" },
+    { gender: "Male", totalTime: "00:22:00" },
+    { gender: "Female", totalTime: "00:23:00" },
+    { gender: null, totalTime: "00:24:00" },
+  ];
+  const ids = (r, d) => plain(prizes.prizesForLeaderboard(r, list, d).map((p) => p?.id ?? null));
+  // Hai nam đồng hạng 2 cùng nhận giải Top 2, người kế tiếp là hạng 4 nên không có giải.
+  assert.deepEqual(ids(rows, "d1"), ["m1", "m2", "f1", "m2", null, null, null]);
+  assert.deepEqual(ids(rows, "d3"), Array(7).fill(null));
+  assert.deepEqual(plain(prizes.prizesForLeaderboard(rows.slice(0, 1), null, "d1")), [null]);
+});
