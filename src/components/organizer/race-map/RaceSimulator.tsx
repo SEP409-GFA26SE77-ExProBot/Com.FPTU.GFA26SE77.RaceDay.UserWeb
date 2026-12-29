@@ -28,7 +28,6 @@ import {
   markAthleteDnf,
   markAthleteSos,
   newSimulationRun,
-  openSimulationCheckIn,
   ORGANIZER_SIMULATION_MODE,
   pauseSimulationRun,
   resetSimulationRun,
@@ -439,20 +438,15 @@ export default function RaceSimulator() {
     setBusy(true);
     try {
       const current = await getKitPickup(eventId);
-      const now = Date.now();
-      const alreadyOpen = current.opensAtUtc && current.closesAtUtc &&
-        Date.parse(current.opensAtUtc) <= now && now <= Date.parse(current.closesAtUtc);
-      if (!alreadyOpen) {
-        const oldWindow = current.opensAtLocal && current.closesAtLocal
-          ? `\nKhung hiện tại: ${current.opensAtLocal.replace("T", " ")} đến ${current.closesAtLocal.replace("T", " ")}.`
-          : "";
-        if (!window.confirm(`Mở check-in VĐV cho cả giải trong 60 phút từ bây giờ (giờ Việt Nam)?${oldWindow}`)) return;
-      }
+      const oldWindow = current.opensAtLocal && current.closesAtLocal
+        ? `\nKhung hiện tại: ${current.opensAtLocal.replace("T", " ")} đến ${current.closesAtLocal.replace("T", " ")}.`
+        : "";
+      if (!window.confirm(`Mở chung check-in VĐV và nhân sự cho cả giải trong 60 phút từ bây giờ (giờ Việt Nam)? Không đổi ngày giải hay giờ xuất phát.${oldWindow}`)) return;
       const opened = await openSimulationRunnerCheckIn(eventId);
       setRunnerCheckIn({ eventId, window: opened });
-      toastSuccess(`Staff có thể check-in VĐV đến ${opened.closesAtLocal?.replace("T", " ")} (giờ Việt Nam).`);
+      toastSuccess(`Đã mở check-in VĐV & nhân sự đến ${opened.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). Mở QR tại Quản lý nhân sự để staff điểm danh trước.`);
     } catch (e) {
-      toastError(e, "Không mở được check-in VĐV.");
+      toastError(e, "Không mở được check-in VĐV và nhân sự.");
     } finally {
       setBusy(false);
     }
@@ -462,28 +456,6 @@ export default function RaceSimulator() {
     if (!snapshot) return;
     setCreationMode(snapshot.mode === "Standard" ? "Standard" : ORGANIZER_SIMULATION_MODE);
     setNewRunOpen(true);
-  };
-
-  const onOpenCheckIn = async () => {
-    if (!eventId || !distanceId) return;
-    if (
-      !window.confirm(
-        "Mở check-in ngay: đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ + 1 giờ (giờ Việt Nam)? Check-in nhân sự mở từ 1 giờ trước giờ xuất phát. Nếu giải đang mở đăng ký, đăng ký sẽ được đóng."
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await openSimulationCheckIn(eventId, distanceId);
-      toastSuccess(
-        `Đã mở check-in. Giờ xuất phát mới ${res.startAt} ngày ${res.eventDate.split("-").reverse().join("/")} (giờ Việt Nam).`
-      );
-    } catch (e) {
-      toastError(e, "Không mở được check-in.");
-    } finally {
-      setBusy(false);
-    }
   };
 
   const onCommit = async () => {
@@ -589,7 +561,7 @@ export default function RaceSimulator() {
                   : `Dự kiến ${preview?.eligibleRunnerCount ?? 0} được chạy · ${preview?.automaticDnsCount ?? 0} DNS · ${preview?.excludedCount ?? 0} không đủ điều kiện.`}
             </p>
             {runnerCheckIn && runnerCheckIn.eventId === eventId && (
-              <p className="mt-1 text-xs">Giờ đóng check-in VĐV toàn giải: {runnerCheckIn.window.closesAtLocal?.replace("T", " ")} (giờ Việt Nam)</p>
+              <p className="mt-1 text-xs">Giờ đóng check-in VĐV & nhân sự: {runnerCheckIn.window.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). QR điểm danh nằm trong Quản lý nhân sự.</p>
             )}
           </div>
           <button
@@ -598,7 +570,7 @@ export default function RaceSimulator() {
             onClick={() => void onOpenRunnerCheckIn()}
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-bold hover:bg-muted disabled:opacity-50"
           >
-            <DoorOpen className="h-3.5 w-3.5" /> Mở check-in VĐV
+            <DoorOpen className="h-3.5 w-3.5" /> Mở check-in VĐV & nhân sự
           </button>
           <button type="button" disabled={busy} onClick={() => void loadPreview()} className="text-xs underline">
             Cập nhật danh sách
@@ -767,15 +739,6 @@ export default function RaceSimulator() {
               >
                 <Play className="h-3.5 w-3.5" />
                 {phase === "Paused" ? "Tiếp tục" : "Bắt đầu"}
-              </button>
-              <button
-                type="button"
-                disabled={busy || phase === "Running"}
-                onClick={() => void onOpenCheckIn()}
-                title="Đặt giờ xuất phát của cự ly = bây giờ + 1 giờ để check-in nhân sự mở ngay (giờ Việt Nam)"
-                className="inline-flex items-center gap-1.5 rounded-full border border-orange-300 px-3 py-2 text-xs font-bold text-orange-600 hover:bg-orange-50 disabled:opacity-50"
-              >
-                <DoorOpen className="h-3.5 w-3.5" /> Mở check-in
               </button>
               <button
                 type="button"

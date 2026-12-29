@@ -32,7 +32,7 @@ export default function StaffCheckInQrDialog({
           <DialogTitle>QR check-in nhân sự</DialogTitle>
           <DialogDescription>
             Staff và Photographer bật Check-in trên app RaceDay Staff rồi quét mã này. Mã tự đổi
-            sau mỗi {LIFETIME_SECONDS} giây.
+            sau mỗi {LIFETIME_SECONDS} giây. Cần điểm danh trước khi sử dụng nghiệp vụ trên app.
           </DialogDescription>
         </DialogHeader>
         {/* Mounted only while the dialog is open, so timers stop when it closes. */}

@@ -122,8 +122,8 @@ export default function StaffCheckInPanel({
         <div>
           <h2 className="text-sm font-bold">Trạng thái check-in nhân sự</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Nhân sự quét «QR check-in nhân sự» trên app RaceDay Staff. Check-in mở từ 1 giờ trước giờ
-            xuất phát. Tự làm mới mỗi 30 giây.
+            Nhân sự quét «QR check-in nhân sự» trên app RaceDay Staff trước khi làm việc. Dùng khung giờ
+            BTC đã mở cho VĐV và nhân sự; nếu chưa đặt thì mở từ 1 giờ trước xuất phát. Tự làm mới mỗi 30 giây.
           </p>
         </div>
         <button
