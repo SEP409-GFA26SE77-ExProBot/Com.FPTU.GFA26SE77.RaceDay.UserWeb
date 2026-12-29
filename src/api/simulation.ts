@@ -6,6 +6,7 @@ import api from "@/config/axios";
 
 const SIM = "api/v1/simulation";
 export const ORGANIZER_SIMULATION_MODE = "CheckInAtCreation";
+export type OrganizerSimulationMode = typeof ORGANIZER_SIMULATION_MODE | "Standard";
 
 export type SimulationPhase = "Ready" | "Running" | "Paused" | "Finished";
 export type SimulationCommitState =
