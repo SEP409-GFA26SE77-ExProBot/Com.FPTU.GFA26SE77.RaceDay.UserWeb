@@ -22,11 +22,14 @@ import {
   commitSimulationRun,
   createSimulationRun,
   formatSimClock,
+  getExcludedSimulationParticipants,
   getSimulationPreview,
   getSimulationSnapshot,
   markAthleteDnf,
   markAthleteSos,
+  newSimulationRun,
   openSimulationCheckIn,
+  ORGANIZER_SIMULATION_MODE,
   pauseSimulationRun,
   resetSimulationRun,
   resumeSimulationRun,
@@ -38,6 +41,7 @@ import {
   type SimulationPreviewDto,
   type SimulationSnapshotDto,
 } from "@/api/simulation";
+import { getKitPickup, openSimulationRunnerCheckIn, type KitPickupInfo } from "@/api/kit-pickup";
 import { useCourse } from "@/components/organizer/race-map/CourseContext";
 import SimulationDqReviews from "@/components/organizer/race-map/SimulationDqReviews";
 import { useSimulationHub } from "@/hooks/useSimulationHub";
@@ -53,6 +57,38 @@ const MapView = dynamic(() => import("@/components/organizer/race-map/MapView"),
     </div>
   ),
 });
+
+function ExcludedParticipants({ runId }: { runId: string }) {
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof getExcludedSimulationParticipants>> | null>(null);
+  const [error, setError] = useState(false);
+  const pageSize = 10;
+
+  useEffect(() => {
+    let current = true;
+    getExcludedSimulationParticipants(runId, page, pageSize)
+      .then((data) => { if (current) setResult(data); })
+      .catch(() => { if (current) setError(true); });
+    return () => { current = false; };
+  }, [runId, page]);
+
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer font-semibold">VĐV không đủ điều kiện</summary>
+      {error ? <p>Không tải được danh sách.</p> : result ? (
+        <>
+          <ul className="space-y-1 py-2">
+            {result.items.map((row) => (
+              <li key={row.registrationId}>{row.bib} · {row.name} · {row.exclusionReason}</li>
+            ))}
+          </ul>
+          <ListPager page={page - 1} totalPages={Math.ceil(result.total / pageSize)}
+            total={result.total} pageSize={pageSize} onPage={(next) => setPage(next + 1)} />
+        </>
+      ) : <p>Đang tải danh sách…</p>}
+    </details>
+  );
+}
 
 const ATHLETE_PAGE_SIZE = 10;
 const RANKING_PAGE_SIZE = 10;
@@ -149,7 +185,7 @@ export default function RaceSimulator() {
   >(null);
   const [athletePage, setAthletePage] = useState(0);
   const [rankingPage, setRankingPage] = useState(0);
-  const [runnerCountPref, setRunnerCountPref] = useState<number | null>(null);
+  const [runnerCheckIn, setRunnerCheckIn] = useState<{ eventId: string; window: KitPickupInfo } | null>(null);
   const cursorRef = useRef<{ runId: string; generation: number; version: number } | null>(
     null
   );
@@ -230,7 +266,7 @@ export default function RaceSimulator() {
     setLoading(true);
     setRealtimeReady(false);
     try {
-      const p = await getSimulationPreview(eventId, distanceId);
+      const p = await getSimulationPreview(eventId, distanceId, ORGANIZER_SIMULATION_MODE);
       setPreview(p);
       if (p.activeRunId) {
         const snap = await getSimulationSnapshot(p.activeRunId);
@@ -267,7 +303,7 @@ export default function RaceSimulator() {
     null;
 
   const liveForMap = useMemo(
-    () => athleteToLive(athletes, selectedRegistrationId),
+    () => athleteToLive(athletes.filter((athlete) => !athlete.automaticDns), selectedRegistrationId),
     [athletes, selectedRegistrationId]
   );
   const focusBib = selected
@@ -296,13 +332,6 @@ export default function RaceSimulator() {
   }, [rankingPages]);
 
   const eligibleCount = preview?.eligibleCount ?? 0;
-  const runnerCountChoices = [6, 20, 50, 200].filter((n) => n <= eligibleCount);
-
-  useEffect(() => {
-    if (runnerCountPref != null && eligibleCount > 0 && runnerCountPref > eligibleCount) {
-      setRunnerCountPref(null);
-    }
-  }, [eligibleCount, runnerCountPref]);
 
   const runAction = async (
     label: string,
@@ -325,7 +354,7 @@ export default function RaceSimulator() {
     setBusy(true);
     try {
       const snap = await createSimulationRun(eventId, distanceId, {
-        runnerCount: runnerCountPref,
+        mode: ORGANIZER_SIMULATION_MODE,
       });
       applySnapshot(snap);
       await joinRun(snap.runId);
@@ -396,6 +425,40 @@ export default function RaceSimulator() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const onOpenRunnerCheckIn = async () => {
+    if (!eventId) return;
+    setBusy(true);
+    try {
+      const current = await getKitPickup(eventId);
+      const now = Date.now();
+      const alreadyOpen = current.opensAtUtc && current.closesAtUtc &&
+        Date.parse(current.opensAtUtc) <= now && now <= Date.parse(current.closesAtUtc);
+      if (!alreadyOpen) {
+        const oldWindow = current.opensAtLocal && current.closesAtLocal
+          ? `\nKhung hiện tại: ${current.opensAtLocal.replace("T", " ")} đến ${current.closesAtLocal.replace("T", " ")}.`
+          : "";
+        if (!window.confirm(`Mở check-in VĐV cho cả giải trong 60 phút từ bây giờ (giờ Việt Nam)?${oldWindow}`)) return;
+      }
+      const opened = await openSimulationRunnerCheckIn(eventId);
+      setRunnerCheckIn({ eventId, window: opened });
+      toastSuccess(`Staff có thể check-in VĐV đến ${opened.closesAtLocal?.replace("T", " ")} (giờ Việt Nam).`);
+    } catch (e) {
+      toastError(e, "Không mở được check-in VĐV.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onNewRun = async () => {
+    if (!snapshot) return;
+    const discard = snapshot.discardRequired;
+    if (discard && !window.confirm("Bỏ kết quả nháp và chốt lại check-in cho lượt mới?")) return;
+    await runAction("Lượt mới", () => newSimulationRun(snapshot.runId, {
+      confirmDiscard: discard,
+      mode: ORGANIZER_SIMULATION_MODE,
+    }));
   };
 
   const onOpenCheckIn = async () => {
@@ -512,31 +575,23 @@ export default function RaceSimulator() {
             <p className="mt-1 text-xs font-medium text-orange-600 tabular-nums">
               {eligibleCount === 0
                 ? "Chưa có VĐV phù hợp — duyệt thêm đăng ký hoặc xóa kết quả cũ rồi thử lại."
-                : `Có ${eligibleCount} VĐV sẵn sàng giả lập.`}
+                : `Dự kiến ${preview?.eligibleRunnerCount ?? 0} được chạy · ${preview?.automaticDnsCount ?? 0} DNS · ${preview?.excludedCount ?? 0} không đủ điều kiện.`}
             </p>
+            {runnerCheckIn && runnerCheckIn.eventId === eventId && (
+              <p className="mt-1 text-xs">Giờ đóng check-in VĐV toàn giải: {runnerCheckIn.window.closesAtLocal?.replace("T", " ")} (giờ Việt Nam)</p>
+            )}
           </div>
-          <label className="text-[11px] text-muted-foreground">
-            Số VĐV
-            <select
-              value={runnerCountPref ?? ""}
-              onChange={(e) =>
-                setRunnerCountPref(
-                  e.target.value ? Number(e.target.value) : null
-                )
-              }
-              disabled={eligibleCount === 0}
-              className="ml-2 rounded-lg border border-border bg-background px-2 py-1.5 disabled:opacity-50"
-            >
-              <option value="">
-                Tất cả ({eligibleCount})
-              </option>
-              {runnerCountChoices.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onOpenRunnerCheckIn()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-bold hover:bg-muted disabled:opacity-50"
+          >
+            <DoorOpen className="h-3.5 w-3.5" /> Mở check-in VĐV
+          </button>
+          <button type="button" disabled={busy} onClick={() => void loadPreview()} className="text-xs underline">
+            Cập nhật danh sách
+          </button>
           <button
             type="button"
             disabled={busy || false}
@@ -596,12 +651,15 @@ export default function RaceSimulator() {
                         }`}
                       >
                         <td className="p-2 font-bold">{a.bib}</td>
-                        <td className="max-w-[100px] truncate p-2">
+                        <td className="p-2">
                           {a.fullName}
                           {a.sos ? " ·SOS" : ""}
                           {a.motion === "Dnf" ? " ·DNF" : ""}
                           {a.motion === "Dns" ? " ·DNS" : ""}
                           {a.motion === "Dq" ? " ·DQ" : ""}
+                          {a.automaticDns && a.exclusionReason && (
+                            <span className="block text-muted-foreground">{a.exclusionReason}</span>
+                          )}
                         </td>
                         <td className="p-2 text-right tabular-nums">
                           {a.courseKm.toFixed(1)}
@@ -618,7 +676,11 @@ export default function RaceSimulator() {
                 pageSize={ATHLETE_PAGE_SIZE}
                 onPage={setAthletePage}
               />
-              {selected ? (
+              {!!snapshot.excludedCount && <ExcludedParticipants key={snapshot.runId} runId={snapshot.runId} />}
+              <button type="button" disabled={busy} onClick={() => void onNewRun()} className="text-xs font-bold underline">
+                Lượt mới
+              </button>
+              {selected && !selected.automaticDns ? (
                 <label className="block space-y-1 text-xs">
                   <span className="text-muted-foreground">
                     Tốc độ BIB {selected.bib} (km/h) — thả chuột để điều chỉnh tốc độ
@@ -883,7 +945,7 @@ export default function RaceSimulator() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={busy || !selected || phase === "Finished"}
+                  disabled={busy || !selected || selected.automaticDns || phase === "Finished"}
                   onClick={() => void onSos()}
                   className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
                 >
@@ -891,7 +953,7 @@ export default function RaceSimulator() {
                 </button>
                 <button
                   type="button"
-                  disabled={busy || !selected || phase === "Finished"}
+                  disabled={busy || !selected || selected.automaticDns || phase === "Finished"}
                   onClick={() => void onDnf()}
                   className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1.5 text-[11px] font-bold text-muted-foreground hover:bg-muted disabled:opacity-50"
                 >

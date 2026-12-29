@@ -40,6 +40,7 @@ import { buildCheckInQrValue } from "@/lib/registration-qr";
 import KitPhotoButton from "@/components/runner/KitPhotoButton";
 import PageLoading from "@/components/ui/PageLoading";
 import CancelRefundPanel from "@/components/runner/CancelRefundPanel";
+import ActivateTicketCard from "@/components/runner/ActivateTicketCard";
 import BibPreview from "@/components/runner/BibPreview";
 
 export default function RegistrationDetailPage() {
@@ -450,13 +451,7 @@ export default function RegistrationDetailPage() {
     );
   }
 
-  const qrPayload = buildCheckInQrValue({
-    userId: reg.userId,
-    bibNumber: reg.bibNumber,
-    eventId: reg.eventId,
-    distanceKm: reg.distanceKm,
-    qrPayload: reg.qrPayload,
-  });
+  const qrPayload = buildCheckInQrValue(reg);
 
   const handleDownload = () => {
     if (!qrRef.current || !reg.bibNumber) return;
@@ -597,7 +592,15 @@ export default function RegistrationDetailPage() {
             )}
           </div>
 
-          {reg.bibNumber && (!reg.requiresTicketClaim || reg.qrPayload) && (
+          {reg.canActivateTicket ? <ActivateTicketCard reg={reg} onActivated={setReg} /> : null}
+
+          {reg.isProxy && !reg.requiresTicketClaim && reg.status === "confirmed" && !reg.checkedInAtUtc ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+              Đây là vé đăng ký hộ nên bạn không check-in thay được. VĐV đến quầy và đưa CCCD để nhân viên tra cứu.
+            </p>
+          ) : null}
+
+          {reg.bibNumber && qrPayload && (
             <>
               <div className="flex flex-col items-center gap-3">
                 <p className="text-sm font-semibold">Mã QR check-in</p>
@@ -635,20 +638,23 @@ export default function RegistrationDetailPage() {
                   <Download className="h-4 w-4" />
                   Tải mã QR
                 </button>
-                <Link
-                  href={`/photos?eventId=${reg.eventId}&bib=${encodeURIComponent(reg.bibNumber)}`}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 py-2.5 text-sm font-bold text-white"
-                >
-                  <Camera className="h-4 w-4" />
-                  Tìm ảnh
-                </Link>
               </div>
             </>
+          )}
+
+          {reg.bibNumber && (
+            <Link
+              href={`/photos?eventId=${reg.eventId}&bib=${encodeURIComponent(reg.bibNumber)}`}
+              className="flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 py-2.5 text-sm font-bold text-white"
+            >
+              <Camera className="h-4 w-4" />
+              Tìm ảnh
+            </Link>
           )}
         </div>
       </div>
 
-      {showQrFullscreen && reg.bibNumber && (!reg.requiresTicketClaim || reg.qrPayload) ? (
+      {showQrFullscreen && reg.bibNumber && qrPayload ? (
         <div
           className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-6"
           role="dialog"

@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
       "Content-Type": "application/json",
       ...(action === "accept" && session ? { Authorization: "Bearer " + session } : {}),
     },
-    body: JSON.stringify({ token, username: body.username, password: body.password }),
+    body: JSON.stringify({ token, username: body.username, password: body.password, fullName: body.fullName, phone: body.phone }),
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(15000),

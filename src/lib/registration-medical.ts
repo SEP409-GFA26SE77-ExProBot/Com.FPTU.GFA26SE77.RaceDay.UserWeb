@@ -39,7 +39,10 @@ export function normalizeMedicalCodes(
   return [];
 }
 
-/** true khi có bệnh lý đặc biệt (không chỉ "none") */
+export const MEDICAL_REFUSED_MESSAGE =
+  "Không đủ điều kiện đăng ký do có khai báo bệnh lý hoặc tình trạng sức khỏe.";
+
+/** true khi có bệnh lý đặc biệt (không chỉ "none") — không được đăng ký */
 export function hasSpecialMedical(
   codes: string[] | unknown | null | undefined
 ): boolean {

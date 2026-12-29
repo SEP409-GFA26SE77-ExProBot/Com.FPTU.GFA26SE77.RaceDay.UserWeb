@@ -27,9 +27,9 @@ export default function TermsPage() {
     <LegalDocShell
       current="terms"
       title="Điều khoản sử dụng dành cho vận động viên — RaceDay"
-      version="1.5"
-      updatedIso="2026-12-06"
-      updatedLabel="06/12/2026"
+      version="1.7"
+      updatedIso="2026-12-28"
+      updatedLabel="28/12/2026"
       audience="Vận động viên (VĐV)"
       sections={SECTIONS}
     >
@@ -78,6 +78,29 @@ export default function TermsPage() {
         <p>
           VĐV phải khai báo trung thực thông tin sức khỏe bắt buộc theo biểu mẫu của giải, tuân thủ hướng dẫn an toàn, chỉ dẫn của nhân sự có thẩm quyền và chủ động dừng thi đấu khi có dấu hiệu nguy hiểm. Việc hệ thống tiếp nhận hồ sơ không phải là giấy chứng nhận đủ sức khỏe.
         </p>
+        <p>
+          <strong>VĐV cam kết thông tin sức khỏe đã khai báo là đúng sự thật, đầy đủ và tự chịu toàn bộ trách nhiệm về nội dung khai báo. Cụ thể:</strong>
+        </p>
+        <ul>
+          <li>
+            VĐV có bệnh lý hoặc tình trạng sức khỏe thuộc danh sách khai báo (tim mạch, hô hấp, thần kinh, chấn thương, mang thai và các mục khác) không được đăng ký tham gia. Hệ thống từ chối ngay khi khai báo, không chuyển BTC duyệt.
+          </li>
+          <li>
+            VĐV khai báo sai, che giấu bệnh lý hoặc nộp phiếu khám sức khỏe không đúng sự thật phải tự chịu trách nhiệm về các rủi ro sức khỏe, tai nạn, chi phí và thiệt hại phát sinh từ việc khai báo sai đó.
+          </li>
+          <li>
+            Nếu tình trạng sức khỏe thay đổi sau khi đăng ký, VĐV phải báo cho BTC trước khi thi đấu và không nên tham gia khi không đủ sức khỏe.
+          </li>
+          <li>
+            BTC có quyền từ chối đăng ký, không cho xuất phát hoặc dừng phần thi của VĐV khi phát hiện khai báo sai. Các trường hợp này không được hoàn tiền.
+          </li>
+          <li>
+            Người đăng ký hộ hoặc đăng ký nhóm phải được người tham gia đồng ý, khai báo đúng theo thông tin họ cung cấp và chịu trách nhiệm về nội dung mình khai báo hộ.
+          </li>
+          <li>
+            RaceDay và BTC dựa trên thông tin VĐV tự khai báo và không chịu trách nhiệm về hậu quả do khai báo sai, trong phạm vi pháp luật cho phép.
+          </li>
+        </ul>
         <p>
           Trong trường hợp khẩn cấp, VĐV cần liên hệ trực tiếp nhân viên hiện trường hoặc dịch vụ cấp cứu khi có thể. Chức năng SOS trên RaceDay chỉ hỗ trợ chuyển cảnh báo và có thể chậm hoặc gián đoạn do thiết bị, kết nối hay hệ thống.
         </p>
@@ -266,7 +289,7 @@ export default function TermsPage() {
           Tài liệu này là bản dự thảo dành cho đồ án tốt nghiệp, chưa phải văn bản pháp lý hoàn chỉnh. Chủ thể vận hành, thông tin liên hệ chính thức, lưu giữ dữ liệu và thủ tục chấp thuận cần được xác nhận trước khi sử dụng thương mại.
         </p>
         <p>
-          Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
+          Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Phiên bản 1.6 (22/12/2026) bổ sung trách nhiệm khi khai báo sai thông tin sức khỏe tại Mục 3. Phiên bản 1.7 (28/12/2026) quy định VĐV có bệnh lý không được đăng ký. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
         </p>
       </section>
     </LegalDocShell>

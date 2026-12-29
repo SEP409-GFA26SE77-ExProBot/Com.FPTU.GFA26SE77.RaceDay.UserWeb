@@ -21,7 +21,7 @@ const inputClass =
 /**
  * BTC đặt giờ mở / đóng và địa điểm nhận race kit.
  * Bỏ trống cả hai mốc giờ = mặc định: 3 giờ trước giờ xuất phát sớm nhất → giờ xuất phát.
- * Staff phát kit ngoài khung giờ phải nhập lý do; BTC không bị giới hạn.
+ * Check-in và phát kit chỉ được thực hiện trong khung giờ này, áp dụng cho mọi vai trò.
  */
 export default function KitPickupSettings({ eventId, editable }: { eventId: string; editable: boolean }) {
   const [info, setInfo] = useState<KitPickupInfo | null>(null);
@@ -95,8 +95,8 @@ export default function KitPickupSettings({ eventId, editable }: { eventId: stri
             Nhận race kit
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Khung giờ staff phát BIB/kit. Bỏ trống để dùng mặc định: mở 3 giờ trước giờ xuất phát, đóng lúc xuất phát.
-            Ngoài khung giờ, staff phải nhập lý do mới phát được; ban tổ chức không bị giới hạn.
+            Khung giờ check-in và phát BIB/kit. Bỏ trống để dùng mặc định: mở 3 giờ trước giờ xuất phát, đóng lúc xuất phát.
+            Ngoài khung giờ, không thể check-in hoặc phát kit, kể cả ban tổ chức và Admin.
           </p>
         </div>
       </div>

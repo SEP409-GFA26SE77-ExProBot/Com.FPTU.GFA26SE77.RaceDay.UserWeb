@@ -183,7 +183,7 @@ export async function getMyRegistrations(): Promise<RegistrationDto[]> {
   return (Array.isArray(data) ? data : []).map(withResolvedReg);
 }
 
-/** Get registration detail (includes BIB + QR when confirmed) */
+/** Get registration detail (BIB when confirmed, QR after the runner activates the ticket) */
 export async function getRegistrationById(
   registrationId: string,
   signal?: AbortSignal
@@ -206,6 +206,14 @@ export async function getRegistrationCertificate(
 /** Cancel a pending_payment registration */
 export async function cancelRegistration(registrationId: string): Promise<void> {
   return api.post(`${EVENT_API}/registrations/${registrationId}/cancel`);
+}
+
+/** VĐV bấm «Tôi muốn check-in»: server sinh QR check-in, trả lại vé kèm `qrPayload`. Gọi lại không đổi gì. */
+export async function activateTicket(registrationId: string): Promise<RegistrationDto> {
+  const reg = (await api.post(
+    `${EVENT_API}/registrations/${encodeURIComponent(registrationId)}/activate-ticket`
+  )) as RegistrationDto;
+  return withResolvedReg(reg);
 }
 
 /** VĐV báo chưa nhận kit (sau khi staff xác nhận phát kit, trước giờ xuất phát). */

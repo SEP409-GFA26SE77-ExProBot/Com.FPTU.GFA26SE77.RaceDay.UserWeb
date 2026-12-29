@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MapPin, Plus, Route, X } from "lucide-react";
 import type {
   EventStaffRole,
@@ -17,10 +17,14 @@ function pointLabel(stations: StaffStationDto[], id: string): string {
   return label.includes("—") ? label.split("—").slice(1).join("—").trim() : label;
 }
 
+const FIELD_LABEL =
+  "mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground";
+
 /**
- * Cự ly + vị trí của một phân công trên card nhân sự.
+ * Cự ly + vị trí của một phân công trên dòng nhân sự.
  * Mỗi nhân sự thuộc đúng 1 cự ly; vị trí chính là checkpoint của cự ly đó hoặc nhiệm vụ.
- * Photographer có thêm vị trí phụ (chỉ checkpoint cùng cự ly), thêm bằng nút «Thêm».
+ * Photographer có thêm vị trí phụ (chỉ checkpoint cùng cự ly), thêm bằng nút «Thêm vị trí phụ».
+ * Hai ô Cự ly / Vị trí nằm cạnh nhau khi khung đủ rộng (container query), xếp dọc khi hẹp.
  */
 export default function StaffDistanceAssignment({
   role,
@@ -41,6 +45,7 @@ export default function StaffDistanceAssignment({
   onSave: (distanceId: string | null, stationIds: string[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const fieldId = useId();
   const primary = stationIds[0] ?? "";
   const secondary = stationIds.slice(1);
   const isPhotographer = role === "photographer";
@@ -83,116 +88,124 @@ export default function StaffDistanceAssignment({
   };
 
   return (
-    <div className="mt-2 space-y-2">
-      <div>
-        <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          <Route className="h-3 w-3" /> Cự ly
-        </p>
-        {distances.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Giải chưa có cự ly.</p>
-        ) : (
-          <select
-            value={knownDistance ? distanceId! : ""}
-            disabled={disabled}
-            onChange={(e) => changeDistance(e.target.value)}
-            aria-label="Cự ly phụ trách"
-            className={`w-full rounded-xl border bg-background px-3 py-1.5 text-xs font-semibold outline-none hover:border-orange-300 focus:border-orange-500/50 disabled:opacity-50 ${
-              knownDistance ? "border-border" : "border-amber-400 text-amber-800"
-            }`}
-          >
-            {!knownDistance ? <option value="">— Chọn cự ly —</option> : null}
-            {distances.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      <div>
-        <p className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-          <MapPin className="h-3 w-3" /> {isPhotographer ? "Vị trí chính" : "Vị trí"}
-        </p>
-        {knownDistance ? (
-          <StationPicker
-            value={primary}
-            stations={available}
-            disabled={disabled}
-            compact
-            onChange={changePrimary}
-          />
-        ) : (
-          <p className="text-xs text-muted-foreground">Chọn cự ly trước khi gán vị trí.</p>
-        )}
-      </div>
-
-      {isPhotographer && knownDistance ? (
-        <div>
-          <div className="mb-1 flex items-center justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-              Vị trí phụ ({secondary.length}/{PHOTOGRAPHER_MAX_STATIONS - 1})
-            </p>
-            {canAddMore && !adding ? (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setAdding(true)}
-                className="inline-flex items-center gap-0.5 rounded-md border border-orange-300 px-1.5 py-0.5 text-[10px] font-bold text-orange-700 hover:bg-orange-50 disabled:opacity-40"
-              >
-                <Plus className="h-2.5 w-2.5" /> Thêm
-              </button>
-            ) : null}
-          </div>
-          {secondary.length > 0 ? (
-            <ul className="flex flex-wrap gap-1">
-              {secondary.map((id) => (
-                <li
-                  key={id}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-orange-200 bg-orange-50 py-0.5 pl-2 pr-1 text-[11px] font-semibold text-orange-900"
-                >
-                  <span className="truncate">{pointLabel(stations, id)}</span>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => removeSecondary(id)}
-                    aria-label={`Bỏ vị trí phụ ${pointLabel(stations, id)}`}
-                    className="rounded-full p-0.5 hover:bg-orange-200 disabled:opacity-40"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : !adding ? (
-            <p className="text-[11px] text-muted-foreground">
-              {primary
-                ? addable.length > 0
-                  ? "Chưa có vị trí phụ."
-                  : "Cự ly không còn checkpoint để thêm."
-                : "Gán vị trí chính trước."}
-            </p>
-          ) : null}
-          {adding ? (
+    <div className="@container min-w-0">
+      <div className="grid gap-3 @xs:grid-cols-2">
+        <div className="min-w-0">
+          <label htmlFor={`${fieldId}-distance`} className={FIELD_LABEL}>
+            <Route className="h-3.5 w-3.5" aria-hidden /> Cự ly
+          </label>
+          {distances.length === 0 ? (
+            <p className="text-xs text-muted-foreground">Giải chưa có cự ly.</p>
+          ) : (
             <select
-              autoFocus
-              defaultValue=""
+              id={`${fieldId}-distance`}
+              value={knownDistance ? distanceId! : ""}
               disabled={disabled}
-              onChange={(e) => addSecondary(e.target.value)}
-              onBlur={() => setAdding(false)}
-              aria-label="Thêm vị trí phụ"
-              className="mt-1 w-full rounded-xl border border-orange-300 bg-background px-3 py-1.5 text-xs outline-none"
+              onChange={(e) => changeDistance(e.target.value)}
+              className={`h-10 w-full rounded-xl border bg-background px-3 text-sm font-medium outline-none transition-colors hover:border-orange-300 focus:border-orange-500/60 focus:ring-2 focus:ring-orange-500/20 disabled:opacity-50 ${
+                knownDistance
+                  ? "border-border"
+                  : "border-amber-400 bg-amber-50/60 text-amber-900"
+              }`}
             >
-              <option value="">— Chọn checkpoint —</option>
-              {addable.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {pointLabel(stations, s.id)}
+              {!knownDistance ? <option value="">Chọn cự ly…</option> : null}
+              {distances.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
                 </option>
               ))}
             </select>
-          ) : null}
+          )}
         </div>
-      ) : null}
+
+        <div className="min-w-0">
+          <p id={`${fieldId}-station`} className={FIELD_LABEL}>
+            <MapPin className="h-3.5 w-3.5" aria-hidden />{" "}
+            {isPhotographer ? "Vị trí chính" : "Vị trí"}
+          </p>
+          {knownDistance ? (
+            <div role="group" aria-labelledby={`${fieldId}-station`}>
+              <StationPicker
+                value={primary}
+                stations={available}
+                disabled={disabled}
+                onChange={changePrimary}
+              />
+            </div>
+          ) : (
+            <p className="flex h-10 items-center rounded-xl border border-dashed border-border px-3 text-xs text-muted-foreground">
+              Chọn cự ly trước
+            </p>
+          )}
+        </div>
+
+        {isPhotographer && knownDistance ? (
+          <div className="min-w-0 @xs:col-span-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Vị trí phụ ({secondary.length}/{PHOTOGRAPHER_MAX_STATIONS - 1})
+              </p>
+              {canAddMore && !adding ? (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setAdding(true)}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-orange-700 hover:bg-orange-50 disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Thêm vị trí phụ
+                </button>
+              ) : null}
+            </div>
+            {secondary.length > 0 ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {secondary.map((id) => (
+                  <li
+                    key={id}
+                    className="inline-flex max-w-full items-center gap-1 rounded-full border border-orange-200 bg-orange-50 py-0.5 pl-2.5 pr-1 text-xs font-semibold text-orange-900"
+                  >
+                    <span className="truncate">{pointLabel(stations, id)}</span>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => removeSecondary(id)}
+                      aria-label={`Bỏ vị trí phụ ${pointLabel(stations, id)}`}
+                      className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-orange-200 disabled:opacity-40"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : !adding ? (
+              <p className="text-xs text-muted-foreground">
+                {primary
+                  ? addable.length > 0
+                    ? "Chưa có vị trí phụ."
+                    : "Cự ly không còn checkpoint để thêm."
+                  : "Gán vị trí chính trước."}
+              </p>
+            ) : null}
+            {adding ? (
+              <select
+                autoFocus
+                defaultValue=""
+                disabled={disabled}
+                onChange={(e) => addSecondary(e.target.value)}
+                onBlur={() => setAdding(false)}
+                aria-label="Thêm vị trí phụ"
+                className="mt-1.5 h-10 w-full rounded-xl border border-orange-300 bg-background px-3 text-sm outline-none focus:ring-2 focus:ring-orange-500/20"
+              >
+                <option value="">Chọn checkpoint…</option>
+                {addable.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {pointLabel(stations, s.id)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

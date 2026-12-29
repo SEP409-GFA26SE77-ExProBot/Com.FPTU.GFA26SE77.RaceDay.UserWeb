@@ -62,6 +62,14 @@ docker compose -f deploy/docker-compose.yml --profile api up -d --build
 
 The existing nullable `iam.users.id_number` column and its migration are reused. The user profile now displays and edits Identity number as text, preserving leading zeroes. Both self-service and administrator profile APIs support normalization and validation: 9 or 12 digits for CCCD/CMND, or 6–12 alphanumeric characters starting with a letter for a passport. Omitted/null values preserve the current number; an explicit empty string clears it. No duplicate database column or migration was added.
 
+## Group ticket invitations
+
+`/claim-ticket#<token>` validates the invitation through `/api/ticket-claim`, which keeps the token in its existing HttpOnly cookie. New recipients continue to the shared `/register?claim=1` form with name, email and phone prefilled. Name and phone remain editable; email is read-only and is determined again by the backend when registering. Profile edits do not change the event registration. An empty optional phone stays empty after claiming.
+
+The shared `/verify-email?claim=1` page reads the recipient email from the invitation and disables changing it. Verification continues to `/login?from=%2Fclaim-ticket`. Login returns to the invitation, automatically accepts with the verified session, then opens the ticket detail. Existing recipients follow the same login/accept path; pending accounts only verify and log in, without recreating credentials. Wrong accounts must switch sessions; locked/expired invitations show recovery guidance.
+
+Run `npm run build` then `node --test tests/ticket-claim-flow.test.mjs` for browser coverage against a local fake backend. The test launches a separate Next server and headless Edge, covers new/pending/existing/wrong/locked/expired recipients and ordinary signup, and checks form widths 375, 768 and 1280px. Set `TEST_BROWSER_CHANNEL` to another installed Playwright browser channel if needed. No real email or payment service is called.
+
 ## Validation
 
 - Requested Docker API build/start: passed.

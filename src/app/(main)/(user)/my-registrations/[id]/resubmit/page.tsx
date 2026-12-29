@@ -21,8 +21,16 @@ import {
   MSG,
   phonesMatch,
 } from "@/lib/input-rules";
+import { useShirtSizes } from "@/hooks/useShirtSizes";
 import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import PageLoading from "@/components/ui/PageLoading";
+import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
+import MedicalRefusal from "@/components/registration/MedicalRefusal";
+import { LiabilityPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
+import {
+  MEDICAL_REFUSED_MESSAGE,
+  hasSpecialMedical,
+} from "@/lib/registration-medical";
 
 /** Khớp form đăng ký (events/[id]/register) — không thêm field ngoài. */
 const EMERGENCY_RELATIONS = [
@@ -119,6 +127,12 @@ export default function ResubmitRegistrationPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [healthCert, setHealthCert] = useState<File | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
+  const eventShirtSizes = useShirtSizes(reg?.eventId);
+  // Giữ size đã đăng ký trong danh sách dù BTC đã bỏ size đó.
+  const shirtSizes =
+    reg?.shirtSize && !eventShirtSizes?.includes(reg.shirtSize)
+      ? [reg.shirtSize, ...(eventShirtSizes ?? [])]
+      : eventShirtSizes ?? [];
 
   useEffect(() => {
     let cancelled = false;
@@ -148,7 +162,8 @@ export default function ResubmitRegistrationPage() {
           emergencyName: r.emergencyName || "",
           emergencyPhone: r.emergencyPhone || "",
           emergencyRelation: r.emergencyRelation || "",
-          liabilityAccepted: true,
+          // Nội dung xác nhận đã đổi, VĐV phải tự tích lại.
+          liabilityAccepted: false,
         });
       } catch (e) {
         if (!cancelled) {
@@ -194,10 +209,8 @@ export default function ResubmitRegistrationPage() {
     });
   };
 
-  const medicalNoneOnly =
-    !!form &&
-    form.medicalCodes.length === 1 &&
-    form.medicalCodes[0] === "none";
+  /** Tích bất kỳ bệnh lý nào → không được nộp lại (BE cũng chặn). */
+  const medicalRefused = hasSpecialMedical(form?.medicalCodes);
 
   const validate = (): boolean => {
     if (!form || !reg) return false;
@@ -233,17 +246,8 @@ export default function ResubmitRegistrationPage() {
     if (form.medicalCodes.length === 0)
       e.medicalCodes =
         "Chọn ít nhất một mục bệnh lý (hoặc “Không mắc…”).";
-    else if (
-      form.medicalCodes.includes("none") &&
-      form.medicalCodes.length > 1
-    )
-      e.medicalCodes =
-        "Không thể chọn “Không mắc bệnh lý đặc biệt” cùng các bệnh khác.";
+    else if (medicalRefused) e.medicalCodes = MEDICAL_REFUSED_MESSAGE;
 
-    if (!medicalNoneOnly) {
-      if (!healthCert && !reg.healthCertUrl)
-        e.healthCert = "Vui lòng đính kèm phiếu khám sức khỏe.";
-    }
     if (healthCert) {
       const okType =
         ["application/pdf", "image/jpeg", "image/png", "image/jpg"].includes(
@@ -459,7 +463,7 @@ export default function ResubmitRegistrationPage() {
                 onChange={(e) => setField("shirtSize", e.target.value)}
               >
                 <option value="">Để trống / Chọn size</option>
-                {["XS", "S", "M", "L", "XL", "XXL"].map((s) => (
+                {shirtSizes.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -482,6 +486,7 @@ export default function ResubmitRegistrationPage() {
 
         <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
           <h2 className="text-base font-bold">Thông tin y tế</h2>
+          <HealthDeclarationNote isProxy={reg.isProxy} />
           <label className="block max-w-xs">
             <span className={labelClass}>Nhóm máu *</span>
             <select
@@ -519,38 +524,41 @@ export default function ResubmitRegistrationPage() {
               </label>
             ))}
           </div>
-          <FieldError k="medicalCodes" />
+          <MedicalRefusal codes={form.medicalCodes} />
+          {medicalRefused ? null : <FieldError k="medicalCodes" />}
 
-          <div>
-            <span className={labelClass}>
-              Phiếu khám sức khỏe (PDF/JPG/PNG, ≤5MB)
-              {medicalNoneOnly ? " — không bắt buộc" : " *"}
-            </span>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {reg.healthCertFileName
-                ? `Hiện tại: ${reg.healthCertFileName}`
-                : "Chưa có file."}
-              {healthCert ? ` · Mới: ${healthCert.name}` : ""}
-            </p>
-            <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-bold hover:bg-muted">
-              <Upload className="h-3.5 w-3.5 text-orange-500" />
-              {healthCert ? "Đổi file" : "Chọn file"}
-              <input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
-                className="hidden"
-                onChange={(e) => {
-                  setHealthCert(e.target.files?.[0] ?? null);
-                  setFieldErrors((prev) => {
-                    const n = { ...prev };
-                    delete n.healthCert;
-                    return n;
-                  });
-                }}
-              />
-            </label>
-            <FieldError k="healthCert" />
-          </div>
+          {medicalRefused ? null : (
+            <div>
+              <span className={labelClass}>
+                Phiếu khám sức khỏe (PDF/JPG/PNG, ≤5MB)
+                {" — không bắt buộc"}
+              </span>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                {reg.healthCertFileName
+                  ? `Hiện tại: ${reg.healthCertFileName}`
+                  : "Chưa có file."}
+                {healthCert ? ` · Mới: ${healthCert.name}` : ""}
+              </p>
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-bold hover:bg-muted">
+                <Upload className="h-3.5 w-3.5 text-orange-500" />
+                {healthCert ? "Đổi file" : "Chọn file"}
+                <input
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    setHealthCert(e.target.files?.[0] ?? null);
+                    setFieldErrors((prev) => {
+                      const n = { ...prev };
+                      delete n.healthCert;
+                      return n;
+                    });
+                  }}
+                />
+              </label>
+              <FieldError k="healthCert" />
+            </div>
+          )}
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 space-y-4">
@@ -594,16 +602,16 @@ export default function ResubmitRegistrationPage() {
         </section>
 
         <section className="rounded-2xl border border-border bg-card p-5 space-y-3">
-          <label className="flex items-start gap-3 text-sm">
+          <label
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 ${PLEDGE_BOX}`}
+          >
             <input
               type="checkbox"
-              className="mt-1"
+              className="mt-0.5 size-5 shrink-0 accent-red-700"
               checked={form.liabilityAccepted}
               onChange={(e) => setField("liabilityAccepted", e.target.checked)}
             />
-            <span>
-              Tôi xác nhận thông tin đúng và chấp nhận điều khoản trách nhiệm. *
-            </span>
+            <LiabilityPledge isProxy={reg.isProxy} />
           </label>
           <FieldError k="liabilityAccepted" />
 
@@ -616,7 +624,7 @@ export default function ResubmitRegistrationPage() {
 
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || medicalRefused}
             className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-gradient-to-r from-orange-500 to-red-600 text-sm font-bold text-white disabled:opacity-50 sm:w-auto sm:px-8"
           >
             {saving ? (

@@ -1,24 +1,11 @@
-/** Khớp BE BuildQrJson / check-in ResolveRegistration. */
+/** Khớp BE TicketQr / check-in ResolveRegistration. */
 
-export type RegistrationQrSource = {
-  userId?: string | null;
-  bibNumber?: string | null;
-  eventId?: string | null;
-  distanceKm?: number | null;
-  qrPayload?: unknown;
-};
-
-/** Chuẩn hóa qrPayload API (object hoặc string) → chuỗi JSON cho QRCode. */
-export function buildCheckInQrValue(reg: RegistrationQrSource): string {
-  const fromApi = normalizeQrPayload(reg.qrPayload);
-  if (fromApi) return fromApi;
-
-  return JSON.stringify({
-    user_id: reg.userId ?? "",
-    bib: reg.bibNumber ?? "",
-    event_id: reg.eventId ?? "",
-    distance: reg.distanceKm ?? 0,
-  });
+/**
+ * Chuẩn hóa qrPayload API (object hoặc string) → chuỗi JSON cho QRCode.
+ * null khi server chưa cấp QR (VĐV chưa bấm «Tôi muốn check-in»): không tự dựng QR, vì QR thiếu chữ ký luôn bị từ chối.
+ */
+export function buildCheckInQrValue(reg: { qrPayload?: unknown }): string | null {
+  return normalizeQrPayload(reg.qrPayload);
 }
 
 function normalizeQrPayload(raw: unknown): string | null {

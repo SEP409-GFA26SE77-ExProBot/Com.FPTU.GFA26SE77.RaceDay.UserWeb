@@ -45,9 +45,10 @@ test("preview only reads and verification forwards the common check-in request",
   await api.previewCheckIn(request);
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "api/v1/event/check-in/preview");
-  await api.checkInRegistration({ ...request, outsideWindowReason: "BTC cho phép" });
+  await api.checkInRegistration({ ...request, capturedAtUtc: "2026-12-26T01:50:00Z" });
   assert.equal(calls[1][0], "api/v1/event/check-in");
-  assert.equal(calls[1][1].outsideWindowReason, "BTC cho phép");
+  assert.equal(calls[1][1].capturedAtUtc, "2026-12-26T01:50:00Z");
+  assert.equal(calls[1][1].outsideWindowReason, undefined);
   assert.equal(calls[1][1].confirmPresence, undefined);
 });
 
@@ -104,7 +105,9 @@ test("kit confirmation uploads its photo through the separate endpoint", async (
   assert.equal(calls[0][2].params.eventId, "race");
 });
 
-test("scanner previews an email ticket, verifies check-in, then enables kit handover", async () => {
+for (const signedQr of [false, true]) test(signedQr
+  ? "scanning a signed ticket QR checks in without a confirm press and ignores the same QR held in view"
+  : "scanner previews an email ticket, verifies check-in, then enables kit handover", async () => {
   const values = [];
   let cursor = 0;
   const calls = [];
@@ -175,14 +178,21 @@ test("scanner previews an email ticket, verifies check-in, then enables kit hand
   }
   const button = (tree, text) => nodes(tree).find((node) => node.type === "button" && node.props.children === text);
   let tree = render();
-  nodes(tree).find((node) => node.type === Scanner).props.onScan([{ rawValue: "00123" }]);
+  nodes(tree).find((node) => node.type === Scanner).props.onScan([{ rawValue: signedQr ? '{"bib":"00123","sig":"x"}' : "00123" }]);
   await new Promise(setImmediate);
   tree = render();
-  assert.deepEqual(calls, ["preview"]);
-  assert.equal(button(tree, "Xác nhận đã nhận kit"), undefined);
-  await button(tree, "Xác nhận check-in").props.onClick();
-  await new Promise(setImmediate);
-  tree = render();
+  if (signedQr) {
+    assert.equal(button(tree, "Xác nhận check-in"), undefined);
+    nodes(tree).find((node) => node.type === Scanner).props.onScan([{ rawValue: '{"bib":"00123","sig":"x"}' }]);
+    await new Promise(setImmediate);
+    tree = render();
+  } else {
+    assert.deepEqual(calls, ["preview"]);
+    assert.equal(button(tree, "Xác nhận đã nhận kit"), undefined);
+    await button(tree, "Xác nhận check-in").props.onClick();
+    await new Promise(setImmediate);
+    tree = render();
+  }
   assert.deepEqual(calls, ["preview", "check-in"]);
   button(tree, "Xác nhận đã nhận kit").props.onClick();
   tree = render();
