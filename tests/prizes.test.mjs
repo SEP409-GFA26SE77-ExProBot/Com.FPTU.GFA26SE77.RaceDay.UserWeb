@@ -107,6 +107,9 @@ test("leaderboard rows get the prize of their gender rank, ties share it", () =>
   const ids = (r, d) => plain(prizes.prizesForLeaderboard(r, list, d).map((p) => p?.id ?? null));
   // Hai nam đồng hạng 2 cùng nhận giải Top 2, người kế tiếp là hạng 4 nên không có giải.
   assert.deepEqual(ids(rows, "d1"), ["m1", "m2", "f1", "m2", null, null, null]);
+  // Chênh một phần trăm giây là khác hạng.
+  const close = ["00:20:00.10", "00:20:00.11", "00:20:00.11"].map((totalTime) => ({ gender: "Male", totalTime }));
+  assert.deepEqual(ids(close, "d1"), ["m1", "m2", "m2"]);
   assert.deepEqual(ids(rows, "d3"), Array(7).fill(null));
   assert.deepEqual(plain(prizes.prizesForLeaderboard(rows.slice(0, 1), null, "d1")), [null]);
 });

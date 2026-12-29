@@ -106,7 +106,7 @@ export default function RunnerInfoForm({
       {/* Thông tin cá nhân */}
       <h3 className="mb-3 text-sm font-bold text-foreground">Thông tin cá nhân</h3>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
+        <div>
           <label htmlFor={fieldId("fullName")} className={label}>
             <User className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
             Họ và tên *
@@ -120,6 +120,27 @@ export default function RunnerInfoForm({
             onChange={(e) => set("fullName", e.target.value)}
           />
           {err("fullName")}
+        </div>
+        <div>
+          <label htmlFor={fieldId("bibName")} className={label}>
+            <Tag className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
+            Tên trên BIB
+          </label>
+          <input
+            type="text"
+            {...a11y("bibName")}
+            aria-describedby={`${fieldId("bibName")}-hint${errors.bibName ? ` ${errId("bibName")}` : ""}`}
+            className={input("bibName")}
+            placeholder="Tên in trên số BIB"
+            maxLength={40}
+            value={value.bibName}
+            disabled={disabled}
+            onChange={(e) => set("bibName", e.target.value)}
+          />
+          <p id={`${fieldId("bibName")}-hint`} className="mt-1 text-xs text-muted-foreground">
+            Tối đa 40 ký tự. Để trống thì BIB dùng họ và tên.
+          </p>
+          {err("bibName")}
         </div>
         <div>
           <label htmlFor={fieldId("idNumber")} className={label}>
@@ -195,27 +216,6 @@ export default function RunnerInfoForm({
             ))}
           </select>
           <EventRaceKitLink eventId={eventId} />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor={fieldId("bibName")} className={label}>
-            <Tag className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
-            Tên trên BIB
-          </label>
-          <input
-            type="text"
-            {...a11y("bibName")}
-            aria-describedby={`${fieldId("bibName")}-hint${errors.bibName ? ` ${errId("bibName")}` : ""}`}
-            className={input("bibName")}
-            placeholder="Tên in trên số BIB"
-            maxLength={40}
-            value={value.bibName}
-            disabled={disabled}
-            onChange={(e) => set("bibName", e.target.value)}
-          />
-          <p id={`${fieldId("bibName")}-hint`} className="mt-1 text-xs text-muted-foreground">
-            Tối đa 40 ký tự. Để trống thì BIB dùng họ và tên.
-          </p>
-          {err("bibName")}
         </div>
         <div>
           <label htmlFor={fieldId("email")} className={label}>
