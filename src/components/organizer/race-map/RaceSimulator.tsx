@@ -40,6 +40,7 @@ import {
   type SimulationAthleteDto,
   type SimulationPreviewDto,
   type SimulationSnapshotDto,
+  type OrganizerSimulationMode,
 } from "@/api/simulation";
 import { getKitPickup, openSimulationRunnerCheckIn, type KitPickupInfo } from "@/api/kit-pickup";
 import { useCourse } from "@/components/organizer/race-map/CourseContext";
@@ -48,6 +49,9 @@ import { useSimulationHub } from "@/hooks/useSimulationHub";
 import { checkpointDotClass } from "@/lib/race-map/map-colors";
 import type { RunnerLive } from "@/lib/race-map/timing";
 import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import SimulationModeChoice, { simulationModeLabel } from "./SimulationModeChoice";
 
 const MapView = dynamic(() => import("@/components/organizer/race-map/MapView"), {
   ssr: false,
@@ -179,6 +183,8 @@ export default function RaceSimulator() {
   const [snapshot, setSnapshot] = useState<SimulationSnapshotDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [creationMode, setCreationMode] = useState<OrganizerSimulationMode>(ORGANIZER_SIMULATION_MODE);
+  const [newRunOpen, setNewRunOpen] = useState(false);
   const [realtimeReady, setRealtimeReady] = useState(false);
   const [selectedRegistrationId, setSelectedRegistrationId] = useState<
     string | null
@@ -261,12 +267,12 @@ export default function RaceSimulator() {
     },
   });
 
-  const loadPreview = useCallback(async () => {
+  const loadPreview = useCallback(async (mode: OrganizerSimulationMode = creationMode) => {
     if (!eventId || !distanceId) return;
     setLoading(true);
     setRealtimeReady(false);
     try {
-      const p = await getSimulationPreview(eventId, distanceId, ORGANIZER_SIMULATION_MODE);
+      const p = await getSimulationPreview(eventId, distanceId, mode);
       setPreview(p);
       if (p.activeRunId) {
         const snap = await getSimulationSnapshot(p.activeRunId);
@@ -283,7 +289,7 @@ export default function RaceSimulator() {
     } finally {
       setLoading(false);
     }
-  }, [eventId, distanceId, applySnapshot, joinRun]);
+  }, [eventId, distanceId, applySnapshot, joinRun, creationMode]);
 
   useEffect(() => {
     void loadPreview();
@@ -353,12 +359,13 @@ export default function RaceSimulator() {
     if (!eventId || !distanceId) return;
     setBusy(true);
     try {
-      const snap = await createSimulationRun(eventId, distanceId, {
-        mode: ORGANIZER_SIMULATION_MODE,
-      });
+      const snap = snapshot
+        ? await newSimulationRun(snapshot.runId, { confirmDiscard: snapshot.discardRequired, mode: creationMode })
+        : await createSimulationRun(eventId, distanceId, { mode: creationMode });
       applySnapshot(snap);
+      setNewRunOpen(false);
       await joinRun(snap.runId);
-      toastSuccess(`Đã tạo lượt · ${snap.athletes.length} VĐV.`);
+      toastSuccess(`Đã tạo lượt · ${simulationModeLabel(snap.mode)} · ${snap.athletes.length} VĐV.`);
     } catch (e) {
       toastError(e, "Tạo lượt thất bại.");
     } finally {
@@ -451,14 +458,10 @@ export default function RaceSimulator() {
     }
   };
 
-  const onNewRun = async () => {
+  const onNewRun = () => {
     if (!snapshot) return;
-    const discard = snapshot.discardRequired;
-    if (discard && !window.confirm("Bỏ kết quả nháp và chốt lại check-in cho lượt mới?")) return;
-    await runAction("Lượt mới", () => newSimulationRun(snapshot.runId, {
-      confirmDiscard: discard,
-      mode: ORGANIZER_SIMULATION_MODE,
-    }));
+    setCreationMode(snapshot.mode === "Standard" ? "Standard" : ORGANIZER_SIMULATION_MODE);
+    setNewRunOpen(true);
   };
 
   const onOpenCheckIn = async () => {
@@ -564,7 +567,7 @@ export default function RaceSimulator() {
     <div className="flex h-full min-h-0 flex-col gap-2 text-foreground">
       {!snapshot ? (
         <div className={`${panel} flex flex-wrap items-center gap-3 p-4`}>
-          <div className="min-w-0 flex-1 text-sm">
+          <div className="w-full text-sm">
             <p className="font-bold text-foreground">Chưa có lượt giả lập</p>
             <p className="text-xs text-muted-foreground">
               Chỉ lấy VĐV đã duyệt hồ sơ, đã có BIB và chưa chạy / chưa có kết quả.
@@ -572,10 +575,18 @@ export default function RaceSimulator() {
                 ? ` Bản đồ cự ly: ${preview.courseError || "chưa sẵn sàng"}.`
                 : ""}
             </p>
+            <div className="my-3">
+              <SimulationModeChoice value={creationMode} disabled={busy} onChange={(mode) => {
+                setCreationMode(mode);
+                void loadPreview(mode);
+              }} />
+            </div>
             <p className="mt-1 text-xs font-medium text-orange-600 tabular-nums">
               {eligibleCount === 0
                 ? "Chưa có VĐV phù hợp — duyệt thêm đăng ký hoặc xóa kết quả cũ rồi thử lại."
-                : `Dự kiến ${preview?.eligibleRunnerCount ?? 0} được chạy · ${preview?.automaticDnsCount ?? 0} DNS · ${preview?.excludedCount ?? 0} không đủ điều kiện.`}
+                : creationMode === "Standard"
+                  ? `Dự kiến ${preview?.eligibleRunnerCount ?? eligibleCount} VĐV được chạy, không cần check-in.`
+                  : `Dự kiến ${preview?.eligibleRunnerCount ?? 0} được chạy · ${preview?.automaticDnsCount ?? 0} DNS · ${preview?.excludedCount ?? 0} không đủ điều kiện.`}
             </p>
             {runnerCheckIn && runnerCheckIn.eventId === eventId && (
               <p className="mt-1 text-xs">Giờ đóng check-in VĐV toàn giải: {runnerCheckIn.window.closesAtLocal?.replace("T", " ")} (giờ Việt Nam)</p>
@@ -616,7 +627,7 @@ export default function RaceSimulator() {
             ) : (
               <Flag className="h-3.5 w-3.5" />
             )}
-            Tạo lượt
+            {creationMode === "Standard" ? "Tạo lượt toàn bộ VĐV" : "Tạo lượt theo check-in"}
           </button>
         </div>
       ) : null}
@@ -836,6 +847,7 @@ export default function RaceSimulator() {
             </div>
 
             <p className="px-1 text-sm text-muted-foreground">
+              <span className="mb-1 block font-semibold text-foreground">Chế độ: {simulationModeLabel(snapshot.mode)}</span>
               {snapshot.commitState === "Committed"
                 ? "Đã ghi kết quả chính thức. Reset không hoàn tác kết quả đã ghi."
                 : snapshot.commitState === "Committing" || snapshot.commitState === "Partial"
@@ -1008,6 +1020,25 @@ export default function RaceSimulator() {
           </aside>
         </div>
       ) : null}
+      <Dialog open={newRunOpen} onOpenChange={(open) => { if (!busy) setNewRunOpen(open); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl" showCloseButton={!busy}>
+          <DialogHeader>
+            <DialogTitle>Tạo lượt giả lập mới</DialogTitle>
+            <DialogDescription>
+              Chọn chế độ cho lượt mới. Chỉ lấy VĐV đã duyệt hồ sơ, có BIB và chưa chạy / chưa có kết quả.
+            </DialogDescription>
+          </DialogHeader>
+          <SimulationModeChoice value={creationMode} onChange={setCreationMode} disabled={busy} />
+          {snapshot?.discardRequired ? <p className="text-sm text-destructive">Tạo lượt mới sẽ bỏ kết quả nháp chưa ghi của lượt hiện tại.</p> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setNewRunOpen(false)}>Hủy</Button>
+            <Button type="button" disabled={busy} onClick={() => void onCreateRun()}>
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+              {busy ? "Đang tạo…" : creationMode === "Standard" ? "Tạo lượt toàn bộ VĐV" : "Tạo lượt theo check-in"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
