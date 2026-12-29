@@ -47,7 +47,7 @@ import {
 } from "@/lib/registration-group";
 import GroupDistanceModal from "@/components/registration-group/GroupDistanceModal";
 import RunnerInfoForm, { DistanceBadge } from "@/components/registration-group/RunnerInfoForm";
-import { GroupPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
+import { PaymentPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
 import { hasSpecialMedical } from "@/lib/registration-medical";
 import DotPagination from "@/components/registration-group/DotPagination";
 
@@ -79,8 +79,8 @@ function RegisterGroupContent() {
   const [current, setCurrent] = useState(0);
   const [checking, setChecking] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
-  const [liability, setLiability] = useState(false);
-  const [liabilityError, setLiabilityError] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsError, setTermsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -153,7 +153,7 @@ function RegisterGroupContent() {
     }
     setMembers((prev) => {
       const source = prev.length > 0 ? prev : draft;
-      return slots.map((_, i) => source[i] ?? emptyRunnerForm());
+      return slots.map((_, i) => ({ ...emptyRunnerForm(), ...source[i] }));
     });
     setErrors(slots.map(() => ({})));
     setCompleted((prev) => slots.map((_, i) => prev[i] ?? false));
@@ -257,8 +257,8 @@ function RegisterGroupContent() {
 
   const handleSubmit = async () => {
     setSubmitError(null);
-    if (!liability) {
-      setLiabilityError(MSG.liability);
+    if (!termsAccepted) {
+      setTermsError(MSG.paymentTerms);
       return;
     }
     const firstBad = members.findIndex((_, i) => !validateAt(i));
@@ -286,6 +286,14 @@ function RegisterGroupContent() {
   };
 
   const onPlanConfirm = (p: GroupPlan) => {
+    // Người ở vị trí này đổi cự ly hoặc đổi chính chủ/đăng ký hộ: nội dung cam kết khác, phải tích lại.
+    const next = buildGroupSlots(p, distances);
+    const changed = (i: number) =>
+      next[i]?.distanceId !== slots[i]?.distanceId || next[i]?.isSelf !== slots[i]?.isSelf;
+    setMembers((prev) =>
+      prev.map((m, i) => (changed(i) ? { ...m, liabilityAccepted: false } : m))
+    );
+    setCompleted((prev) => prev.map((c, i) => c && !changed(i)));
     saveGroupPlan(eventId, p);
     setPlan(p);
     setModalOpen(false);
@@ -507,26 +515,26 @@ function RegisterGroupContent() {
 
               <label
                 className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${PLEDGE_BOX} ${
-                  liabilityError ? "ring-2 ring-red-600" : ""
+                  termsError ? "ring-2 ring-red-600" : ""
                 }`}
               >
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-5 shrink-0 accent-red-700"
-                  checked={liability}
+                  className="mt-0.5 size-5 shrink-0 accent-brand"
+                  checked={termsAccepted}
                   disabled={submitting}
-                  aria-invalid={liabilityError ? true : undefined}
-                  aria-describedby={liabilityError ? "group-liability-error" : undefined}
+                  aria-invalid={termsError ? true : undefined}
+                  aria-describedby={termsError ? "group-terms-error" : undefined}
                   onChange={(e) => {
-                    setLiability(e.target.checked);
-                    setLiabilityError(null);
+                    setTermsAccepted(e.target.checked);
+                    setTermsError(null);
                   }}
                 />
-                <GroupPledge />
+                <PaymentPledge isGroup />
               </label>
-              {liabilityError ? (
-                <p id="group-liability-error" role="alert" className="text-xs text-red-600">
-                  {liabilityError}
+              {termsError ? (
+                <p id="group-terms-error" role="alert" className="text-xs text-red-600">
+                  {termsError}
                 </p>
               ) : null}
               {submitError ? (

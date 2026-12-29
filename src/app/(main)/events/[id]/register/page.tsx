@@ -5,17 +5,10 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
-import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
-import MedicalRefusal from "@/components/registration/MedicalRefusal";
-import {
-  LiabilityPledge,
-  PaymentPledge,
-  PLEDGE_BOX,
-} from "@/components/registration/Pledge";
-import {
-  MEDICAL_REFUSED_MESSAGE,
-  hasSpecialMedical,
-} from "@/lib/registration-medical";
+import HealthCommitFields from "@/components/registration/HealthCommitFields";
+import { PaymentPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
+import { validateHealthCommit, type HealthCommitData } from "@/lib/registration-form";
+import { formatMedicalLabels, hasSpecialMedical } from "@/lib/registration-medical";
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,8 +17,6 @@ import {
   Loader2,
   AlertCircle,
   MapPin,
-  Paperclip,
-  X,
 } from "lucide-react";
 import { RaceEventDto, EventDistanceDto } from "@/dto/event.dto";
 import { getMyProfile } from "@/api/auth";
@@ -37,7 +28,6 @@ import {
   getEventById,
   getRegistrationById,
   createRegistration,
-  uploadHealthCert,
 } from "@/api/events";
 import { formatPrice, formatDate } from "@/lib/format";
 import {
@@ -50,14 +40,11 @@ import { getApiErrorMessage } from "@/lib/error";
 import {
   isValidDateOfBirth,
   isValidEmail,
-  isValidOptionalBloodType,
   isValidOptionalGender,
   isValidOptionalHeightCm,
-  isValidOptionalVietnamPhone,
   isValidOptionalWeightKg,
   isValidRequiredIdNumber,
   isValidVietnamPhone,
-  phonesMatch,
   MSG,
 } from "@/lib/input-rules";
 import { useShirtSizes } from "@/hooks/useShirtSizes";
@@ -67,30 +54,7 @@ import { cn } from "@/lib/utils";
 
 const formDraftKey = (eventId: string) => `registration_form_draft_${eventId}`;
 
-const MEDICAL_OPTIONS = [
-  { code: "cardiovascular", label: "Bệnh lý tim mạch" },
-  { code: "respiratory", label: "Bệnh lý hô hấp" },
-  { code: "cns", label: "Bệnh lý hệ thần kinh trung ương" },
-  { code: "injury", label: "Chấn thương" },
-  { code: "thermoregulation", label: "Rối loạn thân nhiệt" },
-  { code: "electrolyte", label: "Rối loạn nước điện giải" },
-  { code: "consciousness", label: "Rối loạn tri giác" },
-  { code: "seizure", label: "Co giật" },
-  { code: "pregnancy", label: "Phụ nữ đang mang thai" },
-  { code: "none", label: "Không mắc bệnh lý đặc biệt" },
-] as const;
-
-const EMERGENCY_RELATIONS = [
-  "Ba/Mẹ",
-  "Chồng/Vợ",
-  "Anh/Chị/Em",
-  "Người thân",
-  "Bạn bè",
-] as const;
-
-const BLOOD_OPTIONS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "O", "A", "B", "AB"] as const;
-
-interface FormData {
+interface FormData extends HealthCommitData {
   fullName: string;
   email: string;
   phone: string;
@@ -99,30 +63,22 @@ interface FormData {
   idNumber: string;
   heightCm: string;
   weightKg: string;
-  bloodType: string;
   shirtType: string;
   shirtSize: string;
   shirtColor: string;
   bibName: string;
-  emergencyName: string;
-  emergencyPhone: string;
-  emergencyRelation: string;
   selectedDistanceId: string | null;
-  medicalCodes: string[];
-  liabilityAccepted: boolean;
   paymentTermsAccepted: boolean;
 }
 
-type ErrorMap = Partial<
-  Record<keyof FormData | "healthCert" | "medicalCodes", string>
->;
+type ErrorMap = Partial<Record<keyof FormData, string>>;
 
 type RegStep = 1 | 2 | 3 | 4;
 
 const REG_STEPS: { id: RegStep; label: string }[] = [
   { id: 1, label: "Chọn cự ly" },
   { id: 2, label: "Thông tin cá nhân" },
-  { id: 3, label: "Thông tin y tế" },
+  { id: 3, label: "Y tế và cam kết" },
   { id: 4, label: "Thanh toán" },
 ];
 
@@ -163,12 +119,11 @@ function RegisterPageContent() {
     emergencyRelation: "",
     selectedDistanceId: null,
     medicalCodes: [],
+    medication: "",
     liabilityAccepted: false,
     paymentTermsAccepted: false,
   });
 
-  const [healthCert, setHealthCert] = useState<File | null>(null);
-  const [certInputKey, setCertInputKey] = useState(0);
   const [errors, setErrors] = useState<ErrorMap>({});
   const shirtSizes = useShirtSizes(eventId);
   // Bản nháp có thể còn size BTC đã bỏ: coi như chưa chọn.
@@ -239,7 +194,7 @@ function RegisterPageContent() {
           setPendingPayRegId(lastReg);
           if (resume) {
             setResumeHint(
-              "Đơn đang chờ thanh toán. Bấm «Tiếp tục thanh toán» để mở lại QR — phiếu khám cần đính kèm lại nếu gửi đơn mới."
+              "Đơn đang chờ thanh toán. Bấm «Tiếp tục thanh toán» để mở lại QR."
             );
           }
           return;
@@ -452,44 +407,7 @@ function RegisterPageContent() {
       if (!isValidOptionalWeightKg(formData.weightKg))
         newErrors.weightKg = MSG.weight;
 
-      if (!formData.bloodType.trim())
-        newErrors.bloodType = MSG.bloodTypeRequired;
-      else if (!isValidOptionalBloodType(formData.bloodType))
-        newErrors.bloodType = MSG.bloodType;
-
-      if (!formData.emergencyName.trim())
-        newErrors.emergencyName = "Vui lòng nhập người liên hệ khẩn cấp";
-      else if (formData.emergencyName.trim().length > 100)
-        newErrors.emergencyName = "Tên liên hệ khẩn cấp tối đa 100 ký tự.";
-
-      if (!formData.emergencyPhone.trim())
-        newErrors.emergencyPhone = "Vui lòng nhập SĐT khẩn cấp";
-      else if (!isValidOptionalVietnamPhone(formData.emergencyPhone))
-        newErrors.emergencyPhone = MSG.phone;
-      else if (phonesMatch(formData.emergencyPhone, formData.phone))
-        newErrors.emergencyPhone = MSG.emergencyPhoneSame;
-
-      if (!formData.emergencyRelation.trim())
-        newErrors.emergencyRelation = MSG.emergencyRelation;
-
-      if (formData.medicalCodes.length === 0)
-        newErrors.medicalCodes =
-          "Chọn ít nhất một mục bệnh lý (hoặc \u201CKhông mắc…\u201D).";
-      else if (medicalRefused)
-        newErrors.medicalCodes = MEDICAL_REFUSED_MESSAGE;
-
-      if (!medicalRefused && healthCert) {
-        const okType =
-          ["application/pdf", "image/jpeg", "image/png", "image/jpg"].includes(
-            healthCert.type
-          ) || /\.(pdf|jpe?g|png)$/i.test(healthCert.name);
-        if (!okType) newErrors.healthCert = "Chỉ chấp nhận PDF, JPG, PNG.";
-        if (healthCert.size > 5 * 1024 * 1024)
-          newErrors.healthCert = "File tối đa 5MB.";
-      }
-
-      if (!formData.liabilityAccepted)
-        newErrors.liabilityAccepted = MSG.liability;
+      Object.assign(newErrors, validateHealthCommit(formData, formData.phone));
     }
 
     if (s === 4) {
@@ -518,27 +436,6 @@ function RegisterPageContent() {
     setErrors({});
     setSubmitError(null);
     if (step > 1) setStep((step - 1) as RegStep);
-  };
-
-  const toggleMedical = (code: string) => {
-    setFormData((prev) => {
-      let next = [...prev.medicalCodes];
-      if (code === "none") {
-        next = next.includes("none") ? [] : ["none"];
-      } else {
-        next = next.filter((c) => c !== "none");
-        if (next.includes(code)) next = next.filter((c) => c !== code);
-        else next.push(code);
-      }
-      return { ...prev, medicalCodes: next };
-    });
-    if (errors.medicalCodes) {
-      setErrors((prev) => {
-        const n = { ...prev };
-        delete n.medicalCodes;
-        return n;
-      });
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -570,14 +467,6 @@ function RegisterPageContent() {
     setSubmitError(null);
 
     try {
-      let healthCertFileName: string | undefined;
-      let healthCertUrl: string | undefined;
-      if (healthCert) {
-        const uploaded = await uploadHealthCert(healthCert);
-        healthCertFileName = uploaded.fileName || healthCert.name;
-        healthCertUrl = uploaded.fileUrl;
-      }
-
       const registration = await createRegistration(eventId, {
         distanceId: formData.selectedDistanceId,
         fullName: formData.fullName.trim(),
@@ -597,8 +486,7 @@ function RegisterPageContent() {
         shirtColor: formData.shirtColor || undefined,
         bibName: formData.bibName.trim() || undefined,
         medicalCodes: formData.medicalCodes,
-        healthCertFileName,
-        healthCertUrl,
+        medication: formData.medication.trim(),
         liabilityAccepted: true,
       });
 
@@ -674,10 +562,8 @@ function RegisterPageContent() {
 
   const stepCopy = STEP_COPY[step];
   const medicalSummary = formData.medicalCodes.includes("none")
-    ? "Không mắc bệnh lý đặc biệt"
-    : formData.medicalCodes
-        .map((c) => MEDICAL_OPTIONS.find((o) => o.code === c)?.label || c)
-        .join(", ") || "—";
+    ? "Bình thường, không mắc bệnh lý"
+    : formatMedicalLabels(formData.medicalCodes);
 
   return (
     <div className="flex-1 bg-wash font-brand text-ink">
@@ -1064,262 +950,15 @@ function RegisterPageContent() {
                 </>
               ) : null}
 
-              {/* Bước 3 — y tế, liên hệ khẩn cấp, điều khoản */}
+              {/* Bước 3 — y tế, liên hệ khẩn cấp và cam kết */}
               {step === 3 ? (
-                <>
-                  <fieldset className="min-w-0 space-y-5">
-                    <legend className="mb-4 text-base font-semibold">Sức khỏe</legend>
-                    <HealthDeclarationNote />
-                    <Field
-                      id="reg-bloodType"
-                      label="Nhóm máu"
-                      required
-                      error={errors.bloodType}
-                      className="sm:max-w-xs"
-                    >
-                      <select
-                        value={formData.bloodType}
-                        onChange={(e) => updateField("bloodType", e.target.value)}
-                        {...ctrl("bloodType", { required: true })}
-                      >
-                        <option value="">Chọn nhóm máu</option>
-                        {BLOOD_OPTIONS.map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-
-                    <fieldset className="min-w-0" aria-describedby="reg-medical-hint">
-                      <legend className="text-sm font-medium">
-                        Tình trạng bệnh lý
-                        <span className="text-brand" aria-hidden>
-                          {" "}
-                          *
-                        </span>
-                      </legend>
-                      <p
-                        id="reg-medical-hint"
-                        className="mt-1 text-xs leading-relaxed text-ink-soft"
-                      >
-                        Chọn tất cả mục đang mắc. Có bất kỳ bệnh lý nào sẽ không
-                        được đăng ký.
-                      </p>
-                      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                        {MEDICAL_OPTIONS.map((opt) => {
-                          const checked = formData.medicalCodes.includes(opt.code);
-                          return (
-                            <label
-                              key={opt.code}
-                              className={cn(
-                                "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors",
-                                checked
-                                  ? "border-brand bg-brand-tint"
-                                  : errors.medicalCodes
-                                    ? "border-red-600"
-                                    : "border-gray-300 hover:border-ink",
-                                opt.code === "none" && "sm:col-span-2"
-                              )}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleMedical(opt.code)}
-                                disabled={submitting}
-                                className="size-4 shrink-0 accent-brand"
-                                {...checkInvalid("medicalCodes")}
-                              />
-                              {opt.label}
-                            </label>
-                          );
-                        })}
-                      </div>
-                      <MedicalRefusal codes={formData.medicalCodes} />
-                      {errors.medicalCodes && !medicalRefused ? (
-                        <ErrorText id="reg-medicalCodes-error">
-                          {errors.medicalCodes}
-                        </ErrorText>
-                      ) : null}
-                    </fieldset>
-
-                    {medicalRefused ? null : (
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">
-                          Phiếu khám sức khỏe
-                          <span className="font-normal text-ink-soft">
-                            {" "}
-                            (không bắt buộc)
-                          </span>
-                        </p>
-                        <p
-                          id="reg-healthCert-hint"
-                          className="mt-1 text-xs text-ink-soft"
-                        >
-                          PDF, JPG hoặc PNG, tối đa 5MB.
-                        </p>
-                        {healthCert ? (
-                          <div className="mt-3 flex items-center gap-3 rounded-lg border border-line bg-wash py-1.5 pr-1.5 pl-3">
-                            <Paperclip
-                              className="size-4 shrink-0 text-ink-soft"
-                              aria-hidden
-                            />
-                            <span className="min-w-0 flex-1 text-sm break-all">
-                              {healthCert.name}{" "}
-                              <span className="text-ink-soft">
-                                ({Math.round(healthCert.size / 1024)} KB)
-                              </span>
-                            </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-lg"
-                              aria-label="Bỏ tệp đã chọn"
-                              disabled={submitting}
-                              onClick={() => {
-                                setHealthCert(null);
-                                setCertInputKey((k) => k + 1);
-                              }}
-                            >
-                              <X />
-                            </Button>
-                          </div>
-                        ) : null}
-                        <label
-                          className={cn(
-                            "mt-3 inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border bg-white px-4 text-sm font-semibold transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-brand",
-                            errors.healthCert
-                              ? "border-red-600"
-                              : "border-gray-400 hover:border-ink"
-                          )}
-                        >
-                          <Paperclip className="size-4" aria-hidden />
-                          {healthCert ? "Chọn tệp khác" : "Chọn tệp"}
-                          <input
-                            key={certInputKey}
-                            type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
-                            disabled={submitting}
-                            aria-label="Phiếu khám sức khỏe"
-                            aria-invalid={errors.healthCert ? true : undefined}
-                            aria-describedby={
-                              errors.healthCert
-                                ? "reg-healthCert-hint reg-healthCert-error"
-                                : "reg-healthCert-hint"
-                            }
-                            onChange={(e) => {
-                              setHealthCert(e.target.files?.[0] || null);
-                              if (errors.healthCert) {
-                                setErrors((prev) => {
-                                  const n = { ...prev };
-                                  delete n.healthCert;
-                                  return n;
-                                });
-                              }
-                            }}
-                            className="sr-only"
-                          />
-                        </label>
-                        {errors.healthCert ? (
-                          <ErrorText id="reg-healthCert-error">
-                            {errors.healthCert}
-                          </ErrorText>
-                        ) : null}
-                      </div>
-                    )}
-                  </fieldset>
-
-                  <fieldset className="min-w-0 border-t border-line pt-6">
-                    <legend className="float-left mb-4 w-full text-base font-semibold">
-                      Liên hệ khẩn cấp
-                    </legend>
-                    <div className="clear-both grid gap-4 sm:grid-cols-2">
-                      <Field
-                        id="reg-emergencyName"
-                        label="Tên người liên hệ"
-                        required
-                        error={errors.emergencyName}
-                      >
-                        <input
-                          type="text"
-                          autoComplete="off"
-                          placeholder="Tên người liên hệ khẩn cấp"
-                          maxLength={100}
-                          value={formData.emergencyName}
-                          onChange={(e) =>
-                            updateField("emergencyName", e.target.value)
-                          }
-                          {...ctrl("emergencyName", { required: true })}
-                        />
-                      </Field>
-                      <Field
-                        id="reg-emergencyPhone"
-                        label="SĐT liên hệ"
-                        required
-                        error={errors.emergencyPhone}
-                      >
-                        <input
-                          type="tel"
-                          inputMode="tel"
-                          autoComplete="off"
-                          placeholder="0912 345 678"
-                          value={formData.emergencyPhone}
-                          onChange={(e) =>
-                            updateField("emergencyPhone", e.target.value)
-                          }
-                          {...ctrl("emergencyPhone", { required: true })}
-                        />
-                      </Field>
-                      <Field
-                        id="reg-emergencyRelation"
-                        label="Mối quan hệ với người tham gia"
-                        required
-                        error={errors.emergencyRelation}
-                      >
-                        <select
-                          value={formData.emergencyRelation}
-                          onChange={(e) =>
-                            updateField("emergencyRelation", e.target.value)
-                          }
-                          {...ctrl("emergencyRelation", { required: true })}
-                        >
-                          <option value="">Chọn quan hệ</option>
-                          {EMERGENCY_RELATIONS.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    </div>
-                  </fieldset>
-
-                  <fieldset className="min-w-0 border-t border-line pt-6">
-                    <legend className="float-left mb-4 w-full text-base font-semibold">
-                      Điều khoản trách nhiệm
-                    </legend>
-                    <div className="clear-both">
-                      <ConsentBox invalid={Boolean(errors.liabilityAccepted)}>
-                        <input
-                          type="checkbox"
-                          checked={formData.liabilityAccepted}
-                          onChange={(e) =>
-                            updateField("liabilityAccepted", e.target.checked)
-                          }
-                          disabled={submitting}
-                          className="mt-0.5 size-5 shrink-0 accent-red-700"
-                          {...checkInvalid("liabilityAccepted")}
-                        />
-                        <LiabilityPledge />
-                      </ConsentBox>
-                      {errors.liabilityAccepted ? (
-                        <ErrorText id="reg-liabilityAccepted-error">
-                          {errors.liabilityAccepted}
-                        </ErrorText>
-                      ) : null}
-                    </div>
-                  </fieldset>
-                </>
+                <HealthCommitFields
+                  idPrefix="reg"
+                  value={formData}
+                  errors={errors}
+                  disabled={submitting}
+                  onChange={updateField}
+                />
               ) : null}
 
               {/* Bước 4 — xem lại và thanh toán */}
@@ -1380,11 +1019,7 @@ function RegisterPageContent() {
                   >
                     <ReviewItem label="Nhóm máu">{formData.bloodType || "—"}</ReviewItem>
                     <ReviewItem label="Bệnh lý">{medicalSummary}</ReviewItem>
-                    <ReviewItem label="Phiếu khám" breakAll>
-                      {healthCert
-                        ? healthCert.name
-                        : "Không đính kèm (không mắc bệnh lý)"}
-                    </ReviewItem>
+                    <ReviewItem label="Thuốc đặc trị">{formData.medication || "—"}</ReviewItem>
                     <ReviewItem label="Liên hệ khẩn cấp">
                       {formData.emergencyName}
                       {formData.emergencyRelation
@@ -1393,7 +1028,7 @@ function RegisterPageContent() {
                       <br />
                       {formData.emergencyPhone}
                     </ReviewItem>
-                    <ReviewItem label="Điều khoản trách nhiệm" wide>
+                    <ReviewItem label="Cam kết trách nhiệm" wide>
                       {formData.liabilityAccepted ? "Đã chấp nhận" : "Chưa chấp nhận"}
                     </ReviewItem>
                   </ReviewBlock>
@@ -1424,7 +1059,7 @@ function RegisterPageContent() {
                           updateField("paymentTermsAccepted", e.target.checked)
                         }
                         disabled={submitting}
-                        className="mt-0.5 size-5 shrink-0 accent-red-700"
+                        className="mt-0.5 size-5 shrink-0 accent-brand"
                         {...checkInvalid("paymentTermsAccepted")}
                       />
                       <PaymentPledge />
@@ -1581,7 +1216,7 @@ function RegisterPageContent() {
 const STEP_COPY: Record<RegStep, { title: string; intro: string }> = {
   1: { title: "Chọn cự ly", intro: "Chọn cự ly bạn muốn tham gia." },
   2: { title: "Thông tin cá nhân", intro: "Mục có dấu * là bắt buộc." },
-  3: { title: "Thông tin y tế", intro: "Mục có dấu * là bắt buộc." },
+  3: { title: "Y tế và cam kết", intro: "Mục có dấu * là bắt buộc." },
   4: {
     title: "Xác nhận & thanh toán",
     intro: "Kiểm tra thông tin trước khi mở cổng thanh toán PayOS (QR).",
