@@ -21,6 +21,7 @@ import {
   bibMapKey,
   commitSimulationRun,
   createSimulationRun,
+  formatResultTime,
   formatSimClock,
   getExcludedSimulationParticipants,
   getSimulationPreview,
@@ -727,7 +728,7 @@ export default function RaceSimulator() {
                       {row.bib} {row.fullName}
                     </span>
                     <span className="tabular-nums text-muted-foreground">
-                      {formatSimClock(row.resultSeconds)}
+                      {formatResultTime(row.resultSeconds)}
                     </span>
                   </li>
                 ))}

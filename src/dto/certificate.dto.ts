@@ -6,7 +6,7 @@ export interface RunnerCertificateDto {
   distance: string;
   raceDate: string;
   status: "finished";
-  /** Elapsed race time (HH:mm:ss); hours can exceed 24. */
+  /** Elapsed race time (HH:mm:ss.ff); hours can exceed 24. */
   finishTime: string;
   resultSeconds: number;
   finishedAtUtc: string;
