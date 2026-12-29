@@ -270,6 +270,15 @@ export interface RegistrationDto {
   isProxy?: boolean;
   /** VĐV đã bấm «Chưa nhận kit». */
   kitNotReceivedReportedAtUtc?: string | null;
+  kitSupport?: {
+    status: "pending" | "resolved";
+    reportedAtUtc: string;
+    note?: string | null;
+    resolvedAtUtc?: string | null;
+    outcome?: "supplemented" | "verified" | "other" | null;
+    resolutionNote?: string | null;
+    hasResolutionPhoto: boolean;
+  } | null;
   /** BE: được báo chưa nhận kit (đã nhận kit, chưa báo, chưa Running). */
   canReportKitNotReceived?: boolean;
   /** BTC đã công bố kết quả cự ly này. */

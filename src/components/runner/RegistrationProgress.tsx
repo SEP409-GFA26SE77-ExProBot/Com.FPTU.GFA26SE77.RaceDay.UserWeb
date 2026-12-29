@@ -6,6 +6,7 @@ import type { RegistrationDto } from "@/dto/event.dto";
 import { buildRaceProgress, canShowKitNotReceived } from "@/lib/race-progress";
 import { reportKitNotReceived } from "@/api/events";
 import KitPhotoButton from "@/components/runner/KitPhotoButton";
+import KitSupportStatus from "@/components/runner/KitSupportStatus";
 import PrizeAwardPanel from "@/components/runner/PrizeAwardPanel";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -52,10 +53,14 @@ export default function RegistrationProgress({
     setSending(true);
     try {
       const res = await reportKitNotReceived(reg.id, note.trim() || undefined);
-      onChanged({ kitNotReceivedReportedAtUtc: res.reportedAtUtc, canReportKitNotReceived: false });
+      onChanged({
+        kitNotReceivedReportedAtUtc: res.reportedAtUtc,
+        canReportKitNotReceived: false,
+        kitSupport: { status: "pending", reportedAtUtc: res.reportedAtUtc, note: note.trim() || null, hasResolutionPhoto: false },
+      });
       setOpen(false);
       setNote("");
-      toastSuccess("Đã báo BTC. Nhân sự sẽ liên hệ bạn để xử lý.");
+      toastSuccess("Đã gửi yêu cầu. Bạn vui lòng đến quầy phát kit để được hỗ trợ.");
     } catch (e) {
       toastError(getApiErrorMessage(e, "Không gửi được. Vui lòng thử lại."));
     } finally {
@@ -136,11 +141,6 @@ export default function RegistrationProgress({
           ) : reg.checkedInAtUtc ? (
             <span className="text-muted-foreground">Đã check-in · chờ nhận kit</span>
           ) : null}
-          {reg.kitNotReceivedReportedAtUtc && (reg.raceStatus ?? "not_started") === "not_started" ? (
-            <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
-              <PackageX className="h-3.5 w-3.5" aria-hidden /> Đã báo chưa nhận kit · BTC đang xử lý
-            </span>
-          ) : null}
           {canShowKitNotReceived(reg) ? (
             <button
               type="button"
@@ -154,6 +154,7 @@ export default function RegistrationProgress({
         </div>
       ) : null}
 
+      <KitSupportStatus reg={reg} onChanged={onChanged} />
       {reg.hasKitPhoto ? <KitPhotoButton registrationId={reg.id} /> : null}
       <PrizeAwardPanel reg={reg} onChanged={onChanged} />
 
