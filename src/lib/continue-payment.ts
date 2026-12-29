@@ -66,6 +66,7 @@ export async function startContinuedPayment(
         shirtColor: registration.shirtColor,
         bibName: registration.bibName,
         medicalCodes: registration.medicalCodes,
+        medication: registration.medication ?? undefined,
         healthCertFileName: registration.healthCertFileName,
         healthCertUrl: registration.healthCertUrl,
         liabilityAccepted: registration.liabilityAccepted === true,

@@ -197,6 +197,8 @@ export interface CreateRegistrationDto {
   /** Tên in trên BIB */
   bibName?: string;
   medicalCodes?: string[];
+  /** Thuốc đặc trị đang sử dụng, do VĐV tự khai */
+  medication?: string;
   healthCertFileName?: string;
   healthCertUrl?: string;
   liabilityAccepted: boolean;
@@ -226,6 +228,7 @@ export interface RegistrationDto {
   shirtColor?: string;
   bibName?: string;
   medicalCodes?: string[];
+  medication?: string | null;
   healthCertFileName?: string;
   healthCertUrl?: string;
   liabilityAccepted?: boolean;

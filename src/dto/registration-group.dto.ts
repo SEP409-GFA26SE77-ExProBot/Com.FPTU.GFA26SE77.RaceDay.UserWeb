@@ -21,6 +21,7 @@ export interface GroupMemberInputDto {
   shirtSize?: string;
   shirtColor?: string;
   medicalCodes: string[];
+  medication?: string;
   healthCertFileName?: string;
   healthCertUrl?: string;
 }

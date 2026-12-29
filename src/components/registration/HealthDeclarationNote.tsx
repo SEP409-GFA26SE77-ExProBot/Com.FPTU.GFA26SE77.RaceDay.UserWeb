@@ -1,3 +1,4 @@
+import { ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HealthPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
 
@@ -10,8 +11,9 @@ type Props = {
 /** Cam kết khai báo sức khỏe đúng sự thật, dùng chung cho form cá nhân, form nhóm và nộp lại hồ sơ. */
 export default function HealthDeclarationNote({ isProxy = false, className }: Props) {
   return (
-    <p className={cn("rounded-lg border px-4 py-3", PLEDGE_BOX, className)}>
+    <div className={cn("flex items-start gap-3 rounded-lg border px-4 py-3", PLEDGE_BOX, className)}>
+      <ShieldAlert className="mt-0.5 size-5 shrink-0 text-red-700" aria-hidden />
       <HealthPledge isProxy={isProxy} />
-    </p>
+    </div>
   );
 }

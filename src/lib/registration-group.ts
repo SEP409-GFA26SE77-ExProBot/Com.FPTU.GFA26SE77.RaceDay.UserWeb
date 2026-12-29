@@ -81,6 +81,7 @@ export function toGroupMemberInput(slot: GroupSlot, f: RunnerFormData): GroupMem
     emergencyRelation: f.emergencyRelation || undefined,
     shirtSize: f.shirtSize || undefined,
     medicalCodes: f.medicalCodes,
+    medication: f.medication.trim() || undefined,
     healthCertFileName: f.healthCertFileName || undefined,
     healthCertUrl: f.healthCertUrl || undefined,
   };
