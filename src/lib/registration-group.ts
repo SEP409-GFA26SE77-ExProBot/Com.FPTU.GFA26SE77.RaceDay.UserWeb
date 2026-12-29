@@ -80,6 +80,7 @@ export function toGroupMemberInput(slot: GroupSlot, f: RunnerFormData): GroupMem
     emergencyPhone: f.emergencyPhone.trim(),
     emergencyRelation: f.emergencyRelation || undefined,
     shirtSize: f.shirtSize || undefined,
+    bibName: f.bibName.trim() || undefined,
     medicalCodes: f.medicalCodes,
     medication: f.medication.trim() || undefined,
     healthCertFileName: f.healthCertFileName || undefined,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { userForRequest } from "@/lib/server-auth";
 import { routePermission } from "@/lib/route-permissions";
 import { mapAppRole } from "@/lib/role";
+import { isStaffRole } from "@/lib/staff-account";
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -9,7 +10,9 @@ export async function proxy(request: NextRequest) {
   const authPage = ["/login", "/register"].includes(pathname);
   if (permission === null && !authPage) return NextResponse.next();
   try {
-    const user = await userForRequest(request);
+    const account = await userForRequest(request);
+    // Staff/photographer sessions count as signed out on UserWeb.
+    const user = account && !isStaffRole(account.roleName) ? account : null;
     if (!user && permission !== null) {
       const login = new URL("/login", request.url);
       login.searchParams.set("from", pathname + search);

@@ -5,6 +5,7 @@ import type {
   PrizeAwardStatus,
   PrizeGender,
 } from "@/dto/prize.dto";
+import type { LeaderboardEntryDto } from "@/dto/leaderboard.dto";
 
 /** Giải chỉ xét theo giới tính. */
 export const PRIZE_GENDERS: ReadonlyArray<{ value: PrizeGender; label: string }> = [
@@ -180,6 +181,49 @@ export function groupPrizesForBoard(
       })).filter((g) => g.prizes.length > 0),
     }))
     .filter((d) => d.genders.length > 0);
+}
+
+/** Giới tính lưu ở đăng ký → giới tính của giải. Cùng cách đọc với LeaderboardRanking.NormalizeGender ở BE. */
+export function parsePrizeGender(value: string | null | undefined): PrizeGender | null {
+  switch (value?.trim().toLowerCase()) {
+    case "male":
+    case "nam":
+    case "m":
+      return "male";
+    case "female":
+    case "nữ":
+    case "nu":
+    case "f":
+      return "female";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Giải của từng dòng trên bảng xếp hạng một cự ly (null = không có giải).
+ * Giải xét riêng Nam / Nữ, còn bảng "Tất cả" xếp chung, nên hạng được đếm lại theo giới tính:
+ * bằng giờ thì đồng hạng (1, 2, 2, 4) như BE. rows phải liền mạch từ dòng đầu của bảng.
+ */
+export function prizesForLeaderboard(
+  rows: Array<Pick<LeaderboardEntryDto, "gender" | "totalTime">>,
+  prizes: EventPrizeDto[] | null | undefined,
+  distanceId: string
+): Array<EventPrizeDto | null> {
+  const distancePrizes = (prizes ?? []).filter((p) => p.distanceId === distanceId);
+  const last: Record<PrizeGender, { count: number; rank: number; time: string | null }> = {
+    male: { count: 0, rank: 0, time: null },
+    female: { count: 0, rank: 0, time: null },
+  };
+  return rows.map((row) => {
+    const gender = parsePrizeGender(row.gender);
+    if (!gender) return null;
+    const state = last[gender];
+    state.count += 1;
+    if (state.count === 1 || row.totalTime !== state.time) state.rank = state.count;
+    state.time = row.totalTime;
+    return distancePrizes.find((p) => p.gender === gender && p.rank === state.rank) ?? null;
+  });
 }
 
 /** Tổng tiền thưởng (VNĐ) của một danh sách giải. */
