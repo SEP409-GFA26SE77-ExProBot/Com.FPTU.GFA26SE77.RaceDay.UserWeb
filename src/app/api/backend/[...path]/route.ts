@@ -1,10 +1,18 @@
 import { proxyDiagnostics } from "./diagnostics";
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, LEGACY_COOKIES, backendOrigin, cookieOptions, clearSession, sameOriginMutation, verifiedUser } from "@/lib/server-auth";
+import { STAFF_BLOCKED_CODE, STAFF_BLOCKED_MESSAGE, isStaffRole, isStaffToken } from "@/lib/staff-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ path: string[] }> };
+
+function staffBlocked(status: 401 | 403) {
+  const response = NextResponse.json({ code: STAFF_BLOCKED_CODE, message: STAFF_BLOCKED_MESSAGE }, { status });
+  response.headers.set("Cache-Control", "no-store");
+  clearSession(response);
+  return response;
+}
 
 async function forward(request: NextRequest, context: Context) {
   if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && !sameOriginMutation(request)) {
@@ -26,6 +34,8 @@ async function forward(request: NextRequest, context: Context) {
     if (value) headers.set(name, value);
   }
   const token = request.cookies.get(SESSION_COOKIE)?.value;
+  // Ends sessions opened before staff accounts were blocked here.
+  if (!isLogin && isStaffToken(token)) return staffBlocked(401);
   if (token && !isLogin) headers.set("Authorization", "Bearer " + token);
   const origin = backendOrigin();
   const diagnostics = process.env.NODE_ENV === "development"
@@ -53,9 +63,11 @@ async function forward(request: NextRequest, context: Context) {
       stage = "login-body";
       const result = await upstream.json();
       stage = "login-verification";
-      if (!result.accessToken || !(await verifiedUser(result.accessToken))) {
+      const account = result.accessToken ? await verifiedUser(result.accessToken) : null;
+      if (!account) {
         return finish(NextResponse.json({ message: "Unable to establish authenticated session" }, { status: 401 }));
       }
+      if (isStaffRole(account.roleName)) return finish(staffBlocked(403));
       // The backend has validated this JWT. Only its expiration is read here.
       const payload = JSON.parse(Buffer.from(result.accessToken.split(".")[1], "base64url").toString("utf8"));
       if (!Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()) {
@@ -71,6 +83,13 @@ async function forward(request: NextRequest, context: Context) {
     if (upstream.status >= 300 && upstream.status < 400) {
       stage = "upstream-redirect";
       return finish(NextResponse.json({ message: "Unexpected API redirect" }, { status: 502 }));
+    }
+    // The role may have changed to staff after this token was issued.
+    if (request.method === "GET" && endpoint.toLowerCase() === "/api/v1/iam/me" && upstream.ok) {
+      stage = "profile-body";
+      const profile = await upstream.json();
+      if (isStaffRole(profile?.roleName)) return finish(staffBlocked(401));
+      return finish(NextResponse.json(profile, { headers: { "Cache-Control": "no-store" } }));
     }
     const responseBody = diagnostics && upstream.body && !isPositionAlertStream
       ? diagnostics.observe(upstream.body, upstream.status) : upstream.body;
