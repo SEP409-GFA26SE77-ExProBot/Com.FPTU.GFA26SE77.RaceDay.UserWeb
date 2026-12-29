@@ -26,7 +26,7 @@ import { PAGE_SHELL_FORM } from "@/lib/page-shell";
 import PageLoading from "@/components/ui/PageLoading";
 import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
 import MedicalRefusal from "@/components/registration/MedicalRefusal";
-import { LiabilityPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
+import { Key, LiabilityPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
 import {
   MEDICAL_REFUSED_MESSAGE,
   hasSpecialMedical,
@@ -504,7 +504,15 @@ export default function ResubmitRegistrationPage() {
             <FieldError k="bloodType" />
           </label>
 
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <p id="resubmit-medical-label" className={labelClass}>
+            Tình trạng bệnh lý * (chọn tất cả mục đang mắc). Có bất kỳ bệnh lý nào sẽ{" "}
+            <Key>không được đăng ký</Key>.
+          </p>
+          <div
+            role="group"
+            aria-labelledby="resubmit-medical-label"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+          >
             {MEDICAL_OPTIONS.map((opt) => (
               <label
                 key={opt.code}
@@ -607,7 +615,7 @@ export default function ResubmitRegistrationPage() {
           >
             <input
               type="checkbox"
-              className="mt-0.5 size-5 shrink-0 accent-red-700"
+              className="mt-0.5 size-5 shrink-0 accent-brand"
               checked={form.liabilityAccepted}
               onChange={(e) => setField("liabilityAccepted", e.target.checked)}
             />

@@ -190,6 +190,7 @@ export default function RegistrationReviewModal({
                   label="Bệnh lý"
                   value={formatMedicalLabels(r.medicalCodes)}
                 />
+                <DetailRow label="Thuốc đặc trị" value={r.medication} />
                 <div className="flex items-start justify-between gap-3 text-xs sm:text-sm">
                   <span className="shrink-0 text-muted-foreground">
                     Giấy khám

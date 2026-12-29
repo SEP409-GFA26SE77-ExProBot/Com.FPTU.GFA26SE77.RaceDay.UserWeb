@@ -2,26 +2,16 @@
 
 import { useId } from "react";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
-import HealthDeclarationNote from "@/components/registration/HealthDeclarationNote";
-import MedicalRefusal from "@/components/registration/MedicalRefusal";
+import HealthCommitFields from "@/components/registration/HealthCommitFields";
 import {
   Calendar,
-  HeartPulse,
   IdCard,
   Mail,
   Phone,
   Shirt,
   User,
 } from "lucide-react";
-import { hasSpecialMedical } from "@/lib/registration-medical";
-import {
-  BLOOD_OPTIONS,
-  EMERGENCY_RELATIONS,
-  MEDICAL_OPTIONS,
-  toggleMedicalCode,
-  type RunnerFormData,
-  type RunnerFormErrors,
-} from "@/lib/registration-form";
+import type { RunnerFormData, RunnerFormErrors } from "@/lib/registration-form";
 
 type Props = {
   eventId: string;
@@ -48,7 +38,7 @@ export function DistanceBadge({ label }: { label: string }) {
   );
 }
 
-/** Form gộp 1 người: thông tin cá nhân + sức khoẻ + người liên hệ khẩn cấp. */
+/** Form gộp 1 người: thông tin cá nhân + y tế, liên hệ khẩn cấp và cam kết. */
 export default function RunnerInfoForm({
   eventId,
   index,
@@ -62,7 +52,6 @@ export default function RunnerInfoForm({
   disabled,
   onChange,
 }: Props) {
-  const refused = hasSpecialMedical(value.medicalCodes);
   const uid = useId();
 
   const set = <K extends keyof RunnerFormData>(field: K, v: RunnerFormData[K]) =>
@@ -240,120 +229,20 @@ export default function RunnerInfoForm({
         </div>
       </div>
 
-      {/* Sức khoẻ */}
-      <h3 className="mb-1 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
-        Khai báo sức khỏe
-      </h3>
-      <HealthDeclarationNote isProxy={!isSelf} className="mb-4 mt-2" />
-      <div className="sm:max-w-xs">
-        <label htmlFor={fieldId("bloodType")} className={label}>Nhóm máu *</label>
-        <select
-          {...a11y("bloodType")}
-          className={input("bloodType")}
-          value={value.bloodType}
+      <div className="mt-6 border-t border-border pt-5">
+        <HealthCommitFields
+          idPrefix={uid}
+          value={value}
+          errors={errors}
           disabled={disabled}
-          onChange={(e) => set("bloodType", e.target.value)}
-        >
-          <option value="">Chọn nhóm máu</option>
-          {BLOOD_OPTIONS.map((b) => (
-            <option key={b} value={b}>
-              {b}
-            </option>
-          ))}
-        </select>
-        {err("bloodType")}
-      </div>
-      <p id={`${uid}-medical-label`} className="mt-4 mb-2 text-xs font-medium text-foreground">
-        Tình trạng bệnh lý * (chọn tất cả mục đang mắc). Có bất kỳ bệnh lý nào sẽ không được đăng ký.
-      </p>
-      <div
-        role="group"
-        aria-labelledby={`${uid}-medical-label`}
-        aria-describedby={errors.medicalCodes ? errId("medicalCodes") : undefined}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
-      >
-        {MEDICAL_OPTIONS.map((opt) => {
-          const on = value.medicalCodes.includes(opt.code);
-          return (
-            <label
-              key={opt.code}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm transition-colors ${
-                on ? "border-orange-500/40 bg-orange-500/5" : "border-border hover:bg-muted/40"
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={on}
-                disabled={disabled}
-                onChange={() => set("medicalCodes", toggleMedicalCode(value.medicalCodes, opt.code))}
-                className="h-4 w-4 rounded border-border text-orange-500 focus:ring-orange-500"
-              />
-              {opt.label}
-            </label>
-          );
-        })}
-      </div>
-      {refused ? null : err("medicalCodes")}
-      <MedicalRefusal
-        codes={value.medicalCodes}
-        hint={
-          isSelf
-            ? "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ chọn «Tôi cũng tham gia»."
-            : "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ người này."
-        }
-      />
-
-      {/* Người thân */}
-      <h3 className="mb-3 mt-6 border-t border-border pt-5 text-sm font-bold text-foreground">
-        Liên hệ khẩn cấp
-      </h3>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div>
-          <label htmlFor={fieldId("emergencyName")} className={label}>
-            <HeartPulse className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
-            Tên người liên hệ *
-          </label>
-          <input
-            {...a11y("emergencyName")}
-            className={input("emergencyName")}
-            placeholder="Tên người thân"
-            value={value.emergencyName}
-            disabled={disabled}
-            onChange={(e) => set("emergencyName", e.target.value)}
-          />
-          {err("emergencyName")}
-        </div>
-        <div>
-          <label htmlFor={fieldId("emergencyPhone")} className={label}>Số điện thoại *</label>
-          <input
-            type="tel"
-            {...a11y("emergencyPhone")}
-            className={input("emergencyPhone")}
-            placeholder="0987 654 321"
-            value={value.emergencyPhone}
-            disabled={disabled}
-            onChange={(e) => set("emergencyPhone", e.target.value)}
-          />
-          {err("emergencyPhone")}
-        </div>
-        <div>
-          <label htmlFor={fieldId("emergencyRelation")} className={label}>Mối quan hệ *</label>
-          <select
-            {...a11y("emergencyRelation")}
-            className={input("emergencyRelation")}
-            value={value.emergencyRelation}
-            disabled={disabled}
-            onChange={(e) => set("emergencyRelation", e.target.value)}
-          >
-            <option value="">Chọn</option>
-            {EMERGENCY_RELATIONS.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-          {err("emergencyRelation")}
-        </div>
+          isProxy={!isSelf}
+          refusalHint={
+            isSelf
+              ? "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ chọn «Tôi cũng tham gia»."
+              : "Để đăng ký cho những người còn lại, bấm «Sửa số người» và bỏ người này."
+          }
+          onChange={(field, v) => onChange({ ...value, [field]: v }, field)}
+        />
       </div>
     </section>
   );

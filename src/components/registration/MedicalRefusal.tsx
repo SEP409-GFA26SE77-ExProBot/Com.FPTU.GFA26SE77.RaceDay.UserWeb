@@ -14,13 +14,14 @@ export default function MedicalRefusal({ codes, hint }: Props) {
     // Vùng live luôn có mặt để trình đọc màn hình đọc được khi nội dung xuất hiện.
     <div role="alert">
       {refused ? (
-        <div className="mt-3 flex items-start gap-3 rounded-lg border-2 border-red-600 bg-red-50 px-4 py-3 text-red-800">
-          <OctagonX className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <div className="mt-3 flex items-start gap-3 rounded-lg border border-line bg-wash px-4 py-3 text-ink-soft">
+          <OctagonX className="mt-0.5 size-5 shrink-0 text-red-700" aria-hidden />
           <div className="min-w-0 text-sm leading-relaxed">
             <p className="font-bold text-red-700">Không đủ điều kiện đăng ký</p>
             <p>
-              Đã khai báo: {formatMedicalLabels(codes)}. Vì an toàn, giải không nhận VĐV có bệnh lý
-              hoặc tình trạng sức khỏe này.{hint ? ` ${hint}` : ""}
+              Đã khai báo:{" "}
+              <span className="font-semibold text-ink">{formatMedicalLabels(codes)}</span>. Vì an toàn, giải
+              không nhận VĐV có bệnh lý hoặc tình trạng sức khỏe này.{hint ? ` ${hint}` : ""}
             </p>
           </div>
         </div>

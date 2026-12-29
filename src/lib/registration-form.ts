@@ -40,8 +40,23 @@ export const EMERGENCY_RELATIONS = [
 
 export const BLOOD_OPTIONS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "O", "A", "B", "AB"] as const;
 
+/** Khớp EventRegistration.MedicationMaxLength ở BE. */
+export const MEDICATION_MAX_LENGTH = 200;
+
+/** Phần y tế, liên hệ khẩn cấp và cam kết — dùng chung cho form cá nhân và form nhóm. */
+export interface HealthCommitData {
+  bloodType: string;
+  /** Thuốc đặc trị đang sử dụng; chỉ để ghi nhận, không dùng để từ chối. */
+  medication: string;
+  medicalCodes: string[];
+  emergencyName: string;
+  emergencyPhone: string;
+  emergencyRelation: string;
+  liabilityAccepted: boolean;
+}
+
 /** Thông tin 1 VĐV — gộp cá nhân + sức khoẻ + người thân (đăng ký nhóm). */
-export interface RunnerFormData {
+export interface RunnerFormData extends HealthCommitData {
   fullName: string;
   email: string;
   phone: string;
@@ -50,13 +65,8 @@ export interface RunnerFormData {
   idNumber: string;
   heightCm: string;
   weightKg: string;
-  bloodType: string;
   shirtSize: string;
   bibName: string;
-  emergencyName: string;
-  emergencyPhone: string;
-  emergencyRelation: string;
-  medicalCodes: string[];
   /** Phiếu khám đã upload (URL lưu trong nháp, không giữ File). */
   healthCertFileName: string;
   healthCertUrl: string;
@@ -81,6 +91,8 @@ export function emptyRunnerForm(): RunnerFormData {
     emergencyPhone: "",
     emergencyRelation: "",
     medicalCodes: [],
+    medication: "",
+    liabilityAccepted: false,
     healthCertFileName: "",
     healthCertUrl: "",
   };
@@ -91,6 +103,39 @@ export function toggleMedicalCode(codes: string[], code: string): string[] {
   if (code === "none") return codes.includes("none") ? [] : ["none"];
   const next = codes.filter((c) => c !== "none");
   return next.includes(code) ? next.filter((c) => c !== code) : [...next, code];
+}
+
+/** Validate phần y tế + liên hệ khẩn cấp + cam kết. `phone`: SĐT của chính VĐV. */
+export function validateHealthCommit(
+  data: HealthCommitData,
+  phone: string
+): Partial<Record<keyof HealthCommitData, string>> {
+  const e: Partial<Record<keyof HealthCommitData, string>> = {};
+
+  if (!data.bloodType.trim()) e.bloodType = MSG.bloodTypeRequired;
+  else if (!isValidOptionalBloodType(data.bloodType)) e.bloodType = MSG.bloodType;
+
+  if (!data.medication.trim()) e.medication = "Vui lòng nhập thuốc đang dùng, hoặc ghi «Không có».";
+  else if (data.medication.trim().length > MEDICATION_MAX_LENGTH)
+    e.medication = `Thuốc đặc trị tối đa ${MEDICATION_MAX_LENGTH} ký tự.`;
+
+  if (data.medicalCodes.length === 0)
+    e.medicalCodes = "Chọn ít nhất một mục (hoặc «Bình thường, không mắc bệnh lý»).";
+  else if (hasSpecialMedical(data.medicalCodes)) e.medicalCodes = MEDICAL_REFUSED_MESSAGE;
+
+  if (!data.emergencyName.trim()) e.emergencyName = "Vui lòng nhập người liên hệ khẩn cấp";
+  else if (data.emergencyName.trim().length > 100)
+    e.emergencyName = "Tên liên hệ khẩn cấp tối đa 100 ký tự.";
+
+  if (!data.emergencyPhone.trim()) e.emergencyPhone = "Vui lòng nhập SĐT khẩn cấp";
+  else if (!isValidOptionalVietnamPhone(data.emergencyPhone)) e.emergencyPhone = MSG.phone;
+  else if (phonesMatch(data.emergencyPhone, phone)) e.emergencyPhone = MSG.emergencyPhoneSame;
+
+  if (!data.emergencyRelation.trim()) e.emergencyRelation = MSG.emergencyRelation;
+
+  if (!data.liabilityAccepted) e.liabilityAccepted = MSG.liability;
+
+  return e;
 }
 
 /** Validate toàn bộ form 1 người (form gộp). Trả map lỗi rỗng khi hợp lệ. */
@@ -120,24 +165,7 @@ export function validateRunnerForm(data: RunnerFormData): RunnerFormErrors {
   if (!isValidOptionalHeightCm(data.heightCm)) e.heightCm = MSG.height;
   if (!isValidOptionalWeightKg(data.weightKg)) e.weightKg = MSG.weight;
 
-  if (!data.bloodType.trim()) e.bloodType = MSG.bloodTypeRequired;
-  else if (!isValidOptionalBloodType(data.bloodType)) e.bloodType = MSG.bloodType;
-
-  if (data.medicalCodes.length === 0)
-    e.medicalCodes = "Chọn ít nhất một mục bệnh lý (hoặc «Không mắc…»).";
-  else if (hasSpecialMedical(data.medicalCodes)) e.medicalCodes = MEDICAL_REFUSED_MESSAGE;
-
-  if (!data.emergencyName.trim()) e.emergencyName = "Vui lòng nhập người liên hệ khẩn cấp";
-  else if (data.emergencyName.trim().length > 100)
-    e.emergencyName = "Tên liên hệ khẩn cấp tối đa 100 ký tự.";
-
-  if (!data.emergencyPhone.trim()) e.emergencyPhone = "Vui lòng nhập SĐT khẩn cấp";
-  else if (!isValidOptionalVietnamPhone(data.emergencyPhone)) e.emergencyPhone = MSG.phone;
-  else if (phonesMatch(data.emergencyPhone, data.phone)) e.emergencyPhone = MSG.emergencyPhoneSame;
-
-  if (!data.emergencyRelation.trim()) e.emergencyRelation = MSG.emergencyRelation;
-
-  return e;
+  return { ...e, ...validateHealthCommit(data, data.phone) };
 }
 
 /** CCCD so trùng: bỏ khoảng trắng / dấu chấm / gạch nối, viết hoa (khớp BE RunnerIdNumber). */

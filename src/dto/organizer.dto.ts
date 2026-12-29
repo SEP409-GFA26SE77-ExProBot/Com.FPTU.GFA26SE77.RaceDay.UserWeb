@@ -30,6 +30,7 @@ export interface ApiRegistration {
   /** Tên in trên BIB (khác số BIB) */
   bibName?: string | null;
   medicalCodes?: string[] | unknown | null;
+  medication?: string | null;
   healthCertFileName?: string | null;
   healthCertUrl?: string | null;
   liabilityAccepted?: boolean | null;
