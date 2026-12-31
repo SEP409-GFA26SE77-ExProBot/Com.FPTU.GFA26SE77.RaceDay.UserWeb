@@ -163,7 +163,7 @@ export default function ProfilePage() {
         <div className="grid sm:grid-cols-2 gap-3 text-sm">
           <div className="rounded-xl bg-muted/40 p-3">
             <p className="text-xs uppercase text-muted-foreground font-semibold">
-              CCCD / CMND / Hộ chiếu
+              CCCD / Hộ chiếu
             </p>
             <p className="font-medium [overflow-wrap:anywhere]">{me?.idNumber || "—"}</p>
           </div>

@@ -60,7 +60,7 @@ export function getStatusLabel(status: string): string {
     case "sold-out":
       return "Hết slot";
     case "in-progress":
-      return "Đang diễn ra";
+      return "Đang chạy";
     default:
       return status;
   }
@@ -80,8 +80,9 @@ export function getOrganizerStatusLabel(status: string): string {
     case "approved":
     case "published":
     case "registration-open":
-    case "closed":
       return "Đã duyệt";
+    case "closed":
+      return "Đã đóng đăng ký";
     case "completed":
       return "Đã kết thúc";
     case "cancelled":
@@ -89,7 +90,7 @@ export function getOrganizerStatusLabel(status: string): string {
     case "rejected":
       return "Đã từ chối";
     case "in-progress":
-      return "Đã bắt đầu";
+      return "Đang chạy";
     default:
       return getStatusLabel(status);
   }

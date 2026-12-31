@@ -65,6 +65,24 @@ test("certificate and finished filter accept only valid finishes, including lega
   assert.equal(format.getRegistrationStatusLabel("finished"), "Đã hoàn thành");
 });
 
+test("organizer filter keeps DNS/DNF/DQ out of approved and finished", () => {
+  const rows = [
+    { id: "pending", status: "pending_approval" },
+    { id: "approved", status: "confirmed", raceStatus: "not_started" },
+    { id: "running", status: "confirmed", raceStatus: "running" },
+    { id: "done", status: "finished", raceStatus: "finished" },
+    { id: "dns", status: "confirmed", raceStatus: "dns" },
+    { id: "dnf", status: "confirmed", raceStatus: "dnf" },
+    { id: "dq-after-finish", status: "finished", raceStatus: "dq" },
+  ];
+  const ids = filter => rows.filter(x => raceStatus.matchesRegistrationFilter(x, filter)).map(x => x.id);
+  assert.deepEqual(ids("pending_approval"), ["pending"]);
+  assert.deepEqual(ids("confirmed"), ["approved", "running"]);
+  assert.deepEqual(ids("finished"), ["done"]);
+  assert.deepEqual(ids("stopped"), ["dns", "dnf", "dq-after-finish"]);
+  assert.equal(ids("all").length, rows.length);
+});
+
 test("registration API preserves raceStatus separately from status", async () => {
   const row = { id: "reg1", status: "finished", raceStatus: "dq", distanceLabel: "10K" };
   const service = load("src/api/events.ts", {

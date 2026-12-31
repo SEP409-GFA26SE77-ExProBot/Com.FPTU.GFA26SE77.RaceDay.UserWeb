@@ -91,6 +91,8 @@ export default function OrganizerSetupMap() {
     undo,
     canUndo,
     snapping,
+    saving,
+    locked,
     applyCourse,
     startEndPhase,
     eventLocation,
@@ -135,7 +137,8 @@ export default function OrganizerSetupMap() {
   const canApply =
     draft.polyline.length >= 2 &&
     draft.checkpoints.length >= 2 &&
-    !snapping;
+    !snapping &&
+    !saving;
 
   const onConfirmApply = () => {
     applyCourse();
@@ -187,7 +190,7 @@ export default function OrganizerSetupMap() {
                 <span
                   className={`h-2 w-2 shrink-0 rounded-full ${checkpointDotClass(cp.type)}`}
                 />
-                {isMidEditable(cp.type) ? (
+                {!locked && isMidEditable(cp.type) ? (
                   <input
                     value={cp.name}
                     disabled={snapping}
@@ -202,7 +205,7 @@ export default function OrganizerSetupMap() {
                 <span className="shrink-0 tabular-nums text-muted-foreground">
                   {cp.km}k
                 </span>
-                {isMidEditable(cp.type) ? (
+                {!locked && isMidEditable(cp.type) ? (
                   <button
                     type="button"
                     onClick={() => removeMidCheckpoint(cp.km)}
@@ -223,14 +226,20 @@ export default function OrganizerSetupMap() {
           </ul>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setConfirmOpen(true)}
-          disabled={!canApply}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-40"
-        >
-          <Check className="h-4 w-4" /> Áp dụng
-        </button>
+        {locked ? (
+          <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+            Chỉ có thể chỉnh sửa khi giải ở trạng thái nháp hoặc bị từ chối.
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setConfirmOpen(true)}
+            disabled={!canApply}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-3 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+          >
+            <Check className="h-4 w-4" /> Áp dụng
+          </button>
+        )}
       </aside>
 
       <main
@@ -247,7 +256,7 @@ export default function OrganizerSetupMap() {
           onMoveWaypoint={(i, p) => void moveWaypoint(i, p)}
           onRemoveVia={(i) => void removeViaAt(i)}
         />
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-[1000]">
+        <div hidden={locked} className="pointer-events-none absolute left-3 right-3 top-3 z-[1000]">
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-card/95 p-1.5 shadow-md backdrop-blur-sm">
             {TOOLS.map((t) => {
               const Icon = t.icon;

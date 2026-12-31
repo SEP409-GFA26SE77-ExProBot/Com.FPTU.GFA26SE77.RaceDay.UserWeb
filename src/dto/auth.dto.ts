@@ -95,6 +95,18 @@ export const ChangePasswordSchema = z.object({
 
 export type ChangePasswordDto = z.infer<typeof ChangePasswordSchema>;
 
+/** Giấy tờ RaceDay nhận: CCCD / thẻ Căn cước hoặc hộ chiếu. */
+export type IdentityDocumentType = "cccd" | "passport";
+
+/** Mục hồ sơ phải có trước khi đăng ký giải; tên khớp ProfileFields của BE. */
+export type ProfileField =
+  | "fullName"
+  | "phone"
+  | "dateOfBirth"
+  | "gender"
+  | "idNumber"
+  | "identityPhoto";
+
 /** GET / PUT api/v1/iam/me */
 export interface MyProfileDto {
   roleId: string;
@@ -114,8 +126,36 @@ export interface MyProfileDto {
   emailVerified?: boolean;
   /** URL ảnh đại diện (R2 / uploads/avatars) */
   avatarUrl?: string | null;
-  /** CCCD/CMND hoặc hộ chiếu */
+  /** Số CCCD hoặc hộ chiếu */
   idNumber?: string | null;
+  /** Đã tải ảnh giấy tờ tùy thân; ảnh chỉ xem được qua API, không có URL */
+  hasIdentityPhoto?: boolean;
+  identityPhotoUploadedAt?: string | null;
+  identityDocumentType?: IdentityDocumentType | null;
+  /** Ảnh là giấy tờ của người giám hộ (VĐV dưới 14 tuổi) */
+  isGuardianDocument?: boolean;
+  /** Mục còn thiếu để đăng ký giải; rỗng khi hồ sơ đã đủ */
+  missingProfileFields?: ProfileField[] | null;
+}
+
+/** Bốn trường đọc được từ mã QR trên CCCD. */
+export interface IdentityCardFields {
+  idNumber?: string | null;
+  fullName?: string | null;
+  /** yyyy-MM-dd */
+  dateOfBirth?: string | null;
+  /** 1 Male | 2 Female */
+  gender?: number | null;
+}
+
+/** POST api/v1/iam/me/identity-photo */
+export interface IdentityPhotoUploadDto {
+  documentType: IdentityDocumentType;
+  isGuardianDocument: boolean;
+  uploadedAt: string;
+  /** false: CCCD không đọc được QR; null: loại giấy tờ không đọc QR. Cả hai đều không báo gì cho VĐV. */
+  qrDetected: boolean | null;
+  fields: IdentityCardFields | null;
 }
 
 /** Body PUT api/v1/iam/me */
@@ -126,7 +166,7 @@ export interface UpdateMyProfileDto {
   /** 0 Unknown | 1 Male | 2 Female */
   gender?: number;
   avatarUrl?: string | null;
-  /** CCCD/CMND or passport; empty string clears the saved value. */
+  /** Citizen ID card or passport number; empty string clears the saved value. */
   idNumber?: string | null;
 }
 

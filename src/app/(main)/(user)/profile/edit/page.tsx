@@ -1,9 +1,11 @@
 "use client";
 import { getAuthUser } from "@/stores/auth-store";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlertCircle,
   ArrowLeft,
   Camera,
   CheckCircle2,
@@ -23,17 +25,22 @@ import {
   genderToApiNumber,
   genderToFormValue,
   profileDobToDateInput,
+  type IdentityPhotoUploadDto,
   type MyProfileDto,
 } from "@/dto/auth.dto";
 import { getApiErrorMessage } from "@/lib/error";
+import { isValidDateOfBirth, isValidOptionalVietnamPhone, MSG } from "@/lib/input-rules";
 import {
-  isValidDateOfBirth,
-  isValidOptionalIdNumber,
-  isValidOptionalVietnamPhone,
-  MSG,
-} from "@/lib/input-rules";
+  applyCardFields,
+  identityNumberProblem,
+  type IdentityFormField,
+} from "@/lib/identity-photo";
+import { internalPath, missingProfileLabels } from "@/lib/profile-completeness";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { PAGE_SHELL } from "@/lib/page-shell";
+import { toastSuccess } from "@/lib/toast";
+import { useAuthStore } from "@/stores/auth-store";
+import IdentityPhotoField from "@/components/runner/IdentityPhotoField";
 import PageLoading from "@/components/ui/PageLoading";
 
 type ProfileForm = {
@@ -45,7 +52,10 @@ type ProfileForm = {
   dateOfBirth: string;
 };
 
-export default function ProfileEditPage() {
+function ProfileEditContent() {
+  const router = useRouter();
+  /** Trang đã chặn vì hồ sơ chưa đủ (đăng ký giải, vé): lưu đủ thì quay lại đúng chỗ. */
+  const returnTo = internalPath(useSearchParams().get("from"));
   const fileRef = useRef<HTMLInputElement>(null);
   const [ready, setReady] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -67,6 +77,15 @@ export default function ProfileEditPage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileApiError, setProfileApiError] = useState<string | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState<string | null>(null);
+  /** Ô vừa bị sửa theo CCCD, để VĐV kiểm tra lại trước khi lưu. */
+  const [corrected, setCorrected] = useState<IdentityFormField[]>([]);
+  /** Ảnh tải xong thì điền vào nội dung form lúc đó, không phải lúc bắt đầu tải. */
+  const latestForm = useRef(form);
+  useEffect(() => {
+    latestForm.current = form;
+  }, [form]);
   /** File staged — chỉ upload khi bấm Lưu hồ sơ */
   const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
   const [pendingAvatarPreview, setPendingAvatarPreview] = useState<
@@ -122,6 +141,51 @@ export default function ProfileEditPage() {
     };
   }, []);
 
+  const idNumberProblem = identityNumberProblem(
+    form.idNumber,
+    profile?.hasIdentityPhoto ? profile.identityDocumentType : null
+  );
+  /** Số đã lưu từ trước mà không đổi thì không chặn lưu các ô khác, chỉ nhắc dưới ô. */
+  const idNumberChanged =
+    form.idNumber.trim().toUpperCase() !== (profile?.idNumber ?? "").trim().toUpperCase();
+
+  const setIdentityField = (field: IdentityFormField, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setCorrected((current) => current.filter((name) => name !== field));
+  };
+
+  const handlePhotoUploaded = (result: IdentityPhotoUploadDto) => {
+    const saved = {
+      hasIdentityPhoto: true,
+      identityPhotoUploadedAt: result.uploadedAt,
+      identityDocumentType: result.documentType,
+      isGuardianDocument: result.isGuardianDocument,
+    };
+    const next = profile && {
+      ...profile,
+      ...saved,
+      missingProfileFields: profile.missingProfileFields?.filter((field) => field !== "identityPhoto"),
+    };
+    if (next) {
+      setProfile(next);
+      useAuthStore.getState().setUser(next);
+    }
+    const filled = result.fields ? applyCardFields(latestForm.current, result.fields) : null;
+    if (filled && Object.keys(filled.values).length > 0) {
+      setForm((current) => ({ ...current, ...filled.values }));
+      setCorrected(filled.corrected);
+      setProfileErrors({});
+      setPhotoNotice("Đã lưu ảnh và điền thông tin theo CCCD. Kiểm tra lại rồi bấm «Lưu hồ sơ».");
+    } else {
+      setPhotoNotice(
+        next?.missingProfileFields?.length
+          ? "Đã lưu ảnh. Nhập đủ thông tin bên dưới rồi bấm «Lưu hồ sơ»."
+          : "Đã lưu ảnh."
+      );
+    }
+    setProfileSaved(false);
+  };
+
   const validateProfile = () => {
     const e: Record<string, string> = {};
     if (!form.fullName.trim()) e.fullName = "Vui lòng nhập họ tên";
@@ -129,8 +193,7 @@ export default function ProfileEditPage() {
       e.fullName = "Họ tên tối đa 100 ký tự.";
     if (form.phone.trim() && !isValidOptionalVietnamPhone(form.phone))
       e.phone = MSG.phone;
-    if (!isValidOptionalIdNumber(form.idNumber))
-      e.idNumber = "Nhập CCCD/CMND gồm 9 hoặc 12 chữ số, hoặc hộ chiếu gồm 6–12 ký tự bắt đầu bằng chữ.";
+    if (idNumberProblem && idNumberChanged) e.idNumber = idNumberProblem;
     if (form.dateOfBirth && !isValidDateOfBirth(form.dateOfBirth))
       e.dateOfBirth = MSG.dateOfBirth;
     setProfileErrors(e);
@@ -155,7 +218,7 @@ export default function ProfileEditPage() {
 
   const handleSaveProfile = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!validateProfile()) return;
+    if (photoBusy || !validateProfile()) return;
     setSavingProfile(true);
     setProfileApiError(null);
     setProfileSaved(false);
@@ -176,6 +239,13 @@ export default function ProfileEditPage() {
       setProfile(updated);
       setForm((current) => ({ ...current, idNumber: updated.idNumber || "" }));
       updateAuthAvatar(updated.avatarUrl);
+      setCorrected([]);
+      setPhotoNotice(null);
+      if (returnTo && !updated.missingProfileFields?.length) {
+        toastSuccess("Đã lưu hồ sơ.");
+        router.push(returnTo);
+        return;
+      }
       setProfileSaved(true);
     } catch (err) {
       setProfileApiError(
@@ -251,7 +321,9 @@ export default function ProfileEditPage() {
         <LogIn className="h-10 w-10 text-orange-500" />
         <h1 className="text-xl font-bold">Cần đăng nhập</h1>
         <Link
-          href="/login?from=/profile/edit"
+          href={`/login?from=${encodeURIComponent(
+            returnTo ? `/profile/edit?from=${encodeURIComponent(returnTo)}` : "/profile/edit"
+          )}`}
           className="rounded-full bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white"
         >
           Đăng nhập
@@ -272,15 +344,24 @@ export default function ProfileEditPage() {
   const avatarSrc =
     pendingAvatarPreview ||
     (profile?.avatarUrl ? mediaDisplayUrl(profile.avatarUrl) : null);
+  const missing = missingProfileLabels(profile?.missingProfileFields);
+  const correctedNote = (field: IdentityFormField) =>
+    corrected.includes(field) ? (
+      <p id={`profile-${field}-corrected`} className="mt-1 text-xs font-medium text-emerald-700">
+        Đã sửa theo CCCD
+      </p>
+    ) : null;
+  const describedBy = (field: IdentityFormField) =>
+    corrected.includes(field) ? `profile-${field}-corrected` : undefined;
 
   return (
     <div className={`${PAGE_SHELL} max-w-5xl py-7 space-y-6`}>
       <Link
-        href="/profile"
+        href={returnTo ?? "/profile"}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        Về hồ sơ
+        {returnTo ? "Quay lại trang trước" : "Về hồ sơ"}
       </Link>
 
       <div>
@@ -299,6 +380,19 @@ export default function ProfileEditPage() {
       {loadError ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {loadError}
+        </div>
+      ) : null}
+
+      {missing.length > 0 ? (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <p>
+            <strong className="block font-semibold">Hồ sơ chưa đủ để đăng ký giải</strong>
+            Còn thiếu: {missing.map((label) => label.charAt(0).toLowerCase() + label.slice(1)).join(", ")}.
+          </p>
         </div>
       ) : null}
 
@@ -355,6 +449,16 @@ export default function ProfileEditPage() {
         </section>
 
         <div className="space-y-6 min-w-0">
+          {profile ? (
+            <IdentityPhotoField
+              profile={profile}
+              dateOfBirth={form.dateOfBirth}
+              disabled={savingProfile}
+              onBusyChange={setPhotoBusy}
+              onUploaded={handlePhotoUploaded}
+            />
+          ) : null}
+
           <form
             onSubmit={handleSaveProfile}
             className="rounded-2xl border border-border/60 bg-card p-5 sm:p-6 space-y-4 shadow-sm"
@@ -376,20 +480,30 @@ export default function ProfileEditPage() {
                 Đã lưu hồ sơ cá nhân.
               </div>
             ) : null}
+            {photoNotice ? (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 flex items-start gap-2"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                {photoNotice}
+              </div>
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="profile-full-name" className="block text-xs font-semibold mb-1.5">
                   Họ và tên *
                 </label>
                 <input
+                  id="profile-full-name"
                   value={form.fullName}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, fullName: e.target.value }))
-                  }
+                  onChange={(e) => setIdentityField("fullName", e.target.value)}
                   className={inputClass("fullName")}
                   disabled={savingProfile}
+                  aria-describedby={describedBy("fullName")}
                 />
+                {correctedNote("fullName")}
                 {profileErrors.fullName ? (
                   <p className="mt-1 text-xs text-red-500">
                     {profileErrors.fullName}
@@ -429,60 +543,71 @@ export default function ProfileEditPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="profile-gender" className="block text-xs font-semibold mb-1.5">
                   Giới tính
                 </label>
                 <select
+                  id="profile-gender"
                   value={form.gender}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, gender: e.target.value }))
-                  }
+                  onChange={(e) => setIdentityField("gender", e.target.value)}
                   className={inputClass("gender")}
                   disabled={savingProfile}
+                  aria-describedby={describedBy("gender")}
                 >
                   <option value="">Chưa chọn</option>
                   <option value="Male">Nam</option>
                   <option value="Female">Nữ</option>
                   <option value="Other">Khác</option>
                 </select>
+                {correctedNote("gender")}
               </div>
 
               <div className="sm:col-span-2">
                 <label htmlFor="profile-identity-number" className="block text-xs font-semibold mb-1.5">
-                  Identity number (CCCD/CMND/Hộ chiếu)
+                  Số CCCD hoặc hộ chiếu
                 </label>
                 <input
                   id="profile-identity-number"
                   type="text"
                   value={form.idNumber}
-                  onChange={(e) => setForm((current) => ({ ...current, idNumber: e.target.value }))}
+                  onChange={(e) => setIdentityField("idNumber", e.target.value)}
                   className={inputClass("idNumber")}
                   disabled={savingProfile}
                   maxLength={30}
                   autoCapitalize="characters"
                   spellCheck={false}
                   aria-invalid={Boolean(profileErrors.idNumber)}
-                  aria-describedby={profileErrors.idNumber ? "profile-identity-number-error" : undefined}
-                  placeholder="Số CCCD/CMND hoặc hộ chiếu"
+                  aria-describedby={
+                    profileErrors.idNumber
+                      ? "profile-identity-number-error"
+                      : idNumberProblem && !idNumberChanged
+                        ? "profile-identity-number-note"
+                        : describedBy("idNumber")
+                  }
+                  placeholder="Số CCCD hoặc hộ chiếu"
                 />
-                {profileErrors.idNumber && (
+                {profileErrors.idNumber ? (
                   <p id="profile-identity-number-error" className="mt-1 text-xs text-red-500">{profileErrors.idNumber}</p>
-                )}
+                ) : idNumberProblem && !idNumberChanged ? (
+                  <p id="profile-identity-number-note" className="mt-1 text-xs text-amber-800">{idNumberProblem}</p>
+                ) : null}
+                {correctedNote("idNumber")}
               </div>
 
               <div className="sm:col-span-2 sm:max-w-xs">
-                <label className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="profile-date-of-birth" className="block text-xs font-semibold mb-1.5">
                   Ngày sinh
                 </label>
                 <input
+                  id="profile-date-of-birth"
                   type="date"
                   value={form.dateOfBirth}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, dateOfBirth: e.target.value }))
-                  }
+                  onChange={(e) => setIdentityField("dateOfBirth", e.target.value)}
                   className={inputClass("dateOfBirth")}
                   disabled={savingProfile}
+                  aria-describedby={describedBy("dateOfBirth")}
                 />
+                {correctedNote("dateOfBirth")}
                 {profileErrors.dateOfBirth ? (
                   <p className="mt-1 text-xs text-red-500">
                     {profileErrors.dateOfBirth}
@@ -493,7 +618,7 @@ export default function ProfileEditPage() {
 
             <button
               type="submit"
-              disabled={savingProfile}
+              disabled={savingProfile || photoBusy}
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-6 py-2.5 text-sm font-bold text-white disabled:opacity-50"
             >
               {savingProfile ? (
@@ -588,5 +713,21 @@ export default function ProfileEditPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ProfileEditPage() {
+  return (
+    <Suspense
+      fallback={
+        <PageLoading
+          title="Đang tải hồ sơ…"
+          description="Lấy thông tin cá nhân từ máy chủ."
+          icon={User}
+        />
+      }
+    >
+      <ProfileEditContent />
+    </Suspense>
   );
 }

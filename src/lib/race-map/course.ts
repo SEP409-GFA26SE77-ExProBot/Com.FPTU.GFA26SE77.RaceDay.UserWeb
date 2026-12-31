@@ -172,6 +172,23 @@ export function normalizeCpDrafts(defs: CheckpointDraft[], distanceKm: number): 
   ];
 }
 
+/** Độ dài lộ trình được lệch tối đa ±200m so với cự ly cấu hình */
+export const ROUTE_LENGTH_TOLERANCE_KM = 0.2;
+
+/** Phần còn thiếu của bản đồ một cự ly, null = đã xong. Khớp BE SubmitRaceEventCommandHandler. */
+export function courseGapText(
+  course: Pick<CourseConfig, "polyline" | "distanceKm"> | null,
+  targetKm: number
+): string | null {
+  if (!course || (course.polyline?.length ?? 0) < 2 || !(course.distanceKm > 0)) {
+    return "chưa có lộ trình";
+  }
+  const offKm = Math.round(Math.abs(course.distanceKm - targetKm) * 1000) / 1000;
+  return offKm > ROUTE_LENGTH_TOLERANCE_KM
+    ? `lộ trình dài ${course.distanceKm.toFixed(2)} km, lệch quá 200 m so với cự ly ${targetKm} km`
+    : null;
+}
+
 export function courseLengthLabel(course: CourseConfig): string {
   const geo = polylineLengthKm(course.polyline);
   return `${course.distanceKm}km (polyline ${geo.toFixed(2)}km)`;

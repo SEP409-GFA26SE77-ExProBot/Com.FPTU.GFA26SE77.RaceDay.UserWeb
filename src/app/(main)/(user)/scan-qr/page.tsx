@@ -18,6 +18,7 @@ import {
   checkInRegistration,
   previewCheckIn,
   confirmKitCollected,
+  getIdentityPhoto,
   CheckInError,
   KIT_OUTSIDE_WINDOW,
   listEventCheckIns,
@@ -43,15 +44,23 @@ import {
   removePending,
 } from "@/lib/check-in-offline";
 import { getApiErrorMessage } from "@/lib/error";
+import { birthAndGender, identityCheck, type IdentityCheck } from "@/lib/identity-check";
 import { toastError } from "@/lib/toast";
 import { formatDateTime } from "@/lib/format";
 import { PAGE_SHELL } from "@/lib/page-shell";
 import { extractBibFromQrPayload } from "@/lib/registration-qr";
 import { usePositionAlerts } from "@/hooks/usePositionAlerts";
 import KitPhotoDialog from "@/components/organizer/KitPhotoDialog";
+import IdentityPhotoButton from "@/components/runner/IdentityPhotoButton";
 
 /** Cùng một QR còn trong khung hình thì chỉ xử lý một lần. */
 const SAME_QR_MS = 4000;
+
+const IDENTITY_TONE: Record<IdentityCheck["tone"], string> = {
+  match: "bg-emerald-50 text-emerald-900",
+  warning: "bg-amber-50 text-amber-950",
+  look: "bg-sky-50 text-sky-950",
+};
 
 type ActiveContext = {
   eventId: string;
@@ -103,6 +112,19 @@ export default function ScanQrPage() {
   const [outsideMessage, setOutsideMessage] = useState("");
   const [kitTarget, setKitTarget] = useState<CheckInListItem | null>(null);
   const [kitBusy, setKitBusy] = useState(false);
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Trên điện thoại khung đối chiếu nằm dưới camera: cuộn tới để thấy nút xác nhận.
+  useEffect(() => {
+    if (preview) panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [preview]);
+
+  /** Vé vừa xử lý có thể còn trong khung hình khi camera chạy lại: không mở lại khung đối chiếu của vé đó. */
+  const closePreview = useCallback(() => {
+    lastScanRef.current.at = Date.now();
+    setPreview(null);
+    setOutsideMessage("");
+  }, []);
 
   const eventId = ctx?.eventId ?? "";
   usePositionAlerts(eventId);
@@ -259,10 +281,8 @@ export default function ScanQrPage() {
       cooldownRef.current = true;
       requestBusyRef.current = true;
       setBusy(true);
-      // Quét QR vé có chữ ký thì check-in luôn; nhập BIB vẫn phải đối chiếu rồi bấm xác nhận.
-      const direct = !verified && !!payload.qrPayload;
-      let runner = preview?.data;
       try {
+        // Quét QR hay nhập BIB đều chỉ mở khung đối chiếu; bấm «Xác nhận check-in» mới ghi.
         if (!verified) {
           const request = { eventId, ...payload };
           let data: CheckInPreview;
@@ -273,13 +293,10 @@ export default function ScanQrPage() {
             data = previewOfflineCheckIn(request);
             setOnline(false);
           }
-          runner = data;
           setLast(null);
           setOutsideMessage("");
-          if (!direct || data.canConfirmPresence === false) {
-            setPreview({ data, request });
-            return;
-          }
+          setPreview({ data, request });
+          return;
         }
         if (!navigator.onLine) {
           const result = offlineCheckIn({
@@ -288,7 +305,7 @@ export default function ScanQrPage() {
             qrPayload: payload.qrPayload,
           });
           setLast(result);
-          setPreview(null);
+          closePreview();
           if (payload.bib) setManualBib("");
           applyList(eventId, readCachedCheckInList(eventId));
           return;
@@ -300,15 +317,14 @@ export default function ScanQrPage() {
             bib: payload.bib,
             qrPayload: payload.qrPayload,
           });
-          setLast({ ...result, idNumber: runner?.idNumber });
-          setPreview(null);
-          setOutsideMessage("");
+          setLast({ ...result, idNumber: preview?.data.idNumber });
+          closePreview();
           for (const pending of readQueue(eventId).filter((item) => item.registrationId === result.registrationId))
             removePending(eventId, pending.id);
           if (payload.bib) setManualBib("");
           await loadList(eventId);
         } catch (e) {
-          if (verified && e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW) {
+          if (e instanceof CheckInError && e.code === KIT_OUTSIDE_WINDOW) {
             setOutsideMessage(e.message);
             return;
           }
@@ -319,7 +335,7 @@ export default function ScanQrPage() {
               qrPayload: payload.qrPayload,
             });
             setLast(result);
-            setPreview(null);
+            closePreview();
             if (payload.bib) setManualBib("");
             applyList(eventId, readCachedCheckInList(eventId));
             setOnline(false);
@@ -342,7 +358,7 @@ export default function ScanQrPage() {
         }, 1600);
       }
     },
-    [eventId, busy, kitBusy, kitTarget, preview, loadList, applyList]
+    [eventId, busy, kitBusy, kitTarget, preview, loadList, applyList, closePreview]
   );
 
   const confirmKit = async (photo: Blob) => {
@@ -405,6 +421,12 @@ export default function ScanQrPage() {
   }, [list, listFilter]);
 
   const checkedCount = list.filter((x) => x.checkedIn).length;
+  /** Vé chưa có người nhận thì chưa check-in được, không cần đối chiếu giấy tờ. */
+  const identity =
+    preview && preview.data.canConfirmPresence !== false ? identityCheck(preview.data) : null;
+  const birth = preview ? birthAndGender(preview.data.dateOfBirth, preview.data.gender) : "";
+  const canConfirm =
+    preview && !preview.data.checkedIn && preview.data.canConfirmPresence !== false;
 
   return (
     <div className={`${PAGE_SHELL} max-w-5xl space-y-5 py-7`}>
@@ -558,27 +580,55 @@ export default function ScanQrPage() {
           ) : null}
 
           {preview ? (
-            <div className="space-y-3 rounded-xl border border-border p-4">
-              <p className="font-bold">BIB {preview.data.bibNumber} · {preview.data.fullName}</p>
-              <p className="text-sm text-muted-foreground">{preview.data.distanceLabel}</p>
-              {preview.data.idNumber ? <p className="text-sm">CCCD / hộ chiếu {preview.data.idNumber}</p> : null}
-              <p className="text-sm">{preview.data.checkedIn ? "Đã check-in trước đó" : "Đối chiếu thông tin và VĐV trước khi xác nhận check-in."}</p>
+            <section ref={panelRef} aria-labelledby="check-in-panel-title" className="space-y-3 rounded-xl border border-border p-4">
+              <h2 id="check-in-panel-title" className="text-xs font-semibold text-muted-foreground">Xác minh thông tin VĐV</h2>
+              <div>
+                <p className="break-words text-lg font-extrabold">{preview.data.fullName}</p>
+                <p className="text-sm text-muted-foreground">
+                  BIB {preview.data.bibNumber}{preview.data.distanceLabel ? ` · ${preview.data.distanceLabel}` : ""}
+                </p>
+              </div>
+              {birth || preview.data.idNumber ? (
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                  {birth ? <><dt className="text-muted-foreground">Ngày sinh</dt><dd className="font-semibold">{birth}</dd></> : null}
+                  {preview.data.idNumber ? <><dt className="text-muted-foreground">CCCD / hộ chiếu</dt><dd className="break-all font-semibold">{preview.data.idNumber}</dd></> : null}
+                </dl>
+              ) : null}
+              {preview.data.checkedIn ? <p className="text-sm font-semibold">Đã check-in trước đó</p> : null}
               {preview.data.canConfirmPresence === false ? <p className="text-sm text-amber-700">VĐV cần nhận vé hợp lệ trước khi check-in.</p> : null}
+              {identity ? (
+                <p role="status" className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${IDENTITY_TONE[identity.tone]}`}>
+                  {identity.tone === "match"
+                    ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+                  {identity.text}
+                </p>
+              ) : null}
+              {identity?.photoLabel ? (
+                <IdentityPhotoButton
+                  key={preview.data.registrationId}
+                  label={identity.photoLabel}
+                  title={`${identity.photoLabel.replace("Xem ảnh", "Ảnh")} của ${preview.data.fullName}`}
+                  description={[birth, preview.data.idNumber].filter(Boolean).join(" · ")}
+                  load={(signal) => getIdentityPhoto(preview.data.registrationId, signal)}
+                  className="w-full"
+                />
+              ) : null}
               {outsideMessage ? <p role="alert" className="text-sm text-red-800">{outsideMessage}</p> : null}
               <div className="flex flex-wrap gap-2">
-                {!preview.data.checkedIn && preview.data.canConfirmPresence !== false ? (
+                <button type="button" disabled={busy || kitBusy} onClick={closePreview}
+                  className="min-h-11 rounded-lg border px-4 text-sm font-semibold disabled:opacity-50">{canConfirm ? "Huỷ" : "Đóng"}</button>
+                {canConfirm ? (
                   <button type="button" disabled={busy || !!outsideMessage}
                     onClick={() => void submit(preview.request, true)}
-                    className="min-h-10 rounded-lg bg-orange-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận check-in</button>
+                    className="min-h-11 flex-1 rounded-lg bg-orange-600 px-4 text-sm font-bold text-white disabled:opacity-50">Xác nhận check-in</button>
                 ) : null}
                 {preview.data.checkedIn && !preview.data.fromCache && !preview.data.kitCollectedAtUtc ? (
                   <button type="button" disabled={busy || kitBusy} onClick={() => setKitTarget(preview.data)}
-                    className="min-h-10 rounded-lg bg-emerald-600 px-3 text-sm font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
+                    className="min-h-11 flex-1 rounded-lg bg-emerald-600 px-4 text-sm font-bold text-white disabled:opacity-50">Xác nhận đã nhận kit</button>
                 ) : null}
-                <button type="button" disabled={busy || kitBusy} onClick={() => { setPreview(null); setOutsideMessage(""); }}
-                  className="min-h-10 rounded-lg border px-3 text-sm">Đóng</button>
               </div>
-            </div>
+            </section>
           ) : null}
 
           {last ? (

@@ -124,6 +124,13 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
 
   const onPublish = async () => {
     if (!distanceId || !board || board.resultsPublished || busy || loading) return;
+    if (
+      !window.confirm(
+        "Công bố kết quả cự ly này? Đã có VĐV về đích thì cự ly kết thúc luôn: VĐV đang chạy thành DNF, VĐV chưa xuất phát thành DNS. Không hoàn tác được DNF và DNS."
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     try {
       const status = await publishDistanceResults(eventId, distanceId);
@@ -133,7 +140,11 @@ export default function OrganizerEventResults({ eventId }: { eventId: string }) 
           ? { ...cur, resultsPublished: status.resultsPublished }
           : cur
       );
-      toastSuccess("Đã công bố kết quả trên bảng xếp hạng.");
+      toastSuccess(
+        status.finishedCount > 0
+          ? "Đã công bố kết quả, cự ly đã kết thúc. Giải kết thúc khi mọi cự ly có VĐV đều kết thúc."
+          : "Đã công bố kết quả trên bảng xếp hạng."
+      );
     } catch (e) {
       toastError(e, "Cập nhật công bố thất bại.");
     } finally {

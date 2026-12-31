@@ -13,6 +13,12 @@ import PageLoading from "@/components/ui/PageLoading";
 
 type Row = RegistrationDto & { event?: RaceEventDto };
 
+/** Giờ xuất phát của cự ly đã đăng ký, cự ly chưa đặt giờ thì theo giải. */
+function startTimeOf(row: Row): string | undefined {
+  const startAt = row.event?.distances?.find((d) => d.id === row.distanceId)?.startAt;
+  return (startAt ?? row.event?.startTime)?.slice(0, 5);
+}
+
 export default function RaceDayPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,8 +146,8 @@ export default function RaceDayPage() {
                     <MapPin className="h-3.5 w-3.5 text-orange-500" />
                     {r.event.location}
                   </span>
-                  <span>{formatDate(r.event.date)}</span>
-                  {r.event.startTime && <span>Giờ xuất phát: {r.event.startTime}</span>}
+                  <span>{formatDate(r.raceDate ?? r.event.date)}</span>
+                  {startTimeOf(r) && <span>Giờ xuất phát: {startTimeOf(r)}</span>}
                 </div>
               )}
               <Link

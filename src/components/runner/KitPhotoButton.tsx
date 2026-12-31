@@ -36,7 +36,7 @@ export default function KitPhotoButton({ registrationId, resolution = false }: {
     <Dialog open={open} onOpenChange={(value) => { setOpen(value); setImage(""); setError(false); }}>
       <DialogTrigger asChild>
         <button type="button" className="inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-semibold">
-          <ImageIcon className="size-4" aria-hidden /> {resolution ? "Xem ảnh trao bổ sung" : "Xem ảnh xác nhận"}
+          <ImageIcon className="size-4" aria-hidden /> {resolution ? "Xem ảnh trao bổ sung" : "Xem ảnh nhận kit"}
         </button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">

@@ -105,6 +105,8 @@ export default function ProfileSuppliesClient() {
   const [error, setError] = useOrganizerErrorState();
   const [toast, setToast] = useOrganizerToastState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Máy chủ chưa có danh sách nào: đang hiện danh sách gợi ý.
+  const [unsaved, setUnsaved] = useState(false);
 
   // Supplies list
   const [supplies, setSupplies] = useState<SupplyItem[]>(DEFAULT_SUPPLIES);
@@ -113,19 +115,18 @@ export default function ProfileSuppliesClient() {
   const [searchTerm, setSearchTerm] = useState("");
 
   const load = useCallback(async () => {
-    const [eventData, suppliesData] = await Promise.all([
+    const [eventData, saved] = await Promise.all([
       getEventById(eventId),
-      getEventSupplies(eventId).catch((e) => {
-        console.warn("Could not fetch remote supplies, fallback to storage:", e);
-        return null;
-      }),
+      getEventSupplies(eventId),
     ]);
 
     setEvent(eventData);
+    setUnsaved(saved.length === 0);
 
-    if (suppliesData && Array.isArray(suppliesData) && suppliesData.length > 0) {
+    // Giải đã khoá thì chỉ hiện đúng những gì đã lưu, không hiện danh sách gợi ý.
+    if (saved.length > 0 || !canEditProfile(eventData.status)) {
       setSupplies(
-        suppliesData.map((s) => ({
+        saved.map((s) => ({
           id: s.id,
           name: s.name,
           quantity: Number(s.quantity) || 1,
@@ -242,6 +243,7 @@ export default function ProfileSuppliesClient() {
         notes: item.notes }));
 
       await updateEventSupplies(eventId, payload);
+      setUnsaved(false);
       toastSuccess(
         `Đã lưu danh sách tiếp tế thành công (${supplies.length} loại, tổng ${totalBoxes} thùng).`
       );
@@ -294,17 +296,19 @@ export default function ProfileSuppliesClient() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50 transition-all cursor-pointer"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Lưu tiếp tế ({totalBoxes} thùng)
-          </button>
-        </div>
+        {editable && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 px-6 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-50 transition-all cursor-pointer"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Lưu tiếp tế ({totalBoxes} thùng)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* TOAST / ERROR */}
@@ -313,6 +317,16 @@ export default function ProfileSuppliesClient() {
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
+      )}
+      {!editable && (
+        <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+          Chỉ có thể chỉnh sửa khi giải ở trạng thái nháp hoặc bị từ chối.
+        </p>
+      )}
+      {editable && unsaved && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Đây là danh sách gợi ý, chưa được lưu. Hãy bấm «Lưu tiếp tế» trước khi gửi duyệt, vì gửi duyệt xong sẽ không sửa được nữa.
+        </p>
       )}
 
       {/* STATS OVERVIEW CARDS */}
@@ -381,7 +395,7 @@ export default function ProfileSuppliesClient() {
       </div>
 
       {/* QUICK PRESETS STRIP */}
-      <div className="rounded-2xl border border-border/70 bg-muted/20 p-5 shadow-xs">
+      {editable && <div className="rounded-2xl border border-border/70 bg-muted/20 p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-orange-500" />
@@ -410,7 +424,7 @@ export default function ProfileSuppliesClient() {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* FILTER & ACTIONS BAR */}
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -427,13 +441,13 @@ export default function ProfileSuppliesClient() {
         </div>
 
         {/* Action Button: Add New Custom Card */}
-        <button
+        {editable && <button
           type="button"
           onClick={handleAddNewItem}
           className="inline-flex items-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition-all cursor-pointer"
         >
           <Plus className="h-4 w-4" /> Thêm thẻ tiếp tế mới
-        </button>
+        </button>}
       </div>
 
       {/* SUPPLY CARDS GRID */}
@@ -441,21 +455,26 @@ export default function ProfileSuppliesClient() {
         <div className="rounded-2xl border border-dashed border-border p-12 text-center bg-card/50">
           <Boxes className="mx-auto h-12 w-12 text-muted-foreground/60 mb-3" />
           <h3 className="text-base font-bold text-foreground">
-            Không tìm thấy vật phẩm tiếp tế phù hợp
+            {!editable && supplies.length === 0
+              ? "Giải chưa lưu vật phẩm tiếp tế nào"
+              : "Không tìm thấy vật phẩm tiếp tế phù hợp"}
           </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Hãy thử tìm kiếm từ khóa khác hoặc bấm nút thêm vật phẩm mới bên trên.
-          </p>
-          <button
-            type="button"
-            onClick={handleAddNewItem}
-            className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-bold text-white"
-          >
-            <Plus className="h-3.5 w-3.5" /> Thêm vật phẩm tiếp tế
-          </button>
+          {editable && <>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Hãy thử tìm kiếm từ khóa khác hoặc bấm nút thêm vật phẩm mới bên trên.
+            </p>
+            <button
+              type="button"
+              onClick={handleAddNewItem}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-bold text-white"
+            >
+              <Plus className="h-3.5 w-3.5" /> Thêm vật phẩm tiếp tế
+            </button>
+          </>}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        // Đã khoá: ô nhập chỉ xem, ẩn nút xoá và nút cộng trừ.
+        <fieldset disabled={!editable} className="grid min-w-0 grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 disabled:[&_button]:hidden">
           {filteredSupplies.map((item, index) => (
             <div
               key={item.id}
@@ -556,7 +575,7 @@ export default function ProfileSuppliesClient() {
               </div>
             </div>
           ))}
-        </div>
+        </fieldset>
       )}
     </div>
   );

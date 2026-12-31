@@ -18,6 +18,7 @@ import {
   midPointKind,
   normalizeCpDrafts,
   rebuildCourseFromSnap,
+  ROUTE_LENGTH_TOLERANCE_KM,
   type CheckpointDraft,
   type CourseConfig,
 } from "@/lib/race-map/course";
@@ -32,12 +33,11 @@ import type { EventDistanceDto } from "@/dto/event.dto";
 import { fetchOsrmRoute } from "@/lib/race-map/osrm";
 import { nearestPointOnPolyline } from "@/lib/race-map/geo";
 import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
+import { canEditProfile } from "@/app/(organizer)/organizer/events/[id]/profile/_shared";
 
 /** CP / điểm tiếp tế phải nằm trong ~45m so với polyline */
 const CP_MAX_OFF_ROUTE_KM = 0.045;
 const UNDO_LIMIT = 50;
-/** Độ dài lộ trình được lệch tối đa ±200m so với cự ly cấu hình */
-const ROUTE_LENGTH_TOLERANCE_KM = 0.2;
 
 export type SetupTool =
   | "start-end"
@@ -77,6 +77,8 @@ interface CourseContextValue {
   selectedDistanceId: string | null;
   selectDistance: (distanceId: string) => Promise<void>;
   courseReadyByDistance: Record<string, boolean>;
+  /** Giải đã gửi duyệt: chỉ xem bản đồ */
+  locked: boolean;
   tool: SetupTool;
   setTool: (t: SetupTool) => void;
   draft: CourseConfig;
@@ -96,6 +98,7 @@ interface CourseContextValue {
   /** Xóa route cũ, vào chế độ chọn Start rồi Finish tự do trên map */
   beginRedrawStartFinish: () => void;
   snapping: boolean;
+  saving: boolean;
   /** Lưu / áp dụng course cho cự ly đang chọn */
   applyCourse: () => void;
   resetToDefault: () => void;
@@ -123,6 +126,8 @@ export function CourseProvider({
   const [draft, setDraft] = useState<CourseConfig>(empty);
   const [cpDrafts, setCpDraftsState] = useState<CheckpointDraft[]>([]);
   const [snapping, setSnapping] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [locked, setLocked] = useState(false);
   const [appliedVersion, setAppliedVersion] = useState(0);
   const [hydrated, setHydrated] = useState(false);
   const [pendingStart, setPendingStart] = useState<LatLng | null>(null);
@@ -194,6 +199,7 @@ export function CourseProvider({
         const ev = await getEventById(eventId);
         if (cancelled) return;
         setEventLocation(ev.location ?? "");
+        setLocked(!canEditProfile(ev.status));
         const list = Array.isArray(ev.distances) ? ev.distances : [];
         setDistances(list);
         if (list.length === 0) {
@@ -233,20 +239,6 @@ export function CourseProvider({
     };
   }, [eventId, applyCourseLocal, refreshReadyFlags]);
 
-  useEffect(() => {
-    if (!hydrated || !selectedDistanceId) return;
-    void saveEventCourse(eventId, selectedDistanceId, {
-      ...applied,
-      distanceId: selectedDistanceId,
-    }).then(() => {
-      setCourseReadyByDistance((prev) => ({
-        ...prev,
-        [selectedDistanceId]:
-          applied.polyline.length >= 2 && applied.distanceKm > 0,
-      }));
-    });
-  }, [applied, hydrated, eventId, selectedDistanceId]);
-
   const selectDistance = useCallback(
     async (distanceId: string) => {
       if (distanceId === selectedDistanceIdRef.current) return;
@@ -271,9 +263,14 @@ export function CourseProvider({
           title: course.title || meta?.name || "Cự ly",
         });
         await refreshReadyFlags(eventId, distances);
-      } finally {
-        if (request === routeRequestRef.current) setHydrated(true);
+      } catch {
+        if (request !== routeRequestRef.current) return;
+        // Không để lộ trình của cự ly trước nằm lại dưới tên cự ly này; hydrated vẫn false nên không vẽ đè được.
+        applyCourseLocal(createEmptyCourse(meta?.name || "Cự ly", distanceId));
+        toastError("Không tải được bản đồ của cự ly này. Hãy tải lại trang.");
+        return;
       }
+      if (request === routeRequestRef.current) setHydrated(true);
     },
     [applyCourseLocal, distances, eventId, refreshReadyFlags]
   );
@@ -613,7 +610,7 @@ export function CourseProvider({
   }, [draft.waypoints.length, draft.polyline.length, hydrated, recordHistory]);
 
   const applyCourse = useCallback(() => {
-    if (!hydrated || snapBusyRef.current) return;
+    if (!hydrated || locked || saving || snapBusyRef.current) return;
     if (!selectedDistanceId) {
       toastError("Chọn cự ly trước khi áp dụng.");
       return;
@@ -641,6 +638,7 @@ export function CourseProvider({
     };
     setApplied(next);
     setAppliedVersion((v) => v + 1);
+    setSaving(true);
     void saveEventCourse(eventId, selectedDistanceId, next)
       .then(() => {
         toastSuccess(
@@ -653,8 +651,9 @@ export function CourseProvider({
       })
       .catch((e) => {
         toastError(e, "Lưu bản đồ thất bại.");
-      });
-  }, [draft, distances, eventId, selectedDistanceId, hydrated]);
+      })
+      .finally(() => setSaving(false));
+  }, [draft, distances, eventId, selectedDistanceId, hydrated, locked, saving]);
 
   const resetToDefault = useCallback(() => {
     if (!hydrated || snapBusyRef.current) return;
@@ -678,7 +677,8 @@ export function CourseProvider({
     selectedDistanceId,
     selectDistance,
     courseReadyByDistance,
-    tool,
+    locked,
+    tool: locked ? "view" : tool,
     setTool,
     draft,
     applied,
@@ -694,6 +694,7 @@ export function CourseProvider({
     canUndo: hydrated && !snapping && history.length > 0,
     beginRedrawStartFinish,
     snapping,
+    saving,
     applyCourse,
     resetToDefault,
     appliedVersion,

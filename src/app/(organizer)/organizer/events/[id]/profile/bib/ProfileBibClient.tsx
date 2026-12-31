@@ -17,13 +17,14 @@ import EventProfileSectionHeader from "@/components/organizer/EventProfileSectio
 import KitPickupSettings from "@/components/organizer/KitPickupSettings";
 import type { EventDistanceDto, RaceEventDto } from "@/dto/event.dto";
 import {
+  bibRangeEndFor,
   formatBibPreview,
   parseBibSequenceInput,
   suggestBibPrefix,
 } from "@/lib/distance-types";
 import { getApiErrorMessage } from "@/lib/error";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { statusKey } from "../_shared";
+import { canEditProfile, statusKey } from "../_shared";
 
 type BibRow = {
   distanceId: string;
@@ -36,35 +37,37 @@ type BibRow = {
   rangeEnd: string;
 };
 
-function canEditBib(status: string) {
-  const k = statusKey(status);
-  return (
-    k === "draft" ||
-    k === "rejected" ||
-    k === "approved" ||
-    k === "registration-open" ||
-    k === "closed"
-  );
+function toRows(event: RaceEventDto): BibRow[] {
+  const editable = canEditProfile(event.status);
+  return (event.distances || []).map((d) => toRow(d, editable));
 }
 
-function toRow(d: EventDistanceDto): BibRow {
+/** Đang sửa được hồ sơ thì «Đến số» luôn theo sức chứa, kể cả khi dải đã lưu bị lệch. */
+function toRow(d: EventDistanceDto, editable: boolean): BibRow {
   const type = d.type || "OTHER";
   const hasSaved =
     d.bibRangeStart != null &&
     d.bibRangeStart > 0 &&
     d.bibRangeEnd != null &&
     d.bibRangeEnd > 0;
+  const capacity = d.capacity || 0;
+  const rangeStart = hasSaved ? String(d.bibRangeStart) : "";
   return {
     distanceId: d.id,
     name: d.name || type,
     type,
     distanceKm: d.distanceKm || 0,
-    capacity: d.capacity || 0,
+    capacity,
     prefix: hasSaved
       ? (d.bibPrefix || "").toUpperCase()
       : suggestBibPrefix(type, d.distanceKm),
-    rangeStart: hasSaved ? String(d.bibRangeStart) : "",
-    rangeEnd: hasSaved ? String(d.bibRangeEnd) : "",
+    rangeStart,
+    rangeEnd:
+      editable && capacity > 0
+        ? bibRangeEndFor(rangeStart, capacity)
+        : hasSaved
+          ? String(d.bibRangeEnd)
+          : "",
   };
 }
 
@@ -161,7 +164,7 @@ export default function ProfileBibClient() {
         const data = await getEventById(eventId);
         if (cancelled) return;
         setEvent(data);
-        setRows((data.distances || []).map(toRow));
+        setRows(toRows(data));
         setError(null);
       } catch (e) {
         if (!cancelled)
@@ -232,6 +235,9 @@ export default function ProfileBibClient() {
       if (start == null) {
         return `Từ số «${r.name}» phải là 0001–9999 (không được 0).`;
       }
+      if (r.capacity > 0 && start + r.capacity - 1 > 9999) {
+        return `Dải BIB «${r.name}» vượt 9999: sức chứa ${r.capacity} thì từ số tối đa là ${10000 - r.capacity}.`;
+      }
       if (end == null) {
         return `Đến số «${r.name}» phải là 0001–9999 (không được 0).`;
       }
@@ -286,7 +292,7 @@ export default function ProfileBibClient() {
       );
       const refreshed = await getEventById(eventId);
       setEvent(refreshed);
-      setRows((refreshed.distances || []).map(toRow));
+      setRows(toRows(refreshed));
       toastSuccess("Đã lưu cấu hình BIB theo cự ly.");
     } catch (e) {
       toastError(e, "Lưu cấu hình BIB thất bại.");
@@ -318,7 +324,7 @@ export default function ProfileBibClient() {
     );
   }
 
-  const editable = canEditBib(event.status);
+  const editable = canEditProfile(event.status);
   const noDistances = rows.length === 0;
   const overPackage =
     packageCap > 0 && summary.totalSlots > packageCap && summary.parsed.length > 0;
@@ -334,7 +340,8 @@ export default function ProfileBibClient() {
           <span>
             Mỗi cự ly có một dải số 4 chữ số (từ 0001). Mặc định prefix được
             gợi ý theo số km (5, 21, 42…) — bạn có thể chỉnh lại hoặc để trống
-            tùy ý.
+            tùy ý. «Đến số» tự tính theo sức chứa: đổi sức chứa ở Cự ly &amp; giá
+            vé thì dải BIB đổi theo.
           </span>
         }
         actions={
@@ -362,6 +369,12 @@ export default function ProfileBibClient() {
           {error}
         </div>
       ) : null}
+
+      {!editable && (
+        <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+          Chỉ có thể chỉnh sửa khi giải ở trạng thái nháp hoặc bị từ chối.
+        </p>
+      )}
 
       {noDistances ? (
         <NoDistanceEmpty eventId={eventId} />
@@ -458,11 +471,15 @@ export default function ProfileBibClient() {
                       <input
                         inputMode="numeric"
                         value={r.rangeStart}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const rangeStart = e.target.value.replace(/\D/g, "").slice(0, 4);
                           updateRow(r.distanceId, {
-                            rangeStart: e.target.value.replace(/\D/g, "").slice(0, 4),
-                          })
-                        }
+                            rangeStart,
+                            ...(r.capacity > 0
+                              ? { rangeEnd: bibRangeEndFor(rangeStart, r.capacity) }
+                              : {}),
+                          });
+                        }}
                         disabled={!editable}
                         placeholder="0001"
                         className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm tabular-nums disabled:opacity-60 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
@@ -480,15 +497,8 @@ export default function ProfileBibClient() {
                             rangeEnd: e.target.value.replace(/\D/g, "").slice(0, 4),
                           })
                         }
-                        disabled={!editable}
-                        placeholder={
-                          r.capacity > 0 && start != null
-                            ? String(Math.min(9999, start + r.capacity - 1)).padStart(
-                                4,
-                                "0"
-                              )
-                            : "0020"
-                        }
+                        disabled={!editable || r.capacity > 0}
+                        placeholder={r.capacity > 0 ? "Theo sức chứa" : "0020"}
                         className="w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm tabular-nums disabled:opacity-60 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
                       />
                     </label>

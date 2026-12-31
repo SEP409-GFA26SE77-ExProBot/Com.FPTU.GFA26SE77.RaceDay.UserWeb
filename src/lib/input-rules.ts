@@ -12,10 +12,10 @@ export const MAX_WEIGHT_KG = 250;
 
 /** VN mobile: 03/05/07/08/09 + 8 digits, hoặc +84… */
 const VN_MOBILE = /^(0|\+84)(3|5|7|8|9)\d{8}$/;
-/** CCCD/CMND: 9 hoặc 12 chữ số */
-const VN_ID = /^\d{9}$|^\d{12}$/;
-/** Hộ chiếu: bắt đầu bằng chữ, 6–12 ký tự chữ/số (VD: B1234567) */
-const PASSPORT = /^[A-Za-z][A-Za-z0-9]{5,11}$/;
+/** CCCD / thẻ Căn cước: đúng 12 chữ số. Không nhận CMND 9 số. */
+const CITIZEN_ID = /^\d{12}$/;
+/** Hộ chiếu: 6–12 chữ và số (VD: B1234567); một số nước chỉ có số. */
+const PASSPORT = /^[A-Z0-9]{6,12}$/;
 /** ABO ± Rh */
 const BLOOD_TYPE = /^(A|B|AB|O)([+-])?$/i;
 
@@ -23,7 +23,9 @@ export const MSG = {
   phone: "Số điện thoại không hợp lệ.",
   dateOfBirth: "Ngày sinh không hợp lệ.",
   idNumber:
-    "Số CCCD/CMND phải gồm 9 hoặc 12 chữ số; hộ chiếu 6–12 ký tự bắt đầu bằng chữ (VD: B1234567).",
+    "Số CCCD phải gồm 12 chữ số, hộ chiếu gồm 6–12 chữ và số (VD: B1234567). Không nhận CMND.",
+  citizenIdNumber: "Số CCCD phải gồm 12 chữ số.",
+  passportNumber: "Số hộ chiếu gồm 6–12 chữ và số (VD: B1234567).",
   idNumberRequired: "Vui lòng nhập số CCCD / hộ chiếu.",
   bloodType: "Nhóm máu không hợp lệ (VD: O, A, B, AB hoặc O+/A-/…).",
   bloodTypeRequired: "Vui lòng chọn nhóm máu.",
@@ -87,14 +89,29 @@ export function isValidDateOfBirth(isoDate: string, today = new Date()): boolean
   return dob >= oldest && dob <= youngest;
 }
 
+export function isCitizenIdNumber(idNumber: string): boolean {
+  return CITIZEN_ID.test(idNumber.trim());
+}
+
+/** Chuỗi đúng 12 chữ số là số CCCD, không phải hộ chiếu. */
+export function isPassportNumber(idNumber: string): boolean {
+  return PASSPORT.test(idNumber.trim().toUpperCase()) && !isCitizenIdNumber(idNumber);
+}
+
+/**
+ * Chưa biết loại giấy tờ: hộ chiếu phải có ít nhất một chữ cái,
+ * vì chuỗi 9 số không phân biệt được với CMND.
+ */
 export function isValidOptionalIdNumber(idNumber: string): boolean {
-  const t = idNumber.trim().toUpperCase();
-  return !t || VN_ID.test(t) || PASSPORT.test(t);
+  return (
+    !idNumber.trim() ||
+    isCitizenIdNumber(idNumber) ||
+    (isPassportNumber(idNumber) && /[a-z]/i.test(idNumber))
+  );
 }
 
 export function isValidRequiredIdNumber(idNumber: string): boolean {
-  const t = idNumber.trim().toUpperCase();
-  return Boolean(t) && (VN_ID.test(t) || PASSPORT.test(t));
+  return Boolean(idNumber.trim()) && isValidOptionalIdNumber(idNumber);
 }
 
 export function isValidOptionalBloodType(bloodType: string): boolean {

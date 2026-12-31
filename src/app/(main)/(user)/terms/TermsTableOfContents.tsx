@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { ChevronDown, List } from "lucide-react";
 
 type TermsTableOfContentsProps = {
@@ -10,6 +10,12 @@ type TermsTableOfContentsProps = {
 export default function TermsTableOfContents({
   sections,
 }: TermsTableOfContentsProps) {
+  // Nội dung chỉ hiện sau khi kiểm tra phiên, nên trình duyệt không tự nhảy tới mục trong đường dẫn (/terms#dieu-11).
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView();
+  }, []);
+
   function navigateToSection(event: MouseEvent<HTMLAnchorElement>, id: string) {
     if (
       event.button !== 0 ||

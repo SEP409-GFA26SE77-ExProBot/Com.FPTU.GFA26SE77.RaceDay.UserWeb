@@ -250,7 +250,7 @@ function AccountContent() {
                                 {reg.createdAt
                                   ? `Đăng ký: ${new Date(reg.createdAt).toLocaleString("vi-VN")}`
                                   : ""}
-                                {event ? ` · Ngày đua: ${formatDate(event.date)}` : ""}
+                                {event ? ` · Ngày đua: ${formatDate(reg.raceDate ?? event.date)}` : ""}
                               </p>
                               {reg.status === "rejected" && reg.rejectionReason && (
                                 <p className="mt-2 text-sm text-red-700">

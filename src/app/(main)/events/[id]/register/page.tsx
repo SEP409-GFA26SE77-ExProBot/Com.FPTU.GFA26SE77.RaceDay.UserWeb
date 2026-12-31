@@ -7,7 +7,11 @@ import Link from "next/link";
 import EventRaceKitLink from "@/components/events/EventRaceKitLink";
 import HealthCommitFields from "@/components/registration/HealthCommitFields";
 import { PaymentPledge, PLEDGE_BOX } from "@/components/registration/Pledge";
-import { validateHealthCommit, type HealthCommitData } from "@/lib/registration-form";
+import {
+  profileChangedSinceDraft,
+  validateHealthCommit,
+  type HealthCommitData,
+} from "@/lib/registration-form";
 import { formatMedicalLabels, hasSpecialMedical } from "@/lib/registration-medical";
 import {
   ArrowLeft,
@@ -23,6 +27,7 @@ import { getMyProfile } from "@/api/auth";
 import {
   genderToFormValue,
   profileDobToDateInput,
+  type MyProfileDto,
 } from "@/dto/auth.dto";
 import {
   getEventById,
@@ -37,6 +42,11 @@ import {
 import { resolveDistanceTicketPrice } from "@/lib/ticket-pricing";
 import TicketPriceDisplay from "@/components/events/TicketPriceDisplay";
 import { getApiErrorMessage } from "@/lib/error";
+import {
+  isProfileIncompleteError,
+  missingProfileLabels,
+  profileEditHref,
+} from "@/lib/profile-completeness";
 import {
   isValidDateOfBirth,
   isValidEmail,
@@ -128,8 +138,10 @@ function RegisterPageContent() {
   const shirtSizes = useShirtSizes(eventId);
   // Bản nháp có thể còn size BTC đã bỏ: coi như chưa chọn.
   const shirtSize = !shirtSizes || shirtSizes.includes(formData.shirtSize) ? formData.shirtSize : "";
+  const [profile, setProfile] = useState<MyProfileDto | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
   /** CCCD trong hồ sơ tài khoản: có thì luôn dùng, khóa ô nhập (đổi ở trang Hồ sơ). */
-  const [profileIdNumber, setProfileIdNumber] = useState<string | null>(null);
+  const profileIdNumber = profile?.idNumber?.trim() || null;
   const [errorFocusTick, setErrorFocusTick] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -232,31 +244,39 @@ function RegisterPageContent() {
       try {
         const me = await getMyProfile();
         if (cancelled) return;
+        setProfile(me);
         const profileId = me.idNumber?.trim() || null;
-        setProfileIdNumber(profileId);
+        const profileChanged =
+          !me.missingProfileFields?.length &&
+          profileChangedSinceDraft(formDraftKey(eventId), me);
         setFormData((prev) => {
           const withId = profileId ? { ...prev, idNumber: profileId } : prev;
-          const hasDraft =
-            Boolean(prev.fullName.trim()) || Boolean(prev.email.trim());
-          if (hasDraft) return withId;
-          return {
-            ...withId,
+          const identity = {
             fullName: me.fullName || prev.fullName,
-            email: me.email || prev.email,
-            phone: me.phone || prev.phone,
             gender: genderToFormValue(me.gender) || prev.gender,
             dateOfBirth:
               profileDobToDateInput(me.dateOfBirth) || prev.dateOfBirth,
           };
+          const hasDraft =
+            Boolean(prev.fullName.trim()) || Boolean(prev.email.trim());
+          if (hasDraft) return profileChanged ? { ...withId, ...identity } : withId;
+          return {
+            ...withId,
+            ...identity,
+            email: me.email || prev.email,
+            phone: me.phone || prev.phone,
+          };
         });
       } catch {
         /* ignore */
+      } finally {
+        if (!cancelled) setProfileReady(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [loggedIn]);
+  }, [loggedIn, eventId]);
 
   // Đổi bước → về đầu trang, focus tiêu đề bước để trình đọc màn hình đọc bước mới
   useEffect(() => {
@@ -350,6 +370,45 @@ function RegisterPageContent() {
     );
   }
 
+  if (!profileReady) {
+    return <RegisterSkeleton />;
+  }
+
+  // Hồ sơ phải đủ (kể cả ảnh giấy tờ) mới mở form; BE cũng chặn khi gửi đơn.
+  const missingProfile = missingProfileLabels(profile?.missingProfileFields);
+  if (missingProfile.length > 0) {
+    return (
+      <StatusPanel
+        title="Hoàn thiện hồ sơ để đăng ký"
+        body={
+          <>
+            Bạn cần có hồ sơ đầy đủ trước khi đăng ký tham gia{" "}
+            <strong className="font-semibold text-ink">{event.name}</strong>. Hồ sơ
+            còn thiếu:
+          </>
+        }
+        items={missingProfile}
+        action={
+          <>
+            <Button asChild variant="brand" size="touch">
+              <Link href={profileEditHref(`/events/${eventId}/register`)}>
+                Hoàn thiện hồ sơ
+              </Link>
+            </Button>
+            {/* Đơn đã tạo trước khi có quy định này vẫn thanh toán tiếp được */}
+            {pendingPayRegId ? (
+              <Button asChild variant="brandOutline" size="touch">
+                <Link href={`/events/${eventId}/payment?regId=${pendingPayRegId}`}>
+                  Tiếp tục thanh toán
+                </Link>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+    );
+  }
+
   const distances = event.distances || [];
   const selectedDistance: EventDistanceDto | undefined = distances.find(
     (d) => d.id === formData.selectedDistanceId
@@ -394,7 +453,8 @@ function RegisterPageContent() {
 
       if (!formData.idNumber.trim())
         newErrors.idNumber = MSG.idNumberRequired;
-      else if (!isValidRequiredIdNumber(formData.idNumber))
+      // Số trong hồ sơ đã được kiểm theo loại giấy tờ
+      else if (!profileIdNumber && !isValidRequiredIdNumber(formData.idNumber))
         newErrors.idNumber = MSG.idNumber;
 
       if (formData.bibName.trim().length > 40)
@@ -508,6 +568,10 @@ function RegisterPageContent() {
       setSubmitError(
         getApiErrorMessage(err, "Đăng ký thất bại. Vui lòng thử lại.")
       );
+      // Hồ sơ vừa thành chưa đủ (ví dụ ảnh giấy tờ đã bị xóa): nạp lại để hiện các mục còn thiếu
+      if (isProfileIncompleteError(err)) {
+        void getMyProfile().then(setProfile).catch(() => undefined);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -1180,7 +1244,7 @@ function RegisterPageContent() {
             </div>
             <div className="flex justify-between gap-4">
               <dt className="shrink-0 text-ink-soft">Ngày</dt>
-              <dd className="text-right font-medium">{formatDate(event.date)}</dd>
+              <dd className="text-right font-medium">{formatDate(selectedDistance?.startDate ?? event.date)}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="shrink-0 text-ink-soft">Cự ly</dt>
@@ -1358,10 +1422,12 @@ function ReviewItem({
 function StatusPanel({
   title,
   body,
+  items,
   action,
 }: {
   title: string;
   body: React.ReactNode;
+  items?: string[];
   action: React.ReactNode;
 }) {
   return (
@@ -1370,6 +1436,13 @@ function StatusPanel({
         <div className="mx-auto max-w-lg rounded-xl border border-line bg-white p-8 text-center">
           <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
           <p className="mt-2 text-sm leading-relaxed text-ink-soft">{body}</p>
+          {items ? (
+            <ul className="mx-auto mt-4 w-fit list-disc space-y-1 pl-5 text-left text-sm font-semibold">
+              {items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : null}
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
             {action}
           </div>

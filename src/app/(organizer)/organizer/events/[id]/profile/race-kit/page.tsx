@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, Hash, ImagePlus, Save, Shirt, Trash2 } from "lucide-react";
+import { getEventById } from "@/api/events";
 import { getRaceKit, RACE_KIT_IMAGE_TYPES, saveRaceKit, uploadRaceKitImage } from "@/api/race-kit";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import ShirtSizePicker from "@/components/organizer/ShirtSizePicker";
@@ -16,6 +17,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
 import { DEFAULT_SHIRT_SIZES } from "@/lib/shirt-size-options";
 import { toastSuccess } from "@/lib/toast";
+import { canEditProfile } from "../_shared";
 
 const card = "min-w-0 space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5";
 const heading = "flex items-center gap-2 text-sm font-bold";
@@ -34,12 +36,12 @@ export default function RaceKitPage() {
 }
 
 function LoadRaceKit({ id, retry }: { id: string; retry: () => void }) {
-  const [data, setData] = useState<RaceKit>();
+  const [data, setData] = useState<{ kit: RaceKit; locked: boolean }>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    getRaceKit(id).then((result) => {
-      if (active) setData(result);
+    Promise.all([getRaceKit(id), getEventById(id)]).then(([kit, event]) => {
+      if (active) setData({ kit, locked: !canEditProfile(event.status) });
     }).catch((err) => {
       if (active) setError(getApiErrorMessage(err, "Không thể tải cấu hình áo và BIB."));
     });
@@ -55,10 +57,10 @@ function LoadRaceKit({ id, retry }: { id: string; retry: () => void }) {
     </div>
   );
   if (!data) return <PageLoading title="Đang tải mẫu áo và BIB…" icon={Shirt} />;
-  return <Editor id={id} initial={data} />;
+  return <Editor id={id} initial={data.kit} locked={data.locked} />;
 }
 
-function Editor({ id, initial }: { id: string; initial: RaceKit }) {
+function Editor({ id, initial, locked }: { id: string; initial: RaceKit; locked: boolean }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [images, setImages] = useState<Record<RaceKitImageKind, string | null>>({
@@ -125,7 +127,7 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
       <div className="min-w-0 space-y-1.5">
         <div className="flex min-h-9 items-center justify-between gap-2">
           <span className="text-sm font-medium">{title}</span>
-          {url && <Button type="button" variant="ghost" size="sm" className="h-9 px-2 text-destructive hover:text-destructive"
+          {url && !locked && <Button type="button" variant="ghost" size="sm" className="h-9 px-2 text-destructive hover:text-destructive"
             aria-label={"Gỡ ảnh " + title} onClick={() => setImages({ ...images, [kind]: null })}>
             <Trash2 aria-hidden /> Gỡ
           </Button>}
@@ -133,10 +135,10 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
         <label className="relative grid h-40 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed bg-muted/40 text-orange-700 transition-colors hover:border-orange-500 hover:bg-orange-50/60 focus-within:ring-2 focus-within:ring-orange-500">
           {url ? <>
             <Image unoptimized fill sizes="(min-width: 1024px) 320px, 50vw" className="object-contain p-2" src={mediaDisplayUrl(url)} alt={title} />
-            <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1.5 text-center text-xs font-medium text-white">Đổi ảnh</span>
+            {!locked && <span className="absolute inset-x-0 bottom-0 bg-black/60 py-1.5 text-center text-xs font-medium text-white">Đổi ảnh</span>}
           </> : (
             <span className="flex flex-col items-center gap-1.5 px-2 text-center text-xs font-medium">
-              <ImagePlus className="size-6" aria-hidden /> Chọn ảnh
+              <ImagePlus className="size-6" aria-hidden /> {locked ? "Chưa có ảnh" : "Chọn ảnh"}
             </span>
           )}
           <input type="file" aria-label={title} aria-describedby={hintId} accept={RACE_KIT_IMAGE_TYPES.join(",")}
@@ -167,7 +169,10 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <fieldset disabled={!!busy} className="grid min-w-0 items-start gap-4 lg:grid-cols-[3fr_2fr]">
+      {locked && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+        Chỉ có thể chỉnh sửa khi giải ở trạng thái nháp hoặc bị từ chối.
+      </p>}
+      <fieldset disabled={!!busy || locked} className="grid min-w-0 items-start gap-4 lg:grid-cols-[3fr_2fr]">
         <section className={card} aria-labelledby="race-kit-shirt">
           <h2 id="race-kit-shirt" className={heading}>
             <Shirt className="size-4 text-orange-500" aria-hidden /> Mẫu áo
@@ -188,12 +193,12 @@ function Editor({ id, initial }: { id: string; initial: RaceKit }) {
         </section>
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {!locked && <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 text-xs text-muted-foreground">Ảnh JPG, PNG hoặc WEBP, tối đa 10 MB. Để trống tên mẫu nếu không sử dụng mẫu đó.</p>
         <Button type="submit" disabled={!!busy} className="h-11 w-full bg-orange-700 text-white hover:bg-orange-800 sm:w-auto">
           <Save /> {busy || "Lưu cấu hình"}
         </Button>
-      </div>
+      </div>}
     </form>
   );
 }

@@ -1,3 +1,4 @@
+import { notifyEventStatusChanged } from "@/api/events";
 import api from "@/config/axios";
 import { getApiErrorMessage } from "@/lib/error";
 import type { LeaderboardGender } from "@/dto/leaderboard.dto";
@@ -107,10 +108,12 @@ export async function publishDistanceResults(
   distanceId: string
 ): Promise<DistanceResultsPublishStatusDto> {
   try {
-    return (await api.post(
+    const status = (await api.post(
       `${EVENT_API}/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/results-publish`,
       { published: true }
     )) as DistanceResultsPublishStatusDto;
+    notifyEventStatusChanged(eventId);
+    return status;
   } catch (e) {
     throw new Error(getApiErrorMessage(e, "Công bố kết quả thất bại."));
   }

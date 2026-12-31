@@ -23,6 +23,10 @@ export interface EventDistanceDto {
   startAt?: string | null;
   /** Giờ kết thúc / cutoff cự ly */
   endAt?: string | null;
+  /** Ngày xuất phát của cự ly (yyyy-MM-dd), đã tính theo ngày giải khi cự ly không có ngày riêng */
+  startDate?: string | null;
+  /** Ngày cut-off của cự ly (yyyy-MM-dd) */
+  endDate?: string | null;
   checkpoints?: unknown[] | null;
   osrmWaypoints?: unknown | null;
   leafletPolyline?: unknown | null;
@@ -209,6 +213,8 @@ export interface RegistrationDto {
   userId: string;
   eventId: string;
   distanceId: string;
+  /** Ngày xuất phát của cự ly đã đăng ký (yyyy-MM-dd) */
+  raceDate?: string | null;
   status: string; // pending_payment | pending_approval | confirmed | finished | rejected | cancelled
   raceStatus?: RaceStatus | null;
   fullName: string;
