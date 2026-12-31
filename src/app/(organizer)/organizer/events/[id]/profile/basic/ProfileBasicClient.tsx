@@ -35,12 +35,12 @@ import { composeLocation, splitLocation } from "@/lib/vn-provinces";
 import {
   canEditProfile,
   utcToVnDateInput,
+  defaultRegistrationClosesAt,
   vnDateInputToUtcIso,
 } from "../_shared";
 
 const DEFAULT_GRADIENT =
   "linear-gradient(135deg, #f97316 0%, #ea580c 40%, #dc2626 100%)";
-const REGISTRATION_ORDER_ERROR = "Ngày đóng đăng ký phải từ ngày mở đăng ký trở đi.";
 
 export default function ProfileBasicClient() {
   const params = useParams();
@@ -66,7 +66,6 @@ export default function ProfileBasicClient() {
   const [bannerImage, setBannerImage] = useState("");
   const [totalRunners, setTotalRunners] = useState(0);
   const [opensAt, setOpensAt] = useState("");
-  const [closesAt, setClosesAt] = useState("");
   /** Liên hệ BTC — draft từ gói thường để trống / placeholder. */
   const [orgName, setOrgName] = useState("");
   const [orgEmail, setOrgEmail] = useState("");
@@ -81,22 +80,10 @@ export default function ProfileBasicClient() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
-  // Lịch mở / đóng ĐK chọn theo ngày (giờ VN): mở từ 00:00, đóng lúc 23:59:59 của ngày đã chọn.
+  // BTC chỉ chọn ngày mở (từ 00:00 giờ VN). BE tự đóng lúc 23:59:59 ngày trước ngày chạy.
   const opensIso = vnDateInputToUtcIso(opensAt, "startOfDay");
-  const closesEndOfDayIso = vnDateInputToUtcIso(closesAt, "endOfDay");
-  // Đóng đúng ngày hết hạn gói → đóng lúc hết hạn gói thay vì 23:59 (BE không cho đóng sau hạn gói).
-  const closesIso =
-    closesEndOfDayIso &&
-    event?.packageExpiresAtUtc &&
-    new Date(closesEndOfDayIso) > new Date(event.packageExpiresAtUtc) &&
-    utcToVnDateInput(event.packageExpiresAtUtc) === closesAt
-      ? new Date(event.packageExpiresAtUtc).toISOString()
-      : closesEndOfDayIso;
-  const closingTimeInvalid = Boolean(opensAt && closesAt && closesAt < opensAt);
-  // Không cho chọn ngày trước hôm nay trong lịch mở / đóng đăng ký.
+  // Không cho chọn ngày mở đăng ký trước hôm nay.
   const minimumWindowAt = todayYmdLocal();
-  const minimumClosesPickerAt =
-    opensAt && opensAt > minimumWindowAt ? opensAt : minimumWindowAt;
 
   useEffect(() => {
     if (!eventId) return;
@@ -119,7 +106,6 @@ export default function ProfileBasicClient() {
         setBannerImage(data.bannerImage || "");
         setTotalRunners(data.totalRunners || 0);
         setOpensAt(utcToVnDateInput(data.registrationOpensAtUtc));
-        setClosesAt(utcToVnDateInput(data.registrationClosesAtUtc));
         let nextOrgName = data.organizer?.name || "";
         let nextOrgEmail = isPlaceholderOrgEmail(data.organizer?.email)
           ? ""
@@ -308,31 +294,8 @@ export default function ProfileBasicClient() {
     }
 
     if (editable) {
-      if (Boolean(opensIso) !== Boolean(closesIso)) {
-        toastError("Vui lòng nhập đầy đủ cả ngày mở và ngày đóng đăng ký.");
-        return;
-      }
-      if (closingTimeInvalid) {
-        toastError(REGISTRATION_ORDER_ERROR);
-        return;
-      }
-      if (date) {
-        const raceStart = new Date(`${date}T00:00:00`);
-        if (opensIso && new Date(opensIso) >= raceStart) {
-          toastError("Mở đăng ký phải trước ngày tổ chức giải.");
-          return;
-        }
-        if (closesIso && new Date(closesIso) >= raceStart) {
-          toastError("Đóng đăng ký phải trước ngày tổ chức giải.");
-          return;
-        }
-      }
-      if (
-        closesIso &&
-        event.packageExpiresAtUtc &&
-        new Date(closesIso) > new Date(event.packageExpiresAtUtc)
-      ) {
-        toastError("Đóng ĐK không được sau hạn gói tổ chức.");
+      if (date && opensAt && opensAt >= date) {
+        toastError("Mở đăng ký phải trước ngày tổ chức giải.");
         return;
       }
     }
@@ -388,7 +351,6 @@ export default function ProfileBasicClient() {
           bannerImage: bannerImage || undefined,
           setRegistrationWindow: true,
           registrationOpensAtUtc: opensIso,
-          registrationClosesAtUtc: closesIso,
           ...(event.packagePurchaseId
             ? {}
             : { totalRunners: totalRunners || undefined }),
@@ -421,7 +383,6 @@ export default function ProfileBasicClient() {
         await updateEventProfile(eventId, {
           setRegistrationWindow: true,
           registrationOpensAtUtc: opensIso,
-          registrationClosesAtUtc: closesIso,
         });
       }
       const refreshed = await getEventById(eventId);
@@ -457,8 +418,7 @@ export default function ProfileBasicClient() {
     bannerImage,
     totalRunners,
     opensIso,
-    closesIso,
-    closingTimeInvalid,
+    opensAt,
     orgName,
     orgEmail,
     orgPhone,
@@ -496,6 +456,12 @@ export default function ProfileBasicClient() {
   // Thời điểm mở/đóng đăng ký chỉ được chỉnh khi giải còn Draft/Rejected
   // để bảo toàn tính nhất quán với các đợt giá vé và hồ sơ đã gửi/được Manager duyệt.
   const canEditWindow = editable;
+  // Đã duyệt thì hiển thị đúng hạn BE đang dùng; còn sửa được thì tính theo ngày tổ chức đang chọn.
+  const closesAt = canEditWindow
+    ? defaultRegistrationClosesAt(date, event?.packageExpiresAtUtc)
+    : event?.registrationClosesAtUtc
+      ? new Date(event.registrationClosesAtUtc)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -724,17 +690,17 @@ export default function ProfileBasicClient() {
           id="registration-window"
           className="rounded-2xl border border-border/60 bg-card p-5 shadow-sm lg:col-span-2 scroll-mt-24"
         >
-          <h2 className="mb-3 text-sm font-bold">Lịch mở / đóng đăng ký</h2>
+          <h2 className="mb-3 text-sm font-bold">Lịch mở đăng ký</h2>
           <p className="mb-3 text-xs text-muted-foreground">
-            Bắt buộc nhập đủ cả ngày mở và ngày đóng trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
-            Đăng ký mở từ 00:00 ngày mở và đóng lúc 23:59 ngày đóng (giờ Việt Nam).
-            Job hệ thống tự mở ĐK khi tới giờ (giải đã Approved) và tự đóng khi tới hạn.
-            Mở/đóng ĐK phải trước ngày tổ chức; ngày đóng không trước ngày mở; không sau hạn gói.
+            Bắt buộc chọn ngày mở trước khi thiết lập giá vé cự ly hoặc gửi duyệt.
+            Khi giải đã được duyệt, hệ thống tự mở đăng ký từ 00:00 ngày mở (giờ Việt Nam).
+            Đăng ký tự đóng lúc 23:59:59 ngày trước ngày chạy, sau đó giải chuyển sang «Đang chạy»
+            và không còn hiện ở trang tìm giải.
             Chọn lại ngày mở ĐK sẽ xóa ngày áp dụng của các loại vé ở mục Cự ly &amp; giá vé.
           </p>
           {!canEditWindow && (
             <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
-              Lịch mở/đóng đăng ký đã được khóa sau khi gửi duyệt để giữ đúng các đợt giá vé đã công bố.
+              Lịch mở đăng ký đã được khóa sau khi gửi duyệt để giữ đúng các đợt giá vé đã công bố.
               Nếu cần mở hoặc đóng đột xuất, sử dụng nút Mở/Đóng ĐK tại mục{" "}
               <Link
                 href={`/organizer/events/${eventId}/profile/open-registration`}
@@ -757,24 +723,16 @@ export default function ProfileBasicClient() {
                 className={inputClass}
               />
             </Field>
-            <Field label="Đóng đăng ký" htmlFor="registration-closes-at" required>
-              <input
-                id="registration-closes-at"
-                type="date"
-                min={minimumClosesPickerAt}
-                value={closesAt}
-                onChange={(e) => setClosesAt(e.target.value)}
-                disabled={!canEditWindow}
-                aria-invalid={closingTimeInvalid || undefined}
-                aria-describedby={closingTimeInvalid ? "registration-order-error" : undefined}
-                className={inputClass}
-              />
-              {closingTimeInvalid && (
-                <p id="registration-order-error" className="mt-1 text-xs text-destructive">
-                  {REGISTRATION_ORDER_ERROR}
-                </p>
-              )}
-            </Field>
+            <div>
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">
+                Đóng đăng ký (tự động)
+              </p>
+              <p className="rounded-xl bg-muted px-3 py-2.5 text-sm font-medium">
+                {closesAt
+                  ? closesAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })
+                  : "Chọn ngày tổ chức để hệ thống tính"}
+              </p>
+            </div>
           </div>
         </section>
 

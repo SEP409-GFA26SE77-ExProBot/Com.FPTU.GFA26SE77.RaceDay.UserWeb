@@ -145,11 +145,11 @@ export default function EventCard({
             registrationId &&
             (regStatus === "confirmed" || regStatus === "finished")
           ? `/my-registrations/${registrationId}`
-          : publicLabel === "Đang diễn ra" || eventStatusKey === "in-progress"
+          : publicLabel === "Đang chạy" || eventStatusKey === "in-progress"
             ? `/race-day?eventId=${event.id}`
             : `/events/${event.id}`;
 
-  const isLive = publicLabel === "Đang diễn ra" || eventStatusKey === "in-progress";
+  const isLive = publicLabel === "Đang chạy" || eventStatusKey === "in-progress";
   const actionLabel =
     showRegBadge && regStatus === "pending_payment"
       ? "Tiếp tục thanh toán"

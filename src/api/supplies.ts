@@ -52,10 +52,7 @@ export async function getEventSupplies(
       saveLocalSupplies(eventId, data);
       return data;
     }
-    // Nếu BE trả về mảng rỗng thì thử kiểm tra local cache trước khi trả về rỗng
-    const cached = getLocalSupplies(eventId);
-    if (cached.length > 0) return cached;
-    return Array.isArray(data) ? data : [];
+    return [];
   } catch (e) {
     const cached = getLocalSupplies(eventId);
     if (cached.length > 0) {
@@ -74,18 +71,12 @@ export async function updateEventSupplies(
   eventId: string,
   supplies: EventSupplyItemDto[]
 ): Promise<EventSupplyItemDto[]> {
-  // Luôn lưu cache localStorage để giữ trạng thái người dùng
+  // Máy chủ từ chối (giải đã khoá, mất mạng) thì báo lỗi, không coi bản lưu trên máy là đã lưu.
+  const res = await api.put(`${EVENT_API}/organizer/${eventId}/supplies`, {
+    supplies,
+  });
   saveLocalSupplies(eventId, supplies);
-
-  try {
-    const res = await api.put(`${EVENT_API}/organizer/${eventId}/supplies`, {
-      supplies,
-    });
-    return (res as unknown as EventSupplyItemDto[]) || supplies;
-  } catch (e) {
-    console.warn("Backend supplies API not available yet, saved locally:", e);
-    return supplies;
-  }
+  return (res as unknown as EventSupplyItemDto[]) || supplies;
 }
 
 /**

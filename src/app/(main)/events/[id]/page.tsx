@@ -193,6 +193,8 @@ export default function EventDetailPage() {
   }
 
   const distances = event.distances || [];
+  // Các cự ly chạy cùng ngày giải thì không lặp lại ngày ở từng dòng.
+  const hasOwnRaceDays = distances.some((d) => d.startDate && d.startDate !== event.date);
   const totalCapacity = distances.reduce((s, d) => s + d.capacity, 0);
   const totalRegistered = distances.reduce(
     (s, d) => s + (d.registeredCount ?? 0),
@@ -482,6 +484,7 @@ export default function EventDetailPage() {
                                 {d.startAt ? (
                                   <span className="block text-[11px] text-muted-foreground/80">
                                     XP {String(d.startAt).slice(0, 5)}
+                                    {hasOwnRaceDays && d.startDate ? ` · ${formatDate(d.startDate)}` : ""}
                                   </span>
                                 ) : null}
                               </td>
@@ -818,7 +821,7 @@ export default function EventDetailPage() {
                       ? "Hết slot"
                       : publicStatusLabel === "Sắp mở"
                         ? "Sắp mở đăng ký"
-                        : publicStatusLabel === "Đang diễn ra"
+                        : publicStatusLabel === "Đang chạy"
                           ? "Giải đang diễn ra"
                           : publicStatusLabel === "Đã kết thúc"
                             ? "Giải đã kết thúc"

@@ -122,6 +122,12 @@ export function parseBibSequenceInput(raw: string): number | null {
   return n;
 }
 
+/** Số cuối của dải BIB: mỗi suất của cự ly đúng một số (khớp BE). "" khi chưa nhập số đầu. */
+export function bibRangeEndFor(rangeStart: string, capacity: number): string {
+  const start = parseBibSequenceInput(rangeStart);
+  return start == null ? "" : String(start + capacity - 1);
+}
+
 export function formatBibPreview(prefix: string, sequence: number): string {
   const num = String(sequence).padStart(4, "0");
   const p = prefix.trim().toUpperCase();

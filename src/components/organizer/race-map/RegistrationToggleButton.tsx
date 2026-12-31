@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Lock, Unlock } from "lucide-react";
-import { getEventById, invalidateEventCache } from "@/api/events";
+import { EVENT_STATUS_CHANGED, getEventById, invalidateEventCache } from "@/api/events";
 import {
   closeEventRegistration,
   openEventRegistration,
@@ -33,10 +33,14 @@ export default function RegistrationToggleButton({ eventId }: { eventId: string 
 
   useEffect(() => {
     void load();
-    // Các nút giả lập ("Xuất phát = bây giờ", "Mở check-in") có thể tự đóng ĐK → làm mới khi quay lại tab.
+    // Các nút giả lập (mở check-in, xuất phát, ghi kết quả) đổi trạng thái giải → làm mới ngay, và khi quay lại tab.
     const onFocus = () => void load();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    window.addEventListener(EVENT_STATUS_CHANGED, onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener(EVENT_STATUS_CHANGED, onFocus);
+    };
   }, [load]);
 
   if (!event) return null;

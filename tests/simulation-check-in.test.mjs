@@ -15,10 +15,14 @@ function text(node) {
   if (Array.isArray(node)) return node.map(text).join("");
   return node && typeof node === "object" ? text(node.props?.children) : "";
 }
-test("one shared opening action is available before creation and never reschedules the race", async () => {
+test("the opening action opens one distance before creation and never reschedules the race", async () => {
   const values = [];
   let cursor = 0;
   const calls = [];
+  const windows = closesAtLocal => ({ closesAtLocal: "2026-12-30T23:00", distances: [
+    { distanceId: "other", opensAtLocal: "2026-12-30T20:00", closesAtLocal: "2026-12-30T23:00", startedAtUtc: null },
+    { distanceId: "distance", opensAtLocal: "2026-12-30T07:00", closesAtLocal, startedAtUtc: null },
+  ] });
   const react = {
     useState(initial) {
       const i = cursor++;
@@ -43,8 +47,8 @@ test("one shared opening action is available before creation and never reschedul
       setSimulationStartNow: () => assert.fail("must not change the start time"),
     },
     "@/api/kit-pickup": {
-      getKitPickup: async () => ({ opensAtLocal: "2026-12-30T07:00", closesAtLocal: "2026-12-30T08:00" }),
-      openSimulationRunnerCheckIn: async id => { calls.push(["open", id]); return { closesAtLocal: "2026-12-30T09:00" }; },
+      getKitPickup: async () => windows("2026-12-30T08:00"),
+      openSimulationRunnerCheckIn: async (...ids) => { calls.push(["open", ...ids]); return windows("2026-12-30T09:00"); },
     },
     "@/components/organizer/race-map/CourseContext": { useCourse: () => ({ eventId: "race", selectedDistanceId: "distance", applied: { distanceKm: 10, polyline: [], checkpoints: [] } }) },
     "@/components/organizer/race-map/SimulationDqReviews": () => null,
@@ -70,11 +74,14 @@ test("one shared opening action is available before creation and never reschedul
   assert.equal(calls.length, 0);
   assert.match(confirmations[0], /60 phút/);
   assert.match(confirmations[0], /Không đổi ngày giải hay giờ xuất phát/);
+  assert.match(confirmations[0], /Các cự ly khác giữ nguyên khung check-in/);
+  assert.match(confirmations[0], /2026-12-30 07:00 đến 2026-12-30 08:00/);
   accept = true;
   open(render()).props.onClick();
   await new Promise(setImmediate);
-  assert.deepEqual(calls, [["open", "race"]]);
+  assert.deepEqual(calls, [["open", "race", "distance"]]);
   tree = render();
+  assert.match(text(tree), /Giờ đóng check-in của cự ly & nhân sự: 2026-12-30 09:00/);
   buttons(tree).find(node => text(node).includes("Tạo lượt theo check-in")).props.onClick();
   await new Promise(setImmediate);
   tree = render();

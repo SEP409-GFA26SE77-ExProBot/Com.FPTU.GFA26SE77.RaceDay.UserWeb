@@ -175,7 +175,9 @@ export default function GroupTicketCard({
               <p className="mt-1 text-xs text-muted-foreground">
                 {[
                   lead.createdAt ? `Đăng ký: ${new Date(lead.createdAt).toLocaleString("vi-VN")}` : null,
-                  event ? `Ngày đua: ${formatDate(event.date)}` : null,
+                  event
+                    ? `Ngày đua: ${[...new Set(members.map((m) => m.raceDate ?? event.date))].sort().map(formatDate).join(", ")}`
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(" · ")}

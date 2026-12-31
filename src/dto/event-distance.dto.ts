@@ -27,7 +27,13 @@ export interface OrganizerDistanceDto {
   type?: string | null;
   startAt?: string | null;
   endAt?: string | null;
+  /** Ngày xuất phát riêng của cự ly (yyyy-MM-dd); null = theo ngày giải. */
+  startDate?: string | null;
+  /** Ngày cut-off riêng của cự ly (yyyy-MM-dd); null = cùng ngày xuất phát. */
+  endDate?: string | null;
   bibPrefix?: string | null;
+  bibRangeStart?: number | null;
+  bibRangeEnd?: number | null;
   bibStartNumber?: number | null;
   bibEndNumber?: number | null;
   bibNextNumber?: number | null;
@@ -56,6 +62,10 @@ export interface ReplaceEventDistancesRequest {
     type?: string | null;
     startAt?: string | null;
     endAt?: string | null;
+    /** yyyy-MM-dd; null = theo ngày giải. */
+    startDate?: string | null;
+    /** yyyy-MM-dd; null = cùng ngày xuất phát của cự ly. */
+    endDate?: string | null;
   }[];
   ticketPricing: { byDistanceName: Record<string, DistancePricingDto> };
 }

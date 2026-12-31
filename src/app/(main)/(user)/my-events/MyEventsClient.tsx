@@ -23,6 +23,7 @@ import {
   getMyEventsCardStatusColor,
   getMyEventsCardStatusLabel,
   hasEventFinished,
+  isEventRunning,
 } from "@/lib/event-lifecycle";
 import { getApiErrorMessage } from "@/lib/error";
 import { mediaDisplayUrl } from "@/lib/media-url";
@@ -67,13 +68,7 @@ function eventEnded(event: RaceEventListItemDto): boolean {
 }
 
 function eventStarted(event: RaceEventListItemDto): boolean {
-  if (eventEnded(event)) return false;
-  const start = (event.date || "").slice(0, 10);
-  if (!start) return false;
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  return today >= start;
+  return isEventRunning(event);
 }
 
 function matchesFilter(event: RaceEventListItemDto, filter: FilterKey): boolean {
@@ -89,7 +84,7 @@ function matchesFilter(event: RaceEventListItemDto, filter: FilterKey): boolean 
     case "registration-open":
       return key === "registration-open" && !hasEventFinished(event, new Date(`${recentRange(1).to}T00:00:00`));
     case "upcoming":
-      return ["approved", "registration-open", "closed"].includes(key)
+      return ["approved", "registration-open", "closed", "in-progress"].includes(key)
         && (event.date || "").slice(0, 10) >= recentRange(1).to;
     case "ended":
       return hasEventFinished(event, new Date(`${recentRange(1).to}T00:00:00`));
@@ -118,6 +113,7 @@ function isApprovedOrOpen(status: string): boolean {
     key === "published" ||
     key === "registration-open" ||
     key === "closed" ||
+    key === "in-progress" ||
     key === "completed"
   );
 }
@@ -285,7 +281,7 @@ export default function MyEventsClient() {
     { key: "pending", label: "Chờ duyệt" },
     { key: "approved", label: "Đã duyệt" },
     { key: "rejected", label: "Đã từ chối" },
-    { key: "started", label: "Đã bắt đầu" },
+    { key: "started", label: "Đang chạy" },
     { key: "ended", label: "Đã kết thúc" },
   ];
 

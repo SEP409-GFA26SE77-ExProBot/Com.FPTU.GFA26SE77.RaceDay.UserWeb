@@ -42,7 +42,7 @@ import {
   type SimulationSnapshotDto,
   type OrganizerSimulationMode,
 } from "@/api/simulation";
-import { getKitPickup, openSimulationRunnerCheckIn, type KitPickupInfo } from "@/api/kit-pickup";
+import { getKitPickup, openSimulationRunnerCheckIn, type DistanceCheckInWindow, type KitPickupInfo } from "@/api/kit-pickup";
 import { useCourse } from "@/components/organizer/race-map/CourseContext";
 import SimulationDqReviews from "@/components/organizer/race-map/SimulationDqReviews";
 import { useSimulationHub } from "@/hooks/useSimulationHub";
@@ -92,6 +92,10 @@ function ExcludedParticipants({ runId }: { runId: string }) {
       ) : <p>Đang tải danh sách…</p>}
     </details>
   );
+}
+
+function checkInWindowOf(info: KitPickupInfo, distanceId: string): DistanceCheckInWindow | null {
+  return info.distances.find((d) => d.distanceId === distanceId) ?? null;
 }
 
 const ATHLETE_PAGE_SIZE = 10;
@@ -191,7 +195,7 @@ export default function RaceSimulator() {
   >(null);
   const [athletePage, setAthletePage] = useState(0);
   const [rankingPage, setRankingPage] = useState(0);
-  const [runnerCheckIn, setRunnerCheckIn] = useState<{ eventId: string; window: KitPickupInfo } | null>(null);
+  const [runnerCheckIn, setRunnerCheckIn] = useState<DistanceCheckInWindow | null>(null);
   const cursorRef = useRef<{ runId: string; generation: number; version: number } | null>(
     null
   );
@@ -416,7 +420,7 @@ export default function RaceSimulator() {
     if (!eventId || !distanceId) return;
     if (
       !window.confirm(
-        "Đặt ngày giải là hôm nay và giờ xuất phát cự ly này là bây giờ (giờ Việt Nam)? Nếu giải đang mở đăng ký, đăng ký sẽ được đóng."
+        "Đặt giờ xuất phát của cự ly này là bây giờ (giờ Việt Nam)? Cut-off tính theo cự ly (5 km: 2 tiếng, 10 km: 3 tiếng, 21 km: 4 tiếng, 42 km: 6 tiếng). Các cự ly khác giữ nguyên ngày giờ và khung check-in; giải chưa duyệt thì ngày của cả giải dời theo. Đăng ký của cả giải sẽ được đóng và giải chuyển sang đang chạy. VĐV của cự ly này chưa check-in sẽ bị ghi DNS ngay và cự ly không nhận check-in nữa, kể cả khi khung giờ check-in còn mở. Không hoàn tác được DNS."
       )
     ) {
       return;
@@ -425,8 +429,14 @@ export default function RaceSimulator() {
     try {
       const res = await setSimulationStartNow(eventId, distanceId);
       toastSuccess(
-        `Đã đặt giờ xuất phát ${res.startAt} ngày ${res.eventDate.split("-").reverse().join("/")} (giờ Việt Nam).`
+        `Đã đặt giờ xuất phát ${res.startAt} ngày ${res.eventDate.split("-").reverse().join("/")} (giờ Việt Nam).` +
+          (res.endAt
+            ? ` Cut-off lúc ${res.endAt}${res.endDate ? ` ngày ${res.endDate.split("-").reverse().join("/")}` : ""}: broom wagon chưa tới đích thì cự ly tự kết thúc lúc đó.`
+            : "") +
+          (res.dnsCount ? ` Đã ghi DNS ${res.dnsCount} VĐV chưa check-in.` : "")
       );
+      // Danh sách đủ điều kiện chạy giả lập vừa đổi.
+      if (!snapshot) void loadPreview();
     } catch (e) {
       toastError(e, "Không đặt được giờ xuất phát.");
     } finally {
@@ -435,17 +445,18 @@ export default function RaceSimulator() {
   };
 
   const onOpenRunnerCheckIn = async () => {
-    if (!eventId) return;
+    if (!eventId || !distanceId) return;
     setBusy(true);
     try {
-      const current = await getKitPickup(eventId);
-      const oldWindow = current.opensAtLocal && current.closesAtLocal
-        ? `\nKhung hiện tại: ${current.opensAtLocal.replace("T", " ")} đến ${current.closesAtLocal.replace("T", " ")}.`
+      const current = checkInWindowOf(await getKitPickup(eventId), distanceId);
+      const oldWindow = current?.opensAtLocal && current.closesAtLocal
+        ? `\nKhung hiện tại của cự ly: ${current.opensAtLocal.replace("T", " ")} đến ${current.closesAtLocal.replace("T", " ")}.`
         : "";
-      if (!window.confirm(`Mở chung check-in VĐV và nhân sự cho cả giải trong 60 phút từ bây giờ (giờ Việt Nam)? Không đổi ngày giải hay giờ xuất phát.${oldWindow}`)) return;
-      const opened = await openSimulationRunnerCheckIn(eventId);
-      setRunnerCheckIn({ eventId, window: opened });
-      toastSuccess(`Đã mở check-in VĐV & nhân sự đến ${opened.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). Mở QR tại Quản lý nhân sự để staff điểm danh trước.`);
+      const reopened = current?.startedAtUtc ? " Cự ly này đã xuất phát, mở lại thì nhận check-in cho lượt mới." : "";
+      if (!window.confirm(`Mở check-in VĐV của cự ly này và điểm danh nhân sự trong 60 phút từ bây giờ (giờ Việt Nam)? Các cự ly khác giữ nguyên khung check-in. Đăng ký của cả giải sẽ được đóng. Không đổi ngày giải hay giờ xuất phát.${reopened}${oldWindow}`)) return;
+      const opened = checkInWindowOf(await openSimulationRunnerCheckIn(eventId, distanceId), distanceId);
+      setRunnerCheckIn(opened);
+      toastSuccess(`Đã đóng đăng ký, mở check-in VĐV của cự ly & nhân sự đến ${opened?.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). Mở QR tại Quản lý nhân sự để staff điểm danh trước.`);
     } catch (e) {
       toastError(e, "Không mở được check-in VĐV và nhân sự.");
     } finally {
@@ -461,6 +472,13 @@ export default function RaceSimulator() {
 
   const onCommit = async () => {
     if (!snapshot || snapshot.phase !== "Finished" || pendingDqCount > 0 || !realtimeReady) return;
+    if (
+      !window.confirm(
+        "Ghi kết quả của lượt này lên server? Ghi xong thì cự ly kết thúc: VĐV đã xuất phát mà không có kết quả thành DNF, VĐV chưa xuất phát thành DNS. Không hoàn tác được."
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     try {
       const res = await commitSimulationRun(snapshot.runId);
@@ -471,10 +489,15 @@ export default function RaceSimulator() {
       }
       const ok = res.items.filter((i) => i.outcome === "CommittedThisRun").length;
       const skipped = res.items.length - ok;
+      // Khớp BE: cự ly chỉ kết thúc khi đã ghi được kết quả và không còn dòng nào cần ghi lại.
+      const distanceFinished =
+        ok > 0 && !res.items.some((i) => i.outcome === "Retryable" || i.outcome === "Unknown");
       toastSuccess(
         `Đã ghi ${ok} kết quả lên server` +
           (skipped ? ` · ${skipped} bỏ qua/retry` : "") +
-          ". Leaderboard organizer/user đọc từ registration Finished."
+          (distanceFinished
+            ? ". Cự ly đã kết thúc, VĐV chưa có kết quả đã được ghi DNF hoặc DNS. Giải kết thúc khi mọi cự ly có VĐV đều kết thúc."
+            : ". Cự ly chưa kết thúc vì còn kết quả chưa ghi được.")
       );
     } catch (e) {
       toastError(e, "Ghi kết quả thất bại.");
@@ -561,8 +584,8 @@ export default function RaceSimulator() {
                   ? `Dự kiến ${preview?.eligibleRunnerCount ?? eligibleCount} VĐV được chạy, không cần check-in.`
                   : `Dự kiến ${preview?.eligibleRunnerCount ?? 0} được chạy · ${preview?.automaticDnsCount ?? 0} DNS · ${preview?.excludedCount ?? 0} không đủ điều kiện.`}
             </p>
-            {runnerCheckIn && runnerCheckIn.eventId === eventId && (
-              <p className="mt-1 text-xs">Giờ đóng check-in VĐV & nhân sự: {runnerCheckIn.window.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). QR điểm danh nằm trong Quản lý nhân sự.</p>
+            {runnerCheckIn && runnerCheckIn.distanceId === distanceId && (
+              <p className="mt-1 text-xs">Giờ đóng check-in của cự ly & nhân sự: {runnerCheckIn.closesAtLocal?.replace("T", " ")} (giờ Việt Nam). QR điểm danh nằm trong Quản lý nhân sự.</p>
             )}
           </div>
           <button
@@ -813,7 +836,7 @@ export default function RaceSimulator() {
             <p className="px-1 text-sm text-muted-foreground">
               <span className="mb-1 block font-semibold text-foreground">Chế độ: {simulationModeLabel(snapshot.mode)}</span>
               {snapshot.commitState === "Committed"
-                ? "Đã ghi kết quả chính thức. Reset không hoàn tác kết quả đã ghi."
+                ? "Đã ghi kết quả chính thức, cự ly đã kết thúc. Reset không hoàn tác kết quả đã ghi."
                 : snapshot.commitState === "Committing" || snapshot.commitState === "Partial"
                   ? "Lượt đang ghi hoặc đã ghi một phần kết quả. Quyết định đã khóa; reset không hoàn tác kết quả đã ghi."
                 : pendingDqCount > 0

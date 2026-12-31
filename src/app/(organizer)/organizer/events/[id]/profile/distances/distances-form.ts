@@ -5,6 +5,7 @@ import type {
   ReplaceEventDistancesRequest,
 } from "@/dto/event-distance.dto";
 import {
+  formatBibPreview,
   normalizeDistanceType,
   type DistanceLeaderboardCode,
 } from "@/lib/distance-types";
@@ -48,6 +49,10 @@ export type DistanceRow = {
   registeredCount: number;
   startAt: string;
   endAt: string;
+  /** Ngày xuất phát riêng (yyyy-MM-dd); "" = theo ngày giải. */
+  startDate: string;
+  /** Ngày cut-off riêng (yyyy-MM-dd); "" = cùng ngày xuất phát. */
+  endDate: string;
   types: PriceType[];
 };
 
@@ -109,8 +114,19 @@ function emptyFixedRow(
     registeredCount: 0,
     startAt: "",
     endAt: "",
+    startDate: "",
+    endDate: "",
     types,
   };
+}
+
+/** Giả lập có thể lưu cut-off qua nửa đêm mà không có ngày riêng: BE hiểu là hôm sau ngày xuất phát. */
+function savedEndDate(d: OrganizerDistanceDto, eventDate: string): string {
+  if (d.endDate) return d.endDate;
+  const start = d.startDate || eventDate;
+  return validDate(start) && d.startAt && d.endAt && d.endAt < d.startAt
+    ? new Date((dayNumber(start) + 1) * DAY_MS).toISOString().slice(0, 10)
+    : "";
 }
 
 function rowFromDistance(
@@ -118,7 +134,8 @@ function rowFromDistance(
   type: DistanceLeaderboardCode,
   data: OrganizerDistancesDetailDto,
   rowKey: string,
-  kmLocked: boolean
+  kmLocked: boolean,
+  eventDate: string
 ): DistanceRow {
   return {
     rowKey,
@@ -132,6 +149,8 @@ function rowFromDistance(
     registeredCount: d.registeredCount ?? 0,
     startAt: timeOnlyToInput(d.startAt ?? ""),
     endAt: timeOnlyToInput(d.endAt ?? ""),
+    startDate: d.startDate ?? "",
+    endDate: savedEndDate(d, eventDate),
     types: defaultTypes(d, data),
   };
 }
@@ -159,7 +178,8 @@ export function resolveSlotType(
 }
 
 export function createDistanceRows(
-  data: OrganizerDistancesDetailDto
+  data: OrganizerDistancesDetailDto,
+  eventDate = ""
 ): DistanceRow[] {
   const blankTypes: PriceType[] = [
     {
@@ -180,14 +200,14 @@ export function createDistanceRows(
     const type = resolveSlotType(d);
     if (type === "OTHER") {
       others.push(
-        rowFromDistance(d, "OTHER", data, `other-${d.id}`, false)
+        rowFromDistance(d, "OTHER", data, `other-${d.id}`, false, eventDate)
       );
       continue;
     }
     const existing = fixed.get(type as FixedLeaderboardType);
     if (!existing) {
       others.push(
-        rowFromDistance(d, type, data, `other-${d.id}`, false)
+        rowFromDistance(d, type, data, `other-${d.id}`, false, eventDate)
       );
       continue;
     }
@@ -198,7 +218,7 @@ export function createDistanceRows(
     }
     fixed.set(
       type as FixedLeaderboardType,
-      rowFromDistance(d, type, data, `slot-${type}`, true)
+      rowFromDistance(d, type, data, `slot-${type}`, true, eventDate)
     );
   }
 
@@ -235,6 +255,8 @@ export function addOtherDistanceRow(rows: DistanceRow[]): DistanceRow[] {
     registeredCount: 0,
     startAt: "",
     endAt: "",
+    startDate: "",
+    endDate: "",
     types,
   };
   return sharePriceTypes([...rows, next]);
@@ -326,6 +348,55 @@ function validDate(value: string): boolean {
   );
 }
 
+const DAY_MS = 86_400_000;
+
+function dayNumber(ymd: string): number {
+  return Date.parse(`${ymd}T00:00:00Z`) / DAY_MS;
+}
+
+/** Các ngày của giải (yyyy-MM-dd): ngày riêng của cự ly phải nằm trong khoảng này. */
+export type EventDays = { from: string; to: string };
+
+export function extractEventDays(
+  date?: string | null,
+  endDate?: string | null
+): EventDays | null {
+  const from = (date ?? "").slice(0, 10);
+  const to = (endDate ?? "").slice(0, 10);
+  if (!validDate(from)) return null;
+  return { from, to: validDate(to) && to > from ? to : from };
+}
+
+/** Ngày xuất phát và ngày cut-off đang áp dụng cho cự ly. */
+export function getDistanceDays(
+  row: Pick<DistanceRow, "startDate" | "endDate">,
+  eventDays: EventDays
+): { start: string; end: string } {
+  const start = row.startDate || eventDays.from;
+  return { start, end: row.endDate || start };
+}
+
+/** Chọn đúng ngày giải thì bỏ ngày riêng, để cự ly đi theo khi BTC đổi ngày giải. */
+export function pickDistanceStartDate(
+  row: Pick<DistanceRow, "startDate" | "endDate">,
+  eventDays: EventDays,
+  value: string
+): Pick<DistanceRow, "startDate" | "endDate"> {
+  const start = value || eventDays.from;
+  return {
+    startDate: start === eventDays.from ? "" : start,
+    endDate: row.endDate > start ? row.endDate : "",
+  };
+}
+
+export function pickDistanceEndDate(
+  row: Pick<DistanceRow, "startDate" | "endDate">,
+  eventDays: EventDays,
+  value: string
+): Pick<DistanceRow, "endDate"> {
+  return { endDate: value === getDistanceDays(row, eventDays).start ? "" : value };
+}
+
 export type RegistrationDateWindow = {
   /** YYYY-MM-DD (ngày lịch VN / local của thời điểm mở đăng ký) */
   from: string;
@@ -375,7 +446,7 @@ export function getPriceTypeDateError(
   today = todayYmdLocal()
 ): string | null {
   if (!registrationWindow) {
-    return "Cần thiết lập đầy đủ thời điểm mở và đóng đăng ký ở Thông tin cơ bản trước.";
+    return "Cần thiết lập ngày mở đăng ký ở Thông tin cơ bản trước.";
   }
   const key = type.key.trim().toLowerCase();
   const isRegularType = key === "regular";
@@ -461,10 +532,11 @@ export function validateDistanceRows(
   rows: DistanceRow[],
   packageCap?: number,
   registrationWindow: RegistrationDateWindow | null = null,
-  today = todayYmdLocal()
+  today = todayYmdLocal(),
+  eventDays: EventDays | null = null
 ): string | null {
   if (!registrationWindow) {
-    return "Vui lòng thiết lập đầy đủ thời điểm mở và đóng đăng ký ở mục Thông tin cơ bản trước khi cấu hình cự ly và giá vé.";
+    return "Vui lòng thiết lập ngày mở đăng ký ở mục Thông tin cơ bản trước khi cấu hình cự ly và giá vé.";
   }
   const selected = rows.filter((r) => r.selected);
   if (!selected.length) return "Chọn ít nhất một cự ly.";
@@ -500,10 +572,25 @@ export function validateDistanceRows(
     if (capacity < row.registeredCount) {
       return prefix + "Sức chứa không được thấp hơn số VĐV đã đăng ký.";
     }
+    let cutoffDays = 0;
+    if (eventDays) {
+      const { start, end } = getDistanceDays(row, eventDays);
+      if (start < eventDays.from || start > eventDays.to || end > eventDays.to) {
+        const days =
+          eventDays.to > eventDays.from
+            ? `${formatYmdVi(eventDays.from)} – ${formatYmdVi(eventDays.to)}`
+            : formatYmdVi(eventDays.from);
+        return prefix + `Ngày xuất phát và ngày cut-off phải nằm trong ngày của giải (${days}).`;
+      }
+      cutoffDays = dayNumber(end) - dayNumber(start);
+      if (cutoffDays < 0) {
+        return prefix + "Ngày cut-off không được trước ngày xuất phát.";
+      }
+    }
     if (
       row.startAt &&
       row.endAt &&
-      timeToSeconds(row.endAt) - timeToSeconds(row.startAt) <
+      cutoffDays * 86_400 + timeToSeconds(row.endAt) - timeToSeconds(row.startAt) <
         MIN_CUTOFF_AFTER_START_MINUTES * 60
     ) {
       return (
@@ -564,6 +651,8 @@ export function buildDistancesPayload(
         basePrice: Number(r.types[0].price),
         startAt: r.startAt ? timeWithSeconds(r.startAt) : null,
         endAt: r.endAt ? timeWithSeconds(r.endAt) : null,
+        startDate: r.startDate || null,
+        endDate: (r.endAt && r.endDate) || null,
       };
     }),
     ticketPricing: {
@@ -583,6 +672,41 @@ export function buildDistancesPayload(
       ),
     },
   };
+}
+
+/** Đổi sức chứa thì BE đổi luôn dải BIB đã lưu: nêu dải mới và dải bị bỏ trống. Null = không dải nào đổi. */
+export function describeBibRangeChanges(
+  before: OrganizerDistanceDto[],
+  after: OrganizerDistanceDto[]
+): string | null {
+  const saved = new Map(after.map((d) => [d.id, d]));
+  const moved: string[] = [];
+  const cleared: string[] = [];
+  for (const old of before) {
+    const now = saved.get(old.id);
+    if (!now || !old.bibRangeStart || !old.bibRangeEnd) continue;
+    if (!now.bibRangeStart || !now.bibRangeEnd) {
+      cleared.push(`«${now.name}»`);
+    } else if (
+      now.bibRangeStart !== old.bibRangeStart ||
+      now.bibRangeEnd !== old.bibRangeEnd
+    ) {
+      const prefix = now.bibPrefix ?? "";
+      moved.push(
+        `«${now.name}» ${formatBibPreview(prefix, now.bibRangeStart)} – ${formatBibPreview(prefix, now.bibRangeEnd)}`
+      );
+    }
+  }
+  const parts: string[] = [];
+  if (moved.length) {
+    parts.push(`Dải BIB đã đổi theo sức chứa: ${moved.join(", ")}.`);
+  }
+  if (cleared.length) {
+    parts.push(
+      `Dải BIB của ${cleared.join(", ")} không còn đủ số tới 9999 nên đã bỏ trống, vào Cấu hình BIB để đặt lại.`
+    );
+  }
+  return parts.join(" ") || null;
 }
 
 function timeWithSeconds(time: string) {

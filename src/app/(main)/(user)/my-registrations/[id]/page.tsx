@@ -544,7 +544,7 @@ export default function RegistrationDetailPage() {
             </div>
             <div>
               <p className="text-[10px] uppercase text-muted-foreground font-semibold">Ngày</p>
-              <p className="font-medium">{event ? formatDate(event.date) : "—"}</p>
+              <p className="font-medium">{event ? formatDate(reg.raceDate ?? event.date) : "—"}</p>
             </div>
             <div>
               <p className="text-[10px] uppercase text-muted-foreground font-semibold">

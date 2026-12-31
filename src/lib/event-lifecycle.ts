@@ -40,6 +40,16 @@ export function hasEventFinished(event: EventLifecycleDates, now = new Date()): 
   );
 }
 
+/**
+ * Giải đang chạy: BE đã chuyển in-progress, hoặc đã tới ngày tổ chức.
+ * Status closed = đã đóng đăng ký, chưa tới giờ chạy → chưa tính là đang chạy.
+ */
+export function isEventRunning(event: EventLifecycleDates, now = new Date()): boolean {
+  const sk = statusKey(event.status || "");
+  if (sk === "closed" || isEventEnded(event, now)) return false;
+  return sk === "in-progress" || isEventStarted(event, now);
+}
+
 /** Đã tới/qua ngày tổ chức và chưa kết thúc. */
 export function isEventStarted(event: EventLifecycleDates, now = new Date()): boolean {
   if (isEventEnded(event, now)) return false;
@@ -77,7 +87,7 @@ export function isPublicRegistrationLive(
 
 /**
  * Badge thẻ “Giải của tôi” — khớp bộ lọc:
- * Chưa duyệt / Chờ duyệt / Đã duyệt / Đã từ chối / Đã bắt đầu / Đã kết thúc
+ * Chưa duyệt / Chờ duyệt / Đã duyệt / Đã đóng đăng ký / Đã từ chối / Đang chạy / Đã kết thúc
  */
 export function getMyEventsCardStatusLabel(
   event: EventLifecycleDates & { status: string },
@@ -90,13 +100,13 @@ export function getMyEventsCardStatusLabel(
   if (sk === "cancelled") return "Đã hủy";
   if (sk === "suspended") return "Hết hạn gói";
   if (isEventEnded(event, now) || sk === "completed") return "Đã kết thúc";
-  if (isEventStarted(event, now) || sk === "in-progress") return "Đã bắt đầu";
-  // approved / registration-open / closed (chưa tới race day)
+  if (isEventRunning(event, now)) return "Đang chạy";
+  if (sk === "closed") return "Đã đóng đăng ký";
+  // approved / registration-open (chưa tới race day)
   if (
     sk === "approved" ||
     sk === "published" ||
-    sk === "registration-open" ||
-    sk === "closed"
+    sk === "registration-open"
   ) {
     return "Đã duyệt";
   }
@@ -111,7 +121,7 @@ export function getPublicEventStatusBadgeClass(label: string): string {
     case "Sắp mở":
     case "Chờ mở":
       return "bg-amber-500 text-zinc-950";
-    case "Đang diễn ra":
+    case "Đang chạy":
       return "bg-rose-600 text-white";
     case "Hết slot":
     case "Đã hủy":
@@ -133,8 +143,9 @@ export function getMyEventsCardStatusColor(label: string): string {
     case "Chờ duyệt":
     case "Chưa duyệt":
       return "bg-amber-500 text-zinc-950";
-    case "Đã bắt đầu":
+    case "Đang chạy":
       return "bg-orange-600 text-white";
+    case "Đã đóng đăng ký":
     case "Đã kết thúc":
     case "Hết hạn gói":
       return "bg-zinc-800 text-white";
@@ -153,7 +164,7 @@ export function getPublicEventStatusLabel(
 ): string {
   const sk = statusKey(event.status || "");
   if (isEventEnded(event, now) || sk === "completed") return "Đã kết thúc";
-  if (isEventStarted(event, now) || sk === "in-progress") return "Đang diễn ra";
+  if (isEventRunning(event, now)) return "Đang chạy";
   if (isPublicRegistrationLive(event, now)) return "Đang mở";
   if (
     sk === "approved" ||

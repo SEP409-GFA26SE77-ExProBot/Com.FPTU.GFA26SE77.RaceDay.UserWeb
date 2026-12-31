@@ -26,7 +26,7 @@ export function utcToVnDateInput(iso: string | null | undefined): string {
 }
 
 /**
- * Ngày "YYYY-MM-DD" (giờ Việt Nam) → ISO UTC. Mở ĐK = 00:00:00 đầu ngày, đóng ĐK = 23:59:59 cuối ngày.
+ * Ngày "YYYY-MM-DD" (giờ Việt Nam) → ISO UTC. Mở ĐK = 00:00:00 đầu ngày.
  */
 export function vnDateInputToUtcIso(
   ymd: string,
@@ -73,3 +73,18 @@ export {
   LEGACY_OPTIONAL_DOC_META,
   isPlanRelatedDocument,
 } from "@/lib/event-profile-docs";
+
+/**
+ * Hạn đăng ký mặc định, khớp BE RaceEvent.ResolveRegistrationClosesAtUtc:
+ * 23:59:59 giờ Việt Nam ngày trước ngày chạy, không muộn hơn hạn gói.
+ */
+export function defaultRegistrationClosesAt(
+  raceDate: string,
+  packageExpiresAtUtc?: string | null
+): Date | null {
+  const raceDay = new Date(`${raceDate.slice(0, 10)}T00:00:00+07:00`);
+  if (Number.isNaN(raceDay.getTime())) return null;
+  const closes = new Date(raceDay.getTime() - 1000);
+  const expires = packageExpiresAtUtc ? new Date(packageExpiresAtUtc) : null;
+  return expires && expires < closes ? expires : closes;
+}

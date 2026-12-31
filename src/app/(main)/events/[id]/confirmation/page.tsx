@@ -273,7 +273,7 @@ function ConfirmationContent() {
               <div className="flex items-center gap-1.5">
                 <Calendar className="h-4 w-4 text-orange-500" />
                 <span className="text-sm font-bold text-foreground">
-                  {event ? formatDate(event.date) : "Chưa xác định"}
+                  {event ? formatDate(registration?.raceDate ?? event.date) : "Chưa xác định"}
                 </span>
               </div>
             </div>

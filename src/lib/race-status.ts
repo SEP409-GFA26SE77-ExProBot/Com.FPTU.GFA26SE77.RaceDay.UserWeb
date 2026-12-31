@@ -15,3 +15,11 @@ export function hasFinishedRace(registration: RegistrationRaceStatus): boolean {
   return registration.status === "finished"
     && (registration.raceStatus == null || registration.raceStatus === "finished");
 }
+
+/** Organizer list filter. DNS/DNF/DQ change raceStatus only, so they are excluded from "confirmed" here. */
+export function matchesRegistrationFilter(registration: RegistrationRaceStatus, filter: string): boolean {
+  if (filter === "all") return true;
+  const stopped = ["dns", "dnf", "dq"].includes(getRegistrationDisplayStatus(registration));
+  if (filter === "stopped") return stopped;
+  return registration.status === filter && !stopped;
+}

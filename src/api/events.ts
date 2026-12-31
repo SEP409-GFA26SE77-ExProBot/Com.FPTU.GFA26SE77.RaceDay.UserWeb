@@ -123,6 +123,16 @@ export function invalidateEventCache(eventId?: string) {
   discoverCache = null;
 }
 
+export const EVENT_STATUS_CHANGED = "raceday:event-status-changed";
+
+/** Thao tác vừa rồi có thể đổi trạng thái giải ở BE: bỏ cache và báo cho nơi đang hiển thị trạng thái. */
+export function notifyEventStatusChanged(eventId?: string) {
+  invalidateEventCache(eventId);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(EVENT_STATUS_CHANGED));
+  }
+}
+
 /** Get event detail by ID (public) */
 export async function getEventById(eventId: string): Promise<RaceEventDto> {
   const now = Date.now();

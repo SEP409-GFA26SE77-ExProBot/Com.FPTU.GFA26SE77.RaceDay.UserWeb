@@ -2,6 +2,7 @@
  * Organizer race simulation — REST qua BFF `/api/backend`.
  * Realtime vị trí: SignalR hub (xem `useSimulationHub`).
  */
+import { notifyEventStatusChanged } from "@/api/events";
 import api from "@/config/axios";
 
 const SIM = "api/v1/simulation";
@@ -230,6 +231,12 @@ export type SimulationStartNowDto = {
   eventDate: string;
   /** HH:mm, giờ Việt Nam */
   startAt: string;
+  /** Cut-off mới của cự ly, HH:mm */
+  endAt?: string | null;
+  /** Ngày của cut-off, yyyy-MM-dd (có thể là hôm sau) */
+  endDate?: string;
+  /** Số VĐV chưa check-in vừa bị chuyển DNS */
+  dnsCount?: number;
 };
 
 /** Đặt ngày giải = hôm nay và giờ xuất phát cự ly = bây giờ (Asia/Ho_Chi_Minh). */
@@ -238,9 +245,11 @@ export async function setSimulationStartNow(
   distanceId: string
 ): Promise<SimulationStartNowDto> {
   try {
-    return (await api.post(
+    const result = (await api.post(
       `api/v1/event/organizer/${encodeURIComponent(eventId)}/distances/${encodeURIComponent(distanceId)}/simulation/start-now`
     )) as SimulationStartNowDto;
+    notifyEventStatusChanged(eventId);
+    return result;
   } catch (e) {
     throw simError(e, "Không đặt được giờ xuất phát.");
   }
@@ -263,7 +272,12 @@ export async function openSimulationCheckIn(
   }
 }
 
-export const startSimulationRun = (runId: string) => postRun(runId, "start");
+/** Xuất phát lượt chạy: BE đồng thời đóng đăng ký của giải. */
+export async function startSimulationRun(runId: string): Promise<SimulationSnapshotDto> {
+  const snapshot = await postRun(runId, "start");
+  notifyEventStatusChanged();
+  return snapshot;
+}
 export const pauseSimulationRun = (runId: string) => postRun(runId, "pause");
 export const resumeSimulationRun = (runId: string) => postRun(runId, "resume");
 
@@ -304,9 +318,11 @@ export async function commitSimulationRun(
   runId: string
 ): Promise<SimulationCommitResponseDto> {
   try {
-    return (await api.post(
+    const result = (await api.post(
       `${SIM}/runs/${runId}/commit`
     )) as SimulationCommitResponseDto;
+    notifyEventStatusChanged();
+    return result;
   } catch (e) {
     throw simError(e, "Ghi kết quả giả lập thất bại.");
   }

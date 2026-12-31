@@ -24,6 +24,7 @@ import {
   type StaffCoverageGap,
 } from "@/lib/organizer-staff";
 import { getEventCourse } from "@/api/race-map";
+import { courseGapText } from "@/lib/race-map/course";
 import OrganizerEventStatusModal from "@/components/events/OrganizerEventStatusModal";
 import CancelEventDialog from "@/components/organizer/CancelEventDialog";
 import type { RaceEventDto, TicketPricingDto } from "@/dto/event.dto";
@@ -64,40 +65,6 @@ function hasPricing(event: RaceEventDto): boolean {
   );
 }
 
-/** Có dữ liệu cung đường thật (không tính tọa độ start placeholder). */
-function isNonEmptyRoute(v: unknown): boolean {
-  if (v == null) return false;
-  if (Array.isArray(v)) return v.length >= 2;
-  if (typeof v === "string") {
-    const t = v.trim();
-    if (!t || t === "{}" || t === "[]" || t === "null") return false;
-    try {
-      return isNonEmptyRoute(JSON.parse(t));
-    } catch {
-      return t.length > 8;
-    }
-  }
-  if (typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    if (Array.isArray(o.coordinates) && o.coordinates.length > 0) return true;
-    if (Array.isArray(o.features) && o.features.length > 0) return true;
-    if (Array.isArray(o.points) && o.points.length >= 2) return true;
-    const keys = Object.keys(o);
-    return keys.length > 0 && JSON.stringify(o) !== "{}";
-  }
-  return false;
-}
-
-/** Route gắn trên distance DTO (RouteGeometryJson → leaflet/geo/osrm). */
-function distanceHasRouteGeometry(event: RaceEventDto): boolean {
-  return (event.distances || []).some(
-    (d) =>
-      isNonEmptyRoute(d.leafletPolyline) ||
-      isNonEmptyRoute(d.geoJson) ||
-      isNonEmptyRoute(d.osrmWaypoints)
-  );
-}
-
 function requiredDocsOk(event: RaceEventDto): boolean {
   const keys = new Set(
     (event.documents || [])
@@ -113,7 +80,8 @@ export default function ProfileOpenRegClient() {
   const [event, setEvent] = useState<RaceEventDto | null>(null);
   /** Cự ly còn thiếu Race staff / Photographer (BE chặn gửi duyệt khi còn thiếu). */
   const [staffGaps, setStaffGaps] = useState<StaffCoverageGap[]>([]);
-  const [mapReady, setMapReady] = useState(false);
+  /** Cự ly chưa vẽ xong bản đồ (BE chặn gửi duyệt khi còn thiếu, vì gửi xong là khoá bản đồ). */
+  const [mapGaps, setMapGaps] = useState<string[]>([]);
   const [mapWarnings, setMapWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useOrganizerErrorState();
@@ -143,7 +111,7 @@ export default function ProfileOpenRegClient() {
     // Map module course (polyline + checkpoints) — không tin tọa độ start seed.
     const distances = data.distances || [];
     if (distances.length === 0) {
-      setMapReady(false);
+      setMapGaps(["chưa có cự ly"]);
       setMapWarnings([]);
     } else {
       const courses = await Promise.all(
@@ -159,18 +127,14 @@ export default function ProfileOpenRegClient() {
           }
         })
       );
-      const readyFromCourse = courses.some((x) => x.course !== null);
-      setMapReady(readyFromCourse || distanceHasRouteGeometry(data));
+      setMapGaps(
+        courses.flatMap(({ distance: d, course }) => {
+          const gap = courseGapText(course, d.distanceKm);
+          return gap ? [`${d.name || `${d.distanceKm}K`}: ${gap}`] : [];
+        })
+      );
 
       const warnings: string[] = [];
-      const missingMap = courses.filter((x) => x.course === null);
-      if (missingMap.length > 0) {
-        warnings.push(
-          `Chưa có bản đồ cho ${missingMap.length}/${distances.length} cự ly (${missingMap
-            .map((x) => x.distance.name || `${x.distance.distanceKm}K`)
-            .join(", ")}).`
-        );
-      }
       const noMidCp = courses.filter(
         (x) =>
           x.course !== null &&
@@ -262,8 +226,9 @@ export default function ProfileOpenRegClient() {
       },
       {
         id: "map",
-        label: "Đã thiết lập bản đồ / cung đường",
-        ok: mapReady,
+        label: "Mỗi cự ly đã vẽ xong bản đồ",
+        detail: mapGaps.join("; ") || undefined,
+        ok: mapGaps.length === 0,
         href: `/organizer/events/${eventId}/setup-map`,
       },
       {
@@ -275,14 +240,12 @@ export default function ProfileOpenRegClient() {
       },
       {
         id: "window",
-        label: "Đã đặt đầy đủ lịch mở & đóng đăng ký",
-        ok: Boolean(
-          event.registrationOpensAtUtc && event.registrationClosesAtUtc
-        ),
+        label: "Đã đặt ngày mở đăng ký",
+        ok: Boolean(event.registrationOpensAtUtc),
         href: `${base}/basic#registration-window`,
       },
     ];
-  }, [event, eventId, staffOk, missingStaffParts, mapReady]);
+  }, [event, eventId, staffOk, missingStaffParts, mapGaps]);
 
   const requiredReady = checks.every((c) => c.ok);
   const sk = event ? statusKey(event.status) : "";
@@ -452,13 +415,14 @@ export default function ProfileOpenRegClient() {
           </div>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Sau khi admin duyệt giải, hệ thống sẽ tự mở / đóng đăng ký đúng lịch đã
-          đặt. Muốn mở hoặc đóng thủ công, dùng nút ở trang Giả lập đua.
+          Sau khi admin duyệt giải, hệ thống tự mở đăng ký đúng ngày đã đặt và tự
+          đóng lúc 23:59:59 ngày trước ngày chạy. Muốn mở hoặc đóng thủ công, dùng nút ở trang Giả lập đua.
         </p>
         {canSubmit && (
           <p className="mt-2 text-xs font-medium text-amber-700">
             Hoàn tất checklist → bấm <strong>Gửi admin duyệt giải</strong>. Chỉ
-            sau khi admin duyệt mới mở được đăng ký.
+            sau khi admin duyệt mới mở được đăng ký. Gửi xong thì hồ sơ giải và
+            bản đồ bị khoá, chỉ sửa lại được nếu bị từ chối.
           </p>
         )}
         {isPending && (

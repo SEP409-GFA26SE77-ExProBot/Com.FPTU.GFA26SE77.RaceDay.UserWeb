@@ -6,11 +6,12 @@ import vm from "node:vm";
 import ts from "typescript";
 
 // Exercise the provider's public actions without a browser or live map services.
-async function editor({ routeRequest } = {}) {
+async function editor({ routeRequest, status = "draft", loadCourse, saveCourse } = {}) {
   const hooks = [];
   const effects = [];
   const modules = new Map();
   const saves = [];
+  const errors = [];
   let cursor = 0;
   let dirty = true;
   let current;
@@ -57,14 +58,14 @@ async function editor({ routeRequest } = {}) {
     vm.runInNewContext(code, { exports, require(id) {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }) };
-      if (id === "@/api/events") return { getEventById: async () => ({ distances: [{ id: "short", name: "5K" }, { id: "long", name: "10K" }] }) };
+      if (id === "@/api/events") return { getEventById: async () => ({ status, distances: [{ id: "short", name: "5K" }, { id: "long", name: "10K" }] }) };
       if (id === "@/api/race-map") return {
-        getEventCourse: async (_event, distance) => structuredClone(courses[distance]),
+        getEventCourse: async (_event, distance) => { await loadCourse?.(distance); return structuredClone(courses[distance]); },
         hasEventCourse: async () => true,
-        saveEventCourse: async (_event, distance, course) => { saves.push({ distance, course }); return course; },
+        saveEventCourse: async (_event, distance, course) => { saves.push({ distance, course }); await saveCourse?.(); return course; },
       };
       if (id === "@/lib/race-map/osrm") return { fetchOsrmRoute: routeRequest ?? (async () => ({ polyline: courses.short.polyline, distanceKm: courses.short.distanceKm })) };
-      if (id === "@/lib/toast") return { toastError() {}, toastInfo() {}, toastSuccess() {} };
+      if (id === "@/lib/toast") return { toastError: (error, fallback) => errors.push(fallback ?? error), toastInfo() {}, toastSuccess() {} };
       if (id.startsWith("@/")) {
         const base = path.resolve("src", id.slice(2));
         return load(fs.existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
@@ -93,7 +94,7 @@ async function editor({ routeRequest } = {}) {
     throw new Error("Editor did not settle");
   }
   await flush();
-  return { get current() { return current; }, flush, saves, courses };
+  return { get current() { return current; }, flush, saves, errors, courses };
 }
 
 test("undo starts disabled and ignores edits that change nothing", async () => {
@@ -202,6 +203,59 @@ test("undo is disabled during snapping and stale results cannot overwrite anothe
   assert.equal(map.current.draft.distanceId, "long");
   assert.equal(map.current.draft.title, "Long course");
   assert.equal(map.current.canUndo, false);
+});
+
+test("a map is written only when the organizer applies it, once per press", async () => {
+  let finishSave;
+  const map = await editor({ saveCourse: () => new Promise((resolve) => { finishSave = resolve; }) });
+  await map.current.selectDistance("long");
+  await map.flush();
+  assert.equal(map.saves.length, 0);
+
+  map.current.applyCourse();
+  await map.flush();
+  map.current.applyCourse();
+  await map.flush();
+  assert.equal(map.current.saving, true);
+  assert.deepEqual(map.saves.map((save) => save.distance), ["long"]);
+
+  finishSave();
+  await map.flush();
+  await map.flush();
+  assert.equal(map.current.saving, false);
+});
+
+test("a distance whose map cannot be loaded does not take over the previous map", async () => {
+  const map = await editor({ loadCourse: async (distance) => { if (distance === "long") throw new Error("offline"); } });
+  assert(map.current.draft.polyline.length > 1);
+  await map.current.selectDistance("long");
+  await map.flush();
+  assert.equal(map.current.draft.polyline.length, 0);
+  assert.equal(map.errors.length, 1);
+  map.current.applyCourse();
+  await map.flush();
+  assert.equal(map.saves.length, 0);
+});
+
+test("a submitted event only shows its map", async () => {
+  for (const status of ["pending", "approved", "registration-open", "closed", "in-progress", "completed"]) {
+    const map = await editor({ status });
+    assert.equal(map.current.locked, true, status);
+    assert.equal(map.current.tool, "view", status);
+    assert(map.current.draft.polyline.length > 1, status);
+    map.current.setTool("checkpoint");
+    map.current.applyCourse();
+    await map.flush();
+    assert.equal(map.current.tool, "view", status);
+    assert.equal(map.saves.length, 0, status);
+  }
+  for (const status of ["draft", "rejected"]) {
+    const map = await editor({ status });
+    assert.equal(map.current.locked, false, status);
+    map.current.applyCourse();
+    await map.flush();
+    assert.equal(map.saves.length, 1, status);
+  }
 });
 
 test("undo retains the most recent fifty edits", async () => {

@@ -446,7 +446,7 @@ function PendingInner() {
                     <p className="font-semibold text-foreground">{eventName}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {distanceLabel}
-                      {event?.date ? ` · ${formatDate(event.date)}` : ""}
+                      {event?.date ? ` · ${formatDate(reg.raceDate ?? event.date)}` : ""}
                     </p>
                   </td>
                   <td className="px-3 py-3 text-right font-extrabold text-orange-600">

@@ -21,6 +21,7 @@ import {
   getRegistrationStatusColor,
   getRegistrationStatusLabel,
 } from "@/lib/format";
+import { matchesRegistrationFilter } from "@/lib/race-status";
 import {
   formatMedicalLabels,
   hasSpecialMedical,
@@ -86,7 +87,7 @@ export default function RegistrationApprovalsPanel({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return regs.filter((r) => {
-      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (!matchesRegistrationFilter(r, statusFilter)) return false;
       if (distanceFilter !== "all" && r.distanceId !== distanceFilter) {
         return false;
       }
@@ -231,6 +232,8 @@ export default function RegistrationApprovalsPanel({
             >
               <option value="pending_approval">Chờ duyệt</option>
               <option value="confirmed">Đã duyệt</option>
+              <option value="finished">Đã hoàn thành</option>
+              <option value="stopped">DNS / DNF / DQ</option>
               <option value="rejected">Đã từ chối</option>
               <option value="all">Tất cả</option>
             </select>

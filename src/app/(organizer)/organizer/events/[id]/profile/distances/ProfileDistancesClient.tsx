@@ -20,25 +20,32 @@ import {
 } from "@/api/event-packages";
 import EventProfileSectionHeader from "@/components/organizer/EventProfileSectionHeader";
 import type { RaceEventDto } from "@/dto/event.dto";
+import type { OrganizerDistanceDto } from "@/dto/event-distance.dto";
 import { getApiErrorMessage } from "@/lib/error";
-import { toastError, toastSuccess } from "@/lib/toast";
+import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 import { canEditProfile } from "../_shared";
 import {
   addOtherDistanceRow,
   addSharedPriceType,
   buildDistancesPayload,
   createDistanceRows,
+  describeBibRangeChanges,
+  extractEventDays,
   extractRegistrationDateWindow,
   formatYmdVi,
+  getDistanceDays,
   getPriceTypeDateError,
   getPriceTypeError,
   maxYmd,
+  pickDistanceEndDate,
+  pickDistanceStartDate,
   removeOtherDistanceRow,
   removeSharedPriceType,
   requiresRegularDates,
   updateSharedPriceType,
   validateDistanceRows,
   type DistanceRow,
+  type EventDays,
   type PriceType,
 } from "./distances-form";
 import { todayYmdLocal } from "@/lib/event-lifecycle";
@@ -48,6 +55,7 @@ export default function ProfileDistancesClient() {
   const eventId = String(params?.id || "");
   const [event, setEvent] = useState<RaceEventDto | null>(null);
   const [rows, setRows] = useState<DistanceRow[]>([]);
+  const [saved, setSaved] = useState<OrganizerDistanceDto[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +74,8 @@ export default function ProfileDistancesClient() {
         registrationClosesAtUtc:
           detail.registrationClosesAtUtc ?? metadata.registrationClosesAtUtc,
       },
-      rows: createDistanceRows(detail),
+      rows: createDistanceRows(detail, metadata.date),
+      saved: detail.distances,
     };
   }, [eventId]);
 
@@ -78,6 +87,7 @@ export default function ProfileDistancesClient() {
         if (!cancelled) {
           setEvent(setup.event);
           setRows(setup.rows);
+          setSaved(setup.saved);
           setError(null);
         }
       })
@@ -100,6 +110,7 @@ export default function ProfileDistancesClient() {
     event?.registrationClosesAtUtc
   );
   const hasRegistrationWindow = Boolean(registrationWindow);
+  const eventDays = extractEventDays(event?.date, event?.endDate);
   const disabled = !editable || saving;
   const pricingDisabled = disabled || !hasRegistrationWindow;
   const selected = rows.filter((r) => r.selected);
@@ -142,7 +153,9 @@ export default function ProfileDistancesClient() {
     const validation = validateDistanceRows(
       rows,
       packageCap,
-      registrationWindow
+      registrationWindow,
+      todayYmdLocal(),
+      eventDays
     );
     if (validation) {
       setError(validation);
@@ -158,6 +171,9 @@ export default function ProfileDistancesClient() {
         const setup = await fetchSetup();
         setEvent(setup.event);
         setRows(setup.rows);
+        setSaved(setup.saved);
+        const bibChanges = describeBibRangeChanges(saved, setup.saved);
+        if (bibChanges) toastInfo(bibChanges, { autoClose: 10000 });
       } catch (e) {
         setEvent(null);
         setError(
@@ -225,7 +241,7 @@ export default function ProfileDistancesClient() {
               disabled={saving || !hasRegistrationWindow}
               title={
                 !hasRegistrationWindow
-                  ? "Thiết lập thời điểm mở & đóng đăng ký ở Thông tin cơ bản trước"
+                  ? "Thiết lập ngày mở đăng ký ở Thông tin cơ bản trước"
                   : undefined
               }
               onClick={() => void handleSave()}
@@ -265,12 +281,12 @@ export default function ProfileDistancesClient() {
             <CalendarRange className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
             <div>
               <p className="font-bold">
-                Chưa thiết lập thời điểm mở và đóng bán vé
+                Chưa thiết lập ngày mở bán vé
               </p>
               <p className="mt-0.5 text-xs text-amber-800">
-                Vui lòng cài đặt đầy đủ lịch mở/đóng đăng ký tại mục Thông tin
-                cơ bản trước. Tất cả đợt giá vé cự ly sẽ được giới hạn trong
-                khoảng thời gian này.
+                Vui lòng chọn ngày mở đăng ký tại mục Thông tin cơ bản trước. Tất
+                cả đợt giá vé cự ly nằm trong khoảng từ ngày mở đến hết ngày
+                trước ngày chạy.
               </p>
             </div>
           </div>
@@ -303,6 +319,29 @@ export default function ProfileDistancesClient() {
                 ? ` / ${packageCap.toLocaleString("vi-VN")} VĐV (gói)`
                 : " VĐV"}
             </p>
+            {eventDays && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {eventDays.to > eventDays.from ? (
+                  <>
+                    Mỗi cự ly có ngày xuất phát và ngày cut-off riêng trong khoảng{" "}
+                    {formatYmdVi(eventDays.from)} – {formatYmdVi(eventDays.to)}, không
+                    chọn thì theo ngày {formatYmdVi(eventDays.from)}.
+                  </>
+                ) : (
+                  <>
+                    Giải diễn ra một ngày ({formatYmdVi(eventDays.from)}). Muốn cự ly
+                    chạy hoặc cut-off sang ngày khác, đặt «Ngày kết thúc» ở{" "}
+                    <Link
+                      href={`/organizer/events/${eventId}/profile/basic`}
+                      className="font-bold text-orange-600"
+                    >
+                      Thông tin cơ bản
+                    </Link>{" "}
+                    trước.
+                  </>
+                )}
+              </p>
+            )}
           </div>
           {editable && (
             <button
@@ -322,6 +361,7 @@ export default function ProfileDistancesClient() {
             <DistanceAccordion
               key={row.rowKey}
               row={row}
+              eventDays={eventDays}
               disabled={disabled}
               onPatch={(patch) => updateRow(row.rowKey, patch)}
             />
@@ -330,6 +370,7 @@ export default function ProfileDistancesClient() {
             <DistanceAccordion
               key={row.rowKey}
               row={row}
+              eventDays={eventDays}
               disabled={disabled}
               onPatch={(patch) => updateRow(row.rowKey, patch)}
               onRemove={
@@ -388,7 +429,7 @@ export default function ProfileDistancesClient() {
         {!hasRegistrationWindow ? (
           <div className="mt-5 rounded-xl border border-dashed border-amber-300 bg-amber-50/40 p-6 text-center text-sm text-amber-900">
             <p className="font-semibold">
-              Cần cài đặt lịch mở &amp; đóng đăng ký trước khi thiết lập giá vé.
+              Cần chọn ngày mở đăng ký trước khi thiết lập giá vé.
             </p>
             <Link
               href={`/organizer/events/${eventId}/profile/basic#registration-window`}
@@ -613,11 +654,13 @@ export default function ProfileDistancesClient() {
 
 function DistanceAccordion({
   row,
+  eventDays,
   disabled,
   onPatch,
   onRemove,
 }: {
   row: DistanceRow;
+  eventDays: EventDays | null;
   disabled: boolean;
   onPatch: (patch: Partial<DistanceRow>) => void;
   onRemove?: () => void;
@@ -626,6 +669,11 @@ function DistanceAccordion({
     row.type === "OTHER"
       ? `Khác · ${row.distanceKm ? `${row.distanceKm} km` : "nhập km"}`
       : `${row.distanceKm} km`;
+  const days = eventDays && getDistanceDays(row, eventDays);
+  const pickDays =
+    eventDays && (eventDays.to > eventDays.from || row.startDate || row.endDate)
+      ? eventDays
+      : null;
 
   return (
     <div
@@ -702,18 +750,35 @@ function DistanceAccordion({
               className={inputClass}
             />
           </Field>
-          <Field label="Sức chứa (VĐV)">
-            <input
-              type="number"
-              min={Math.max(1, row.registeredCount)}
-              max={500000}
-              step={1}
-              value={row.capacity}
-              disabled={disabled}
-              onChange={(e) => onPatch({ capacity: e.target.value })}
-              className={inputClass}
-            />
-          </Field>
+          <div className={pickDays ? "sm:col-span-2" : undefined}>
+            <Field label="Sức chứa (VĐV)">
+              <input
+                type="number"
+                min={Math.max(1, row.registeredCount)}
+                max={500000}
+                step={1}
+                value={row.capacity}
+                disabled={disabled}
+                onChange={(e) => onPatch({ capacity: e.target.value })}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          {pickDays && days && (
+            <Field label="Ngày xuất phát">
+              <input
+                type="date"
+                min={pickDays.from}
+                max={pickDays.to}
+                value={days.start}
+                disabled={disabled}
+                onChange={(e) =>
+                  onPatch(pickDistanceStartDate(row, pickDays, e.target.value))
+                }
+                className={inputClass}
+              />
+            </Field>
+          )}
           <Field label="Giờ xuất phát">
             <input
               type="time"
@@ -723,10 +788,25 @@ function DistanceAccordion({
               className={inputClass}
             />
           </Field>
+          {pickDays && days && (
+            <Field label="Ngày cut-off">
+              <input
+                type="date"
+                min={days.start}
+                max={pickDays.to}
+                value={days.end}
+                disabled={disabled}
+                onChange={(e) =>
+                  onPatch(pickDistanceEndDate(row, pickDays, e.target.value))
+                }
+                className={inputClass}
+              />
+            </Field>
+          )}
           <Field label="Giờ kết thúc / cutoff">
             <input
               type="time"
-              min={row.startAt || undefined}
+              min={days && days.end > days.start ? undefined : row.startAt || undefined}
               value={row.endAt}
               disabled={disabled}
               onChange={(e) => onPatch({ endAt: e.target.value })}

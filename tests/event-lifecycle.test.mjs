@@ -9,7 +9,7 @@ const code = ts.transpileModule(fs.readFileSync("src/lib/event-lifecycle.ts", "u
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 vm.runInNewContext(code, { exports });
-const { hasEventFinished } = exports;
+const { hasEventFinished, getMyEventsCardStatusLabel, getPublicEventStatusLabel, isPublicRegistrationLive } = exports;
 
 const raceDay = new Date(2026, 10, 10, 12);
 const event = { date: "2026-11-09", endDate: "2026-11-10", status: "closed" };
@@ -28,4 +28,15 @@ test("unapproved or cancelled events do not qualify even after their scheduled d
   for (const status of ["draft", "pending", "rejected", "cancelled", "suspended"]) {
     assert.equal(hasEventFinished({ ...event, status }, new Date(2026, 10, 11)), false);
   }
+});
+
+test("closed registration stays closed on race day until the race is in progress, and both leave the search page", () => {
+  const morning = new Date(2026, 10, 9, 5);
+  assert.equal(getMyEventsCardStatusLabel(event, morning), "Đã đóng đăng ký");
+  assert.equal(getPublicEventStatusLabel(event, morning), "Đã đóng");
+  const running = { ...event, status: "in-progress" };
+  assert.equal(getMyEventsCardStatusLabel(running, morning), "Đang chạy");
+  assert.equal(getPublicEventStatusLabel(running, morning), "Đang chạy");
+  for (const status of ["closed", "in-progress", "completed"])
+    assert.equal(isPublicRegistrationLive({ ...event, status }, morning), false);
 });

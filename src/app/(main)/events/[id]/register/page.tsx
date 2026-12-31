@@ -1180,7 +1180,7 @@ function RegisterPageContent() {
             </div>
             <div className="flex justify-between gap-4">
               <dt className="shrink-0 text-ink-soft">Ngày</dt>
-              <dd className="text-right font-medium">{formatDate(event.date)}</dd>
+              <dd className="text-right font-medium">{formatDate(selectedDistance?.startDate ?? event.date)}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="shrink-0 text-ink-soft">Cự ly</dt>
