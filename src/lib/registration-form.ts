@@ -138,8 +138,14 @@ export function validateHealthCommit(
   return e;
 }
 
-/** Validate toàn bộ form 1 người (form gộp). Trả map lỗi rỗng khi hợp lệ. */
-export function validateRunnerForm(data: RunnerFormData): RunnerFormErrors {
+/**
+ * Validate toàn bộ form 1 người (form gộp). Trả map lỗi rỗng khi hợp lệ.
+ * `locked`: các ô lấy từ hồ sơ, BE đã kiểm nên form không kiểm lại.
+ */
+export function validateRunnerForm(
+  data: RunnerFormData,
+  locked: readonly (keyof RunnerFormData)[] = []
+): RunnerFormErrors {
   const e: RunnerFormErrors = {};
 
   if (!data.fullName.trim()) e.fullName = "Vui lòng nhập họ tên";
@@ -165,7 +171,31 @@ export function validateRunnerForm(data: RunnerFormData): RunnerFormErrors {
   if (!isValidOptionalHeightCm(data.heightCm)) e.heightCm = MSG.height;
   if (!isValidOptionalWeightKg(data.weightKg)) e.weightKg = MSG.weight;
 
-  return { ...e, ...validateHealthCommit(data, data.phone) };
+  const errors: RunnerFormErrors = {
+    ...e,
+    ...validateHealthCommit(data, locked.includes("phone") ? "" : data.phone),
+  };
+  for (const field of locked) delete errors[field];
+  return errors;
+}
+
+/**
+ * Hồ sơ đã đổi sau khi lưu nháp (ví dụ vừa sửa theo CCCD) thì form phải lấy lại họ tên, ngày sinh,
+ * giới tính theo hồ sơ. Mỗi lần gọi đều ghi lại hồ sơ hiện tại cạnh bản nháp để lần sau so tiếp.
+ */
+export function profileChangedSinceDraft(
+  draftKey: string,
+  profile: { fullName?: string | null; dateOfBirth?: string | null; gender?: unknown }
+): boolean {
+  const key = `${draftKey}_profile`;
+  const current = JSON.stringify([profile.fullName, profile.dateOfBirth, profile.gender]);
+  try {
+    const before = sessionStorage.getItem(key);
+    sessionStorage.setItem(key, current);
+    return before !== null && before !== current;
+  } catch {
+    return false;
+  }
 }
 
 /** CCCD so trùng: bỏ khoảng trắng / dấu chấm / gạch nối, viết hoa (khớp BE RunnerIdNumber). */

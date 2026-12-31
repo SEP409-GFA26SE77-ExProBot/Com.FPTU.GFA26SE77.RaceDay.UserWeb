@@ -8,6 +8,8 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
   ChangePasswordDto,
+  IdentityDocumentType,
+  IdentityPhotoUploadDto,
   MyProfileDto,
   UpdateMyProfileDto,
 } from "@/dto/auth.dto";
@@ -101,6 +103,28 @@ export async function uploadMyAvatar(file: File): Promise<MyProfileDto> {
   }) as unknown as MyProfileDto;
   useAuthStore.getState().setUser(user);
   return user;
+}
+
+/** POST api/v1/iam/me/identity-photo — lưu hoặc thay ảnh giấy tờ; CCCD đọc được QR thì trả kèm các trường. */
+export async function uploadMyIdentityPhoto(
+  photo: Blob,
+  options: { documentType: IdentityDocumentType; isGuardianDocument: boolean; consent: boolean }
+): Promise<IdentityPhotoUploadDto> {
+  const formData = new FormData();
+  formData.append("file", photo, "identity-photo.jpg");
+  formData.append("documentType", options.documentType);
+  formData.append("isGuardianDocument", String(options.isGuardianDocument));
+  formData.append("consent", String(options.consent));
+  return (await api.post(`${PUBLIC_API}/me/identity-photo`, formData, {
+    headers: { "Content-Type": undefined },
+    // Ảnh 1–2 MB trên mạng di động yếu có thể quá 15 giây mặc định.
+    timeout: 60000,
+  })) as unknown as IdentityPhotoUploadDto;
+}
+
+/** GET api/v1/iam/me/identity-photo — ảnh giấy tờ của chính mình, không có URL công khai. */
+export async function getMyIdentityPhoto(signal?: AbortSignal): Promise<Blob> {
+  return api.get<Blob, Blob>(`${PUBLIC_API}/me/identity-photo`, { responseType: "blob", signal });
 }
 
 /** Keep existing profile callers synchronized with the in-memory user. */

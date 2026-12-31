@@ -1,5 +1,6 @@
 import api from "@/config/axios";
 import { getApiErrorMessage } from "@/lib/error";
+import type { IdentityDocumentType } from "@/dto/auth.dto";
 import type { RaceStatus } from "@/dto/race-status.dto";
 
 const EVENT_API = "api/v1/event";
@@ -28,7 +29,18 @@ export type CheckInResult = {
 export type CheckInPreview = CheckInListItem & {
   eventId: string;
   idNumber?: string | null;
+  /** yyyy-mm-dd */
+  dateOfBirth?: string | null;
+  gender?: string | null;
   canConfirmPresence?: boolean;
+  /** Người giữ vé có ảnh giấy tờ trong hồ sơ, mở bằng getIdentityPhoto. */
+  hasIdentityPhoto?: boolean;
+  identityDocumentType?: IdentityDocumentType | null;
+  isGuardianDocument?: boolean;
+  /** Ảnh CCCD đọc được QR nên BE đã so được với vé. */
+  identityQrRead?: boolean;
+  /** Ô trên vé khác với CCCD: fullName, dateOfBirth, gender, idNumber. */
+  identityMismatches?: string[] | null;
   fromCache?: boolean;
 };
 
@@ -43,6 +55,31 @@ export class CheckInError extends Error {
 
 export async function previewCheckIn(body: CheckInRequest): Promise<CheckInPreview> {
   return (await api.post(`${EVENT_API}/check-in/preview`, body)) as CheckInPreview;
+}
+
+/** Ảnh giấy tờ của VĐV, chỉ mở được trong giờ check-in của cự ly. BE ghi nhật ký mỗi lượt xem. */
+export async function getIdentityPhoto(registrationId: string, signal?: AbortSignal): Promise<Blob> {
+  try {
+    return await api.get<Blob, Blob>(
+      `${EVENT_API}/registrations/${encodeURIComponent(registrationId)}/identity-photo`,
+      { responseType: "blob", signal }
+    );
+  } catch (e) {
+    const response = (e as { response?: { status: number; data?: Blob } }).response;
+    if (!response) throw new CheckInError("Không tải được ảnh vì mất kết nối. Hãy đóng rồi thử lại.");
+    if (response.status === 404) throw new CheckInError("Không có ảnh giấy tờ để xem. Hãy xem giấy tờ thật.");
+    // Ảnh tải dạng blob nên câu báo lỗi của BE cũng nằm trong blob.
+    const data = await Promise.resolve(response.data?.text())
+      .then((text) => JSON.parse(text ?? "") as { code?: string })
+      .catch(() => undefined);
+    throw new CheckInError(
+      getApiErrorMessage(
+        { response: { status: response.status, data } },
+        "Không tải được ảnh. Hãy đóng rồi thử lại."
+      ),
+      data?.code
+    );
+  }
 }
 
 export async function confirmKitCollected(eventId: string, registrationId: string, photo: Blob): Promise<{ kitCollectedAtUtc: string }> {

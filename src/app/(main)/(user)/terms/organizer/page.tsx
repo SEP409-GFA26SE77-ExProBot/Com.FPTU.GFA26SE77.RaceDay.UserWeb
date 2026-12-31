@@ -30,9 +30,9 @@ export default function OrganizerTermsPage() {
     <LegalDocShell
       current="organizer"
       title="Điều khoản dành cho Ban tổ chức — RaceDay"
-      version="1.0"
-      updatedIso="2026-12-08"
-      updatedLabel="08/12/2026"
+      version="1.1"
+      updatedIso="2026-12-31"
+      updatedLabel="31/12/2026"
       audience="Ban tổ chức (BTC)"
       sections={SECTIONS}
     >
@@ -336,6 +336,11 @@ export default function OrganizerTermsPage() {
             BTC không được bán, chia sẻ dữ liệu VĐV cho bên thứ ba hoặc dùng cho quảng cáo khi chưa có sự
             đồng ý hợp lệ. Dữ liệu GPS, ảnh và dữ liệu nhận diện phải được bảo vệ tương ứng với mức độ rủi
             ro.
+          </li>
+          <li>
+            Ảnh giấy tờ tùy thân của VĐV chỉ được mở để đối chiếu khi check-in. BTC và nhân sự không được
+            chụp lại, tải xuống, sao chép hoặc chuyển ảnh cho người khác. Mỗi lần mở ảnh đều được ghi
+            nhật ký. Quy định này áp dụng cho mọi giải, kể cả giải tạo trước ngày cập nhật.
           </li>
         </ul>
       </section>

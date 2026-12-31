@@ -27,9 +27,9 @@ export default function TermsPage() {
     <LegalDocShell
       current="terms"
       title="Điều khoản sử dụng dành cho vận động viên — RaceDay"
-      version="1.7"
-      updatedIso="2026-12-28"
-      updatedLabel="28/12/2026"
+      version="1.8"
+      updatedIso="2026-12-31"
+      updatedLabel="31/12/2026"
       audience="Vận động viên (VĐV)"
       sections={SECTIONS}
     >
@@ -65,6 +65,12 @@ export default function TermsPage() {
         </p>
         <p>
           Người chưa thành niên chỉ tham gia khi đáp ứng điều kiện độ tuổi của giải và các yêu cầu đồng ý hoặc đại diện hợp pháp tương ứng; RaceDay không mặc nhiên cho phép mọi độ tuổi tham gia mọi cự ly.
+        </p>
+        <p>
+          VĐV phải hoàn thiện hồ sơ trước khi đăng ký giải, gồm họ tên, số điện thoại, ngày sinh, giới tính, loại giấy tờ tùy thân, số giấy tờ và ảnh giấy tờ. Ảnh cần tải là mặt trước của căn cước công dân (CCCD) hoặc thẻ căn cước, hoặc trang có ảnh của hộ chiếu. RaceDay không nhận chứng minh nhân dân. Hệ thống có thể dùng mã QR trên ảnh CCCD để điền hoặc sửa thông tin, VĐV cần kiểm tra lại trước khi lưu. VĐV dưới 14 tuổi chưa có giấy tờ tùy thân thì dùng giấy tờ của cha, mẹ hoặc người giám hộ và phải được người đó đồng ý. Cách RaceDay xử lý ảnh được quy định tại Mục 11.
+        </p>
+        <p>
+          Khi người khác đăng ký hộ bằng email của VĐV, hệ thống dùng thông tin trong hồ sơ của VĐV để điền đơn. Người đăng ký hộ xem được họ tên, giới tính và một phần đã che của ngày sinh, số điện thoại, số giấy tờ; không xem được ảnh giấy tờ. Vé được đưa vào tài khoản của VĐV. VĐV được đăng ký hộ phải hoàn thiện hồ sơ trước khi lấy mã QR check-in.
         </p>
       </section>
 
@@ -167,6 +173,9 @@ export default function TermsPage() {
         <p>
           VĐV phải bảo quản BIB và QR, thực hiện check-in theo hướng dẫn của BTC và cung cấp thông tin xác minh phù hợp khi nhận BIB hoặc vật phẩm. Khi mất hoặc sai BIB, cần yêu cầu hỗ trợ theo quy trình của giải; không tự ý sử dụng mã thay thế.
         </p>
+        <p>
+          VĐV phải có ảnh giấy tờ tùy thân trong hồ sơ trước khi lấy mã QR check-in. Khi check-in, nhân sự của giải có thể mở ảnh này để đối chiếu. VĐV cần mang theo giấy tờ gốc và xuất trình khi ảnh không rõ, thông tin không khớp hoặc nhân sự của giải yêu cầu.
+        </p>
       </section>
 
       <section aria-labelledby="dieu-8">
@@ -226,7 +235,37 @@ export default function TermsPage() {
           Dữ liệu chỉ được chia sẻ với BTC, nhân sự được phân quyền, cổng thanh toán hoặc nhà cung cấp kỹ thuật trong phạm vi cần thiết và theo chính sách quyền riêng tư áp dụng. VĐV có thể gửi yêu cầu về quyền dữ liệu cá nhân theo quy trình được công bố; phạm vi xử lý phụ thuộc nghĩa vụ lưu giữ hợp pháp.
         </p>
         <p>
-          Thông tin về thời hạn lưu trữ, đầu mối liên hệ, quyền và cơ chế rút lại đồng ý cần được hoàn thiện trong chính sách quyền riêng tư trước khi vận hành thực tế.
+          <strong>Ảnh giấy tờ tùy thân.</strong> Ảnh CCCD và thẻ căn cước là dữ liệu cá nhân nhạy cảm. Ảnh hộ chiếu được bảo vệ theo cùng mức. RaceDay chỉ nhận ảnh khi VĐV tự tải lên và đánh dấu đồng ý.
+        </p>
+        <ul>
+          <li>
+            <strong>Mục đích:</strong> đọc mã QR trên ảnh CCCD để điền hoặc sửa họ tên, ngày sinh, giới tính và số CCCD trong hồ sơ; đối chiếu người tham gia khi check-in. RaceDay không dùng ảnh cho mục đích khác.
+          </li>
+          <li>
+            <strong>Người được xem:</strong> VĐV; BTC và nhân sự đã điểm danh của giải mà VĐV có vé; quản trị viên RaceDay. Ngoài VĐV, những người này chỉ xem được trong khung giờ check-in của cự ly VĐV tham gia.
+          </li>
+          <li>
+            <strong>Bảo vệ:</strong> ảnh được mã hóa và lưu trong kho riêng tư trên dịch vụ lưu trữ đám mây mà RaceDay thuê, không có đường dẫn công khai. Mỗi lần BTC, nhân sự hoặc quản trị viên mở ảnh đều được ghi nhật ký.
+          </li>
+          <li>
+            <strong>Thời gian lưu:</strong> ảnh được giữ trong suốt thời gian tài khoản còn tồn tại để dùng lại cho các giải sau. Khi VĐV thay ảnh, ảnh cũ bị xóa.
+          </li>
+          <li>
+            <strong>Rút đồng ý và yêu cầu xóa:</strong> VĐV gửi yêu cầu tới{" "}
+            <a href="mailto:raceday.system@gmail.com" className={INLINE_LINK}>
+              raceday.system@gmail.com
+            </a>
+            . RaceDay phản hồi trong 02 ngày làm việc và xóa ảnh cùng dữ liệu đọc từ mã QR trong 15 ngày. Thông tin VĐV đã lưu trong hồ sơ và vé đã đăng ký vẫn giữ nguyên, VĐV xuất trình giấy tờ gốc khi check-in. VĐV phải tải lại ảnh nếu muốn đăng ký giải mới.
+          </li>
+          <li>
+            <strong>Chia sẻ:</strong> RaceDay không bán ảnh giấy tờ tùy thân và không chuyển ảnh cho bên khác sử dụng, trừ khi cơ quan nhà nước có thẩm quyền yêu cầu theo quy định của pháp luật.
+          </li>
+          <li>
+            <strong>VĐV chưa thành niên:</strong> cha, mẹ hoặc người đại diện hợp pháp phải đồng ý trước khi VĐV tải ảnh. Ảnh giấy tờ của cha, mẹ hoặc người giám hộ được xử lý theo cùng quy định này.
+          </li>
+        </ul>
+        <p>
+          Với các dữ liệu khác, thông tin về thời hạn lưu trữ, đầu mối liên hệ, quyền và cơ chế rút lại đồng ý cần được hoàn thiện trong chính sách quyền riêng tư trước khi vận hành thực tế.
         </p>
       </section>
 
@@ -235,7 +274,7 @@ export default function TermsPage() {
           12. Hành vi bị nghiêm cấm
         </h2>
         <p>
-          Không giả mạo tài khoản, thanh toán, BIB, QR, chip RFID, dữ liệu checkpoint hoặc kết quả; không truy cập trái phép tài khoản và hệ thống; không khai thác, phát tán dữ liệu người khác; không quấy rối, gian lận hoặc lạm dụng SOS.
+          Không giả mạo tài khoản, thanh toán, BIB, QR, chip RFID, dữ liệu checkpoint hoặc kết quả; không truy cập trái phép tài khoản và hệ thống; không khai thác, phát tán dữ liệu người khác; không quấy rối, gian lận hoặc lạm dụng SOS. Không tải lên ảnh giấy tờ của người khác, ảnh đã chỉnh sửa hoặc giấy tờ giả. Giấy tờ của cha, mẹ hoặc người giám hộ theo Mục 2 không thuộc trường hợp này.
         </p>
         <p>
           RaceDay có thể xác minh, cảnh báo, hạn chế chức năng hoặc tạm khóa tài khoản theo mức độ vi phạm và quy trình công bố. Việc xử lý tài khoản không tự động xóa bỏ nghĩa vụ thanh toán hoặc quyền khiếu nại hợp lệ.
@@ -289,7 +328,7 @@ export default function TermsPage() {
           Tài liệu này là bản dự thảo dành cho đồ án tốt nghiệp, chưa phải văn bản pháp lý hoàn chỉnh. Chủ thể vận hành, thông tin liên hệ chính thức, lưu giữ dữ liệu và thủ tục chấp thuận cần được xác nhận trước khi sử dụng thương mại.
         </p>
         <p>
-          Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Phiên bản 1.6 (22/12/2026) bổ sung trách nhiệm khi khai báo sai thông tin sức khỏe tại Mục 3. Phiên bản 1.7 (28/12/2026) quy định VĐV có bệnh lý không được đăng ký. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
+          Nguồn tham khảo: Điều khoản sử dụng iRace.vn (tham khảo cấu trúc); RaceDay — Điều khoản sử dụng phiên bản 1.4 (23/10/2026). Phiên bản 1.5 (06/12/2026) cập nhật chính sách hoàn tiền: chỉ hoàn tiền khi lỗi hệ thống hoặc giải bị hủy. Phiên bản 1.6 (22/12/2026) bổ sung trách nhiệm khi khai báo sai thông tin sức khỏe tại Mục 3. Phiên bản 1.7 (28/12/2026) quy định VĐV có bệnh lý không được đăng ký. Phiên bản 1.8 (31/12/2026) bổ sung quy định về hồ sơ bắt buộc, ảnh giấy tờ tùy thân và đăng ký hộ tại Mục 2, 7, 11 và 12. Nội dung đã được biên soạn riêng cho chức năng dành cho VĐV của RaceDay.
         </p>
       </section>
     </LegalDocShell>

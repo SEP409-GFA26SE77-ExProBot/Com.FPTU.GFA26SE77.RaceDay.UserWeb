@@ -3,6 +3,7 @@ import { withResolvedReg } from "@/api/events";
 import type {
   CreateRegistrationGroupDto,
   GroupMemberCheckDto,
+  GroupMemberLookupDto,
   RegistrationGroupDto,
 } from "@/dto/registration-group.dto";
 
@@ -22,6 +23,17 @@ export async function checkGroupMember(
   return api.post(
     `${EVENT_API}/${encodeURIComponent(eventId)}/registration-groups/check-member`,
     { idNumber, isSelf }
+  );
+}
+
+/** Tra email của người được đăng ký hộ: đã có tài khoản thì lấy thông tin từ hồ sơ của họ. */
+export async function lookupGroupMember(
+  eventId: string,
+  email: string
+): Promise<GroupMemberLookupDto> {
+  return api.post(
+    `${EVENT_API}/${encodeURIComponent(eventId)}/registration-groups/lookup-member`,
+    { email: email.trim() }
   );
 }
 

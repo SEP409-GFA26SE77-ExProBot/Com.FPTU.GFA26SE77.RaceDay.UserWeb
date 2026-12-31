@@ -60,6 +60,23 @@ export interface GroupMemberCheckDto {
   message?: string | null;
 }
 
+/**
+ * Kết quả tra email của người được đăng ký hộ.
+ * API đã che số điện thoại, số giấy tờ và ngày sinh; giá trị thật chỉ được lấy ở BE khi tạo đơn.
+ */
+export interface GroupMemberLookupDto {
+  status: "found" | "no_account" | "already_registered" | "self" | "unavailable";
+  fullName?: string | null;
+  /** Male | Female */
+  gender?: string | null;
+  /** Dạng xx/xx/1998, không phải ngày để tính toán. */
+  dateOfBirth?: string | null;
+  phone?: string | null;
+  idNumber?: string | null;
+  /** Ô hồ sơ của thành viên còn thiếu: trưởng nhóm phải nhập. */
+  missingFields?: string[] | null;
+}
+
 /** Kế hoạch chọn ở modal «Đăng ký nhóm» (lưu sessionStorage). */
 export interface GroupPlan {
   /** distanceId → số người */

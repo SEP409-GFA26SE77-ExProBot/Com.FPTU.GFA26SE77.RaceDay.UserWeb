@@ -105,18 +105,37 @@ test("kit confirmation uploads its photo through the separate endpoint", async (
   assert.equal(calls[0][2].params.eventId, "race");
 });
 
-for (const signedQr of [false, true]) test(signedQr
-  ? "scanning a signed ticket QR checks in without a confirm press and ignores the same QR held in view"
-  : "scanner previews an email ticket, verifies check-in, then enables kit handover", async () => {
+test("identity photo errors keep the server's message, which arrives inside a blob", async () => {
+  let failure;
+  const api = load("src/api/check-in.ts", {
+    "@/config/axios": { get: async () => { throw failure; } },
+    "@/lib/error": { getApiErrorMessage: (error, fallback) => error.response?.data?.error ?? fallback },
+  });
+  const refused = async (response) => {
+    failure = response ? { response } : { message: "Network Error" };
+    let caught;
+    await api.getIdentityPhoto("runner").catch((error) => { caught = error; });
+    return { message: caught.message, code: caught.code };
+  };
+  const closed = new Blob([JSON.stringify({ error: "Chỉ xem được trong giờ check-in.", code: "IDENTITY_PHOTO_CLOSED" })]);
+  assert.deepEqual(await refused({ status: 400, data: closed }), { message: "Chỉ xem được trong giờ check-in.", code: "IDENTITY_PHOTO_CLOSED" });
+  assert.match((await refused({ status: 404, data: new Blob([]) })).message, /Hãy xem giấy tờ thật/);
+  assert.match((await refused({ status: 429, data: new Blob([]) })).message, /Không tải được ảnh/);
+  assert.match((await refused(null)).message, /mất kết nối/);
+});
+
+/** Trang quét với hook giả: mỗi lần render đọc lại state đã lưu. */
+function scanPage(row = {}) {
   const values = [];
   let cursor = 0;
   const calls = [];
   const runner = {
     eventId: "race", registrationId: "runner", bibNumber: "00123", fullName: "Nguyễn An",
-    status: "confirmed", checkedIn: false, requiresTicketClaim: true, canConfirmPresence: true,
+    status: "confirmed", checkedIn: false, requiresTicketClaim: true, canConfirmPresence: true, ...row,
   };
   const Scanner = () => null;
   const KitDialog = () => null;
+  const PhotoButton = () => null;
   const react = {
     useState(initial) {
       const index = cursor++;
@@ -141,6 +160,7 @@ for (const signedQr of [false, true]) test(signedQr
     "lucide-react": new Proxy({}, { get: () => () => null }),
     "@/api/organizer": {},
     "@/api/check-in": {
+      getIdentityPhoto: async (id) => { calls.push(`photo ${id}`); return new Blob(["photo"]); },
       previewCheckIn: async () => { calls.push("preview"); return { ...runner }; },
       checkInRegistration: async () => {
         calls.push("check-in");
@@ -163,39 +183,88 @@ for (const signedQr of [false, true]) test(signedQr
       isProbablyOffline: () => false,
     },
     "@/lib/error": { getApiErrorMessage: (error) => error.message },
+    "@/lib/identity-check": load("src/lib/identity-check.ts"),
     "@/lib/toast": { toastError: (message) => assert.fail(message) },
     "@/lib/format": { formatDateTime: (value) => value },
     "@/lib/page-shell": { PAGE_SHELL: "" },
     "@/lib/registration-qr": { extractBibFromQrPayload: (value) => value },
     "@/hooks/usePositionAlerts": { usePositionAlerts() {} },
     "@/components/organizer/KitPhotoDialog": KitDialog,
-  }, { navigator: { onLine: true }, window: { setTimeout() {} } });
+    "@/components/runner/IdentityPhotoButton": PhotoButton,
+  }, { navigator: { onLine: true }, window: { setTimeout: (callback) => callback() } });
   const render = () => { cursor = 0; return Page(); };
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
     if (Array.isArray(node)) return node.flatMap(nodes);
     return [node, ...nodes(node.props?.children)];
   }
-  const button = (tree, text) => nodes(tree).find((node) => node.type === "button" && node.props.children === text);
-  let tree = render();
-  nodes(tree).find((node) => node.type === Scanner).props.onScan([{ rawValue: signedQr ? '{"bib":"00123","sig":"x"}' : "00123" }]);
-  await new Promise(setImmediate);
-  tree = render();
-  if (signedQr) {
-    assert.equal(button(tree, "Xác nhận check-in"), undefined);
-    nodes(tree).find((node) => node.type === Scanner).props.onScan([{ rawValue: '{"bib":"00123","sig":"x"}' }]);
+  const button = (text) => nodes(render()).find((node) => node.type === "button" && node.props.children === text);
+  const press = async (text) => { button(text).props.onClick(); await new Promise(setImmediate); };
+  const scan = async (rawValue) => {
+    nodes(render()).find((node) => node.type === Scanner).props.onScan([{ rawValue }]);
     await new Promise(setImmediate);
-    tree = render();
-  } else {
-    assert.deepEqual(calls, ["preview"]);
-    assert.equal(button(tree, "Xác nhận đã nhận kit"), undefined);
-    await button(tree, "Xác nhận check-in").props.onClick();
-    await new Promise(setImmediate);
-    tree = render();
-  }
-  assert.deepEqual(calls, ["preview", "check-in"]);
-  button(tree, "Xác nhận đã nhận kit").props.onClick();
-  tree = render();
-  await nodes(tree).find((node) => node.type === KitDialog).props.onConfirm(new Blob(["photo"]));
-  assert.deepEqual(calls, ["preview", "check-in", "kit"]);
+  };
+  const find = (type) => nodes(render()).find((node) => node.type === type);
+  const text = () => nodes(render()).flatMap((node) => [node.props?.children].flat()).filter((child) => typeof child === "string").join("|");
+  return { calls, button, press, scan, text, photoButton: () => find(PhotoButton), kitDialog: () => find(KitDialog) };
+}
+
+const SIGNED_QR = '{"bib":"00123","sig":"x"}';
+
+for (const [name, raw] of [["a signed ticket QR", SIGNED_QR], ["a BIB code", "00123"]]) {
+  test(`scanning ${name} only opens the comparison panel; the confirm press sends one check-in`, async () => {
+    const page = scanPage();
+    await page.scan(raw);
+    assert.deepEqual(page.calls, ["preview"]);
+    assert.equal(page.button("Xác nhận đã nhận kit"), undefined);
+    await page.scan(raw);
+    assert.deepEqual(page.calls, ["preview"]);
+
+    await page.press("Xác nhận check-in");
+    assert.deepEqual(page.calls, ["preview", "check-in"]);
+    assert.equal(page.button("Xác nhận check-in"), undefined);
+    // Vé còn trong khung hình khi camera chạy lại.
+    await page.scan(raw);
+    assert.deepEqual(page.calls, ["preview", "check-in"]);
+
+    await page.press("Xác nhận đã nhận kit");
+    await page.kitDialog().props.onConfirm(new Blob(["photo"]));
+    assert.deepEqual(page.calls, ["preview", "check-in", "kit"]);
+  });
+}
+
+test("«Huỷ» closes the panel without sending anything, and the next ticket can be scanned", async () => {
+  const page = scanPage();
+  await page.scan(SIGNED_QR);
+  await page.press("Huỷ");
+  assert.equal(page.button("Xác nhận check-in"), undefined);
+  await page.scan(SIGNED_QR);
+  assert.deepEqual(page.calls, ["preview"]);
+  await page.scan('{"bib":"00456","sig":"y"}');
+  assert.deepEqual(page.calls, ["preview", "preview"]);
+  assert.ok(page.button("Xác nhận check-in"));
+});
+
+test("the panel shows the runner's details, the comparison result and the photo button", async () => {
+  const page = scanPage({
+    dateOfBirth: "2000-01-31", gender: "Male", idNumber: "012345678901",
+    hasIdentityPhoto: true, identityDocumentType: "cccd", identityQrRead: true, identityMismatches: ["fullName"],
+  });
+  await page.scan(SIGNED_QR);
+  for (const shown of ["Nguyễn An", "31/01/2000 · Nam", "012345678901", "Họ tên khác với ảnh CCCD"])
+    assert.ok(page.text().includes(shown), shown);
+  const photo = page.photoButton();
+  assert.equal(photo.props.label, "Xem ảnh CCCD");
+  assert.deepEqual(page.calls, ["preview"]);
+  await photo.props.load(new AbortController().signal);
+  assert.deepEqual(page.calls, ["preview", "photo runner"]);
+});
+
+test("a runner without a photo has no photo button but can still be checked in", async () => {
+  const page = scanPage({ hasIdentityPhoto: false });
+  await page.scan("00123");
+  assert.ok(page.text().includes("Chưa có ảnh giấy tờ, hãy xem giấy tờ thật"));
+  assert.equal(page.photoButton(), undefined);
+  await page.press("Xác nhận check-in");
+  assert.deepEqual(page.calls, ["preview", "check-in"]);
 });

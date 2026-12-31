@@ -6,6 +6,7 @@ import HealthCommitFields from "@/components/registration/HealthCommitFields";
 import {
   Calendar,
   IdCard,
+  Loader2,
   Mail,
   Phone,
   Shirt,
@@ -13,6 +14,7 @@ import {
   User,
 } from "lucide-react";
 import type { RunnerFormData, RunnerFormErrors } from "@/lib/registration-form";
+import type { MemberEmailState, MemberProfileField } from "@/lib/registration-group";
 
 type Props = {
   eventId: string;
@@ -24,6 +26,10 @@ type Props = {
   isSelf: boolean;
   /** CCCD trong hồ sơ tài khoản (chỉ người chính chủ): có thì khóa ô CCCD. */
   lockedIdNumber?: string | null;
+  /** Người được đăng ký hộ: kết quả tra email, quyết định ô nào mở và ô nào lấy từ hồ sơ của họ. */
+  memberEmail?: MemberEmailState;
+  /** Rời ô email, bấm Enter hoặc «Thử lại». */
+  onCheckEmail?: () => void;
   value: RunnerFormData;
   errors: RunnerFormErrors;
   disabled?: boolean;
@@ -48,12 +54,19 @@ export default function RunnerInfoForm({
   shirtSizes,
   isSelf,
   lockedIdNumber,
+  memberEmail,
+  onCheckEmail,
   value,
-  errors,
+  errors: formErrors,
   disabled,
   onChange,
 }: Props) {
   const uid = useId();
+  const locked = memberEmail?.locked ?? {};
+  /** Email chưa dùng được: các ô phía sau còn khóa. */
+  const waiting = Boolean(memberEmail && !memberEmail.ready);
+  const off = disabled || waiting;
+  const errors = memberEmail?.error ? { ...formErrors, email: memberEmail.error } : formErrors;
 
   const set = <K extends keyof RunnerFormData>(field: K, v: RunnerFormData[K]) =>
     onChange({ ...value, [field]: v }, field);
@@ -79,6 +92,69 @@ export default function RunnerInfoForm({
         {errors[field]}
       </p>
     ) : null;
+  /** Ô lấy từ hồ sơ của thành viên: chỉ xem. Ngày sinh, SĐT, số giấy tờ đã được API che. */
+  const fromProfile = (field: MemberProfileField) =>
+    locked[field] === undefined ? null : (
+      <input
+        id={fieldId(field)}
+        className={`${input(field)} cursor-default bg-muted/40`}
+        value={locked[field]}
+        readOnly
+        aria-readonly
+      />
+    );
+
+  const emailField = (
+    <div className={isSelf ? undefined : "sm:col-span-2"}>
+      <label htmlFor={fieldId("email")} className={label}>
+        <Mail className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
+        Email nhận vé *
+      </label>
+      <input
+        type="email"
+        {...a11y("email")}
+        aria-describedby={
+          errors.email ? errId("email") : memberEmail ? `${fieldId("email")}-note` : undefined
+        }
+        className={input("email")}
+        placeholder="email@example.com"
+        value={value.email}
+        disabled={disabled}
+        onChange={(e) => set("email", e.target.value)}
+        onBlur={onCheckEmail}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onCheckEmail?.();
+        }}
+      />
+      {memberEmail ? (
+        <div aria-live="polite">
+          {err("email") ?? (
+            <p
+              id={`${fieldId("email")}-note`}
+              className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"
+            >
+              {memberEmail.checking ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-orange-500" aria-hidden />
+              ) : null}
+              {memberEmail.note}
+            </p>
+          )}
+          {memberEmail.canRetry ? (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onCheckEmail}
+              className="mt-2 inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold transition hover:border-orange-400 hover:text-orange-600 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Thử lại
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        err("email")
+      )}
+    </div>
+  );
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-sm">
@@ -89,7 +165,9 @@ export default function RunnerInfoForm({
               Người {index + 1}/{total}
             </p>
             <h2 className="break-words text-lg font-extrabold text-foreground">
-              {isSelf ? "Thông tin của bạn" : value.fullName.trim() || "Người được đăng ký hộ"}
+              {isSelf
+                ? "Thông tin của bạn"
+                : (locked.fullName ?? value.fullName.trim()) || "Người được đăng ký hộ"}
             </h2>
           </div>
           <div className="shrink-0">
@@ -106,19 +184,24 @@ export default function RunnerInfoForm({
       {/* Thông tin cá nhân */}
       <h3 className="mb-3 text-sm font-bold text-foreground">Thông tin cá nhân</h3>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {isSelf ? null : emailField}
         <div>
           <label htmlFor={fieldId("fullName")} className={label}>
             <User className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
             Họ và tên *
           </label>
-          <input
-            {...a11y("fullName")}
-            className={input("fullName")}
-            placeholder="Nguyễn Văn A"
-            value={value.fullName}
-            disabled={disabled}
-            onChange={(e) => set("fullName", e.target.value)}
-          />
+          {fromProfile("fullName") ?? (
+            // Chỉ đọc chứ không disabled khi chờ tra email, để phím Tab từ ô email vẫn vào ô này.
+            <input
+              {...a11y("fullName")}
+              className={`${input("fullName")}${waiting ? " cursor-not-allowed opacity-60" : ""}`}
+              placeholder="Nguyễn Văn A"
+              value={value.fullName}
+              disabled={disabled}
+              readOnly={waiting}
+              onChange={(e) => set("fullName", e.target.value)}
+            />
+          )}
           {err("fullName")}
         </div>
         <div>
@@ -134,7 +217,7 @@ export default function RunnerInfoForm({
             placeholder="Tên in trên số BIB"
             maxLength={40}
             value={value.bibName}
-            disabled={disabled}
+            disabled={off}
             onChange={(e) => set("bibName", e.target.value)}
           />
           <p id={`${fieldId("bibName")}-hint`} className="mt-1 text-xs text-muted-foreground">
@@ -147,17 +230,19 @@ export default function RunnerInfoForm({
             <IdCard className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
             CCCD / hộ chiếu *
           </label>
-          <input
-            {...a11y("idNumber")}
-            className={`${input("idNumber")}${lockedIdNumber ? " cursor-default bg-muted/40" : ""}`}
-            placeholder="079xxxxxxxxx"
-            inputMode="text"
-            value={value.idNumber}
-            disabled={disabled}
-            readOnly={Boolean(lockedIdNumber)}
-            aria-readonly={lockedIdNumber ? true : undefined}
-            onChange={(e) => set("idNumber", e.target.value)}
-          />
+          {fromProfile("idNumber") ?? (
+            <input
+              {...a11y("idNumber")}
+              className={`${input("idNumber")}${lockedIdNumber ? " cursor-default bg-muted/40" : ""}`}
+              placeholder="079xxxxxxxxx"
+              inputMode="text"
+              value={value.idNumber}
+              disabled={off}
+              readOnly={Boolean(lockedIdNumber)}
+              aria-readonly={lockedIdNumber ? true : undefined}
+              onChange={(e) => set("idNumber", e.target.value)}
+            />
+          )}
           {lockedIdNumber ? (
             <p className="mt-1 text-xs text-muted-foreground">
               Lấy từ hồ sơ tài khoản. Muốn đổi, hãy cập nhật ở trang Hồ sơ.
@@ -170,30 +255,34 @@ export default function RunnerInfoForm({
             <Calendar className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
             Ngày sinh *
           </label>
-          <input
-            type="date"
-            {...a11y("dateOfBirth")}
-            className={input("dateOfBirth")}
-            value={value.dateOfBirth}
-            disabled={disabled}
-            onChange={(e) => set("dateOfBirth", e.target.value)}
-          />
+          {fromProfile("dateOfBirth") ?? (
+            <input
+              type="date"
+              {...a11y("dateOfBirth")}
+              className={input("dateOfBirth")}
+              value={value.dateOfBirth}
+              disabled={off}
+              onChange={(e) => set("dateOfBirth", e.target.value)}
+            />
+          )}
           {err("dateOfBirth")}
         </div>
         <div>
           <label htmlFor={fieldId("gender")} className={label}>Giới tính *</label>
-          <select
-            {...a11y("gender")}
-            className={input("gender")}
-            value={value.gender}
-            disabled={disabled}
-            onChange={(e) => set("gender", e.target.value)}
-          >
-            <option value="">Chọn giới tính</option>
-            <option value="Male">Nam</option>
-            <option value="Female">Nữ</option>
-            <option value="Other">Khác</option>
-          </select>
+          {fromProfile("gender") ?? (
+            <select
+              {...a11y("gender")}
+              className={input("gender")}
+              value={value.gender}
+              disabled={off}
+              onChange={(e) => set("gender", e.target.value)}
+            >
+              <option value="">Chọn giới tính</option>
+              <option value="Male">Nam</option>
+              <option value="Female">Nữ</option>
+              <option value="Other">Khác</option>
+            </select>
+          )}
           {err("gender")}
         </div>
         <div>
@@ -205,7 +294,7 @@ export default function RunnerInfoForm({
             {...a11y("shirtSize")}
             className={input("shirtSize")}
             value={value.shirtSize}
-            disabled={disabled || !shirtSizes}
+            disabled={off || !shirtSizes}
             onChange={(e) => set("shirtSize", e.target.value)}
           >
             <option value="">Chọn size</option>
@@ -217,36 +306,23 @@ export default function RunnerInfoForm({
           </select>
           <EventRaceKitLink eventId={eventId} />
         </div>
-        <div>
-          <label htmlFor={fieldId("email")} className={label}>
-            <Mail className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
-            Email nhận vé *
-          </label>
-          <input
-            type="email"
-            {...a11y("email")}
-            className={input("email")}
-            placeholder="email@example.com"
-            value={value.email}
-            disabled={disabled}
-            onChange={(e) => set("email", e.target.value)}
-          />
-          {err("email")}
-        </div>
+        {isSelf ? emailField : null}
         <div>
           <label htmlFor={fieldId("phone")} className={label}>
             <Phone className="inline h-3.5 w-3.5 mr-1 text-orange-500" />
             Số điện thoại *
           </label>
-          <input
-            type="tel"
-            {...a11y("phone")}
-            className={input("phone")}
-            placeholder="0912 345 678"
-            value={value.phone}
-            disabled={disabled}
-            onChange={(e) => set("phone", e.target.value)}
-          />
+          {fromProfile("phone") ?? (
+            <input
+              type="tel"
+              {...a11y("phone")}
+              className={input("phone")}
+              placeholder="0912 345 678"
+              value={value.phone}
+              disabled={off}
+              onChange={(e) => set("phone", e.target.value)}
+            />
+          )}
           {err("phone")}
         </div>
       </div>
@@ -256,7 +332,7 @@ export default function RunnerInfoForm({
           idPrefix={uid}
           value={value}
           errors={errors}
-          disabled={disabled}
+          disabled={off}
           isProxy={!isSelf}
           refusalHint={
             isSelf

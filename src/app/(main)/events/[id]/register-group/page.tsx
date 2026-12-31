@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  IdCard,
   Loader2,
   LogIn,
   Pencil,
@@ -17,13 +18,22 @@ import {
 import { getAuthUser } from "@/stores/auth-store";
 import { getEventById, getMyRegistrations } from "@/api/events";
 import { getMyProfile } from "@/api/auth";
-import { checkGroupMember, createRegistrationGroup } from "@/api/registration-groups";
-import { genderToFormValue, profileDobToDateInput } from "@/dto/auth.dto";
+import {
+  checkGroupMember,
+  createRegistrationGroup,
+  lookupGroupMember,
+} from "@/api/registration-groups";
+import { genderToFormValue, profileDobToDateInput, type MyProfileDto } from "@/dto/auth.dto";
 import type { RaceEventDto } from "@/dto/event.dto";
 import type { GroupPlan } from "@/dto/registration-group.dto";
 import { formatPrice } from "@/lib/format";
 import { getApiErrorMessage } from "@/lib/error";
-import { MSG } from "@/lib/input-rules";
+import { isValidEmail, MSG } from "@/lib/input-rules";
+import {
+  isProfileIncompleteError,
+  missingProfileLabels,
+  profileEditHref,
+} from "@/lib/profile-completeness";
 import { isPublicRegistrationLive } from "@/lib/event-lifecycle";
 import { resolveDistanceTicketPrice } from "@/lib/ticket-pricing";
 import { useShirtSizes } from "@/hooks/useShirtSizes";
@@ -32,6 +42,7 @@ import {
   emptyRunnerForm,
   maskIdNumber,
   normalizeIdNumber,
+  profileChangedSinceDraft,
   validateRunnerForm,
   type RunnerFormData,
   type RunnerFormErrors,
@@ -39,11 +50,17 @@ import {
 import {
   buildGroupSlots,
   distanceBadgeLabel,
+  duplicateEmailIndex,
+  emailKey,
   groupDraftKey,
   lastGroupKey,
   loadGroupPlan,
+  LOOKUP_FAILED_MESSAGE,
+  memberEmailState,
+  proxyMemberErrors,
   saveGroupPlan,
   toGroupMemberInput,
+  type MemberLookup,
 } from "@/lib/registration-group";
 import GroupDistanceModal from "@/components/registration-group/GroupDistanceModal";
 import RunnerInfoForm, { DistanceBadge } from "@/components/registration-group/RunnerInfoForm";
@@ -78,6 +95,9 @@ function RegisterGroupContent() {
   const [completed, setCompleted] = useState<boolean[]>([]);
   const [current, setCurrent] = useState(0);
   const [checking, setChecking] = useState(false);
+  /** Kết quả tra email của người được đăng ký hộ, theo email. */
+  const [lookups, setLookups] = useState<Record<string, MemberLookup>>({});
+  const runningLookups = useRef(new Map<string, Promise<MemberLookup>>());
   const [stepError, setStepError] = useState<string | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [termsError, setTermsError] = useState<string | null>(null);
@@ -85,7 +105,11 @@ function RegisterGroupContent() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const distances = useMemo(() => event?.distances || [], [event?.distances]);
-  const slots = useMemo(() => (plan ? buildGroupSlots(plan, distances) : []), [plan, distances]);
+  // Chưa tải xong giải thì chưa đủ người trong danh sách: dựng form lúc này sẽ cắt mất nháp của người 2 trở đi.
+  const slots = useMemo(
+    () => (plan && event ? buildGroupSlots(plan, distances) : []),
+    [plan, event, distances]
+  );
   const total = slots.length;
   const onReview = total > 0 && current >= total;
 
@@ -161,34 +185,41 @@ function RegisterGroupContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, total, eventId]);
 
-  // Prefill người 1 (chính chủ) từ hồ sơ; CCCD luôn theo hồ sơ (kể cả khi có nháp)
+  // Hồ sơ trưởng nhóm phải đủ mới mở form. Prefill người 1 (chính chủ) từ hồ sơ; CCCD luôn theo hồ sơ (kể cả khi có nháp)
   const selfIndex = slots.findIndex((s) => s.isSelf);
-  const [profileIdNumber, setProfileIdNumber] = useState<string | null>(null);
+  const [profile, setProfile] = useState<MyProfileDto | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
+  const profileIdNumber = profile?.idNumber?.trim() || null;
+  const missingProfile = missingProfileLabels(profile?.missingProfileFields);
   useEffect(() => {
-    if (!loggedIn || selfIndex < 0 || members.length === 0) return;
+    if (!loggedIn) return;
     let cancelled = false;
     getMyProfile()
       .then((me) => {
         if (cancelled) return;
+        setProfile(me);
+        // Hồ sơ chưa đủ thì chưa prefill, để nháp không giữ họ tên cũ sau khi VĐV sửa hồ sơ theo CCCD.
+        if (me.missingProfileFields?.length || selfIndex < 0 || members.length === 0) return;
         const profileId = me.idNumber?.trim() || null;
-        setProfileIdNumber(profileId);
+        const profileChanged = profileChangedSinceDraft(groupDraftKey(eventId), me);
+        const identity = {
+          fullName: me.fullName || "",
+          gender: genderToFormValue(me.gender) || "",
+          dateOfBirth: profileDobToDateInput(me.dateOfBirth) || "",
+        };
         setMembers((prev) =>
           prev.map((m, i) => {
             if (i !== selfIndex) return m;
             const withId = profileId ? { ...m, idNumber: profileId } : m;
-            if (m.fullName.trim()) return withId;
-            return {
-              ...withId,
-              fullName: me.fullName || "",
-              email: me.email || "",
-              phone: me.phone || "",
-              gender: genderToFormValue(me.gender) || "",
-              dateOfBirth: profileDobToDateInput(me.dateOfBirth) || "",
-            };
+            if (m.fullName.trim()) return profileChanged ? { ...withId, ...identity } : withId;
+            return { ...withId, ...identity, email: me.email || "", phone: me.phone || "" };
           })
         );
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setProfileReady(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -205,17 +236,86 @@ function RegisterGroupContent() {
     }
   }, [members, eventId]);
 
+  /**
+   * Tra email của người được đăng ký hộ. Rời ô email rồi bấm «Tiếp theo» dùng chung một lượt tra.
+   * `refresh`: tra lại ngầm, giữ kết quả cũ trên màn hình cho tới khi có kết quả mới.
+   */
+  const lookupEmail = (email: string, refresh = false): Promise<MemberLookup> => {
+    const key = emailKey(email);
+    const running = runningLookups.current.get(key);
+    if (running) return running;
+    const known = lookups[key];
+    if (known?.state === "done" && !refresh) return Promise.resolve(known);
+
+    const request = lookupGroupMember(eventId, email)
+      .then((result): MemberLookup => ({ state: "done", result }))
+      .catch((e): MemberLookup => {
+        if (isProfileIncompleteError(e)) void getMyProfile().then(setProfile).catch(() => undefined);
+        const status = (e as { response?: { status?: number } } | null)?.response?.status ?? 0;
+        return {
+          state: "failed",
+          message:
+            status >= 400 && status < 500
+              ? getApiErrorMessage(e, LOOKUP_FAILED_MESSAGE)
+              : LOOKUP_FAILED_MESSAGE,
+        };
+      })
+      .then((lookup) => {
+        runningLookups.current.delete(key);
+        if (!refresh || lookup.state === "done") setLookups((prev) => ({ ...prev, [key]: lookup }));
+        return lookup;
+      });
+    runningLookups.current.set(key, request);
+    if (!refresh) setLookups((prev) => ({ ...prev, [key]: { state: "checking" } }));
+    return request;
+  };
+
+  /** Trạng thái email của một người được đăng ký hộ; `latest` là kết quả vừa tra, chưa kịp vào state. */
+  const emailStateAt = (i: number, latest?: MemberLookup) =>
+    memberEmailState(
+      latest ?? lookups[emailKey(members[i].email)],
+      duplicateEmailIndex(members, i)
+    );
+
+  const checkEmailAt = (i: number) => {
+    const email = members[i]?.email ?? "";
+    if (!email.trim()) return;
+    if (!isValidEmail(email)) {
+      setErrors((prev) => prev.map((x, j) => (j === i ? { ...x, email: "Email không hợp lệ." } : x)));
+      return;
+    }
+    if (duplicateEmailIndex(members, i) < 0) void lookupEmail(email);
+  };
+
+  // Nháp đã có email (tải lại trang, quay về từ trang khác): tra lại khi mở form của người đó.
+  const formOpen = profileReady && missingProfile.length === 0 && members.length > 0;
+  useEffect(() => {
+    if (!formOpen || current >= total || slots[current].isSelf) return;
+    const timer = setTimeout(() => checkEmailAt(current), 0);
+    return () => clearTimeout(timer);
+    // Không chạy theo từng ký tự: đang gõ email thì chờ rời ô.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formOpen, current, total]);
+
   const goTo = (i: number) => {
     setStepError(null);
     setCurrent(i);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const validateAt = (i: number): boolean => {
-    const e = validateRunnerForm(members[i]);
-    const id = normalizeIdNumber(members[i].idNumber);
-    if (!e.idNumber && id) {
-      const dup = members.findIndex((m, j) => j !== i && normalizeIdNumber(m.idNumber) === id);
+  /** Số giấy tờ trưởng nhóm tự nhập. Ô lấy từ hồ sơ thành viên đã che nên BE kiểm trùng. */
+  const typedIdNumber = (i: number, latest?: MemberLookup) =>
+    !slots[i]?.isSelf && "idNumber" in emailStateAt(i, latest).locked
+      ? ""
+      : normalizeIdNumber(members[i].idNumber);
+
+  const validateAt = (i: number, latest?: MemberLookup): boolean => {
+    const e = slots[i].isSelf
+      ? validateRunnerForm(members[i], profileIdNumber ? ["idNumber"] : [])
+      : proxyMemberErrors(members[i], emailStateAt(i, latest));
+    const id = typedIdNumber(i, latest);
+    if (!e.email && !e.idNumber && id) {
+      const dup = members.findIndex((_, j) => j !== i && typedIdNumber(j) === id);
       if (dup >= 0) e.idNumber = `CCCD trùng với người ${dup + 1} trong nhóm.`;
     }
     setErrors((prev) => prev.map((x, j) => (j === i ? e : x)));
@@ -224,14 +324,28 @@ function RegisterGroupContent() {
 
   const handleNext = async () => {
     setStepError(null);
-    if (!validateAt(current)) {
+    const member = members[current];
+    let lookup: MemberLookup | undefined;
+    if (
+      !slots[current].isSelf &&
+      isValidEmail(member.email) &&
+      duplicateEmailIndex(members, current) < 0
+    ) {
+      setChecking(true);
+      lookup = await lookupEmail(member.email);
+      setChecking(false);
+    }
+    if (!validateAt(current, lookup)) {
       setStepError("Vui lòng kiểm tra lại các ô báo đỏ.");
       setCompleted((prev) => prev.map((c, j) => (j === current ? false : c)));
       return;
     }
     setChecking(true);
     try {
-      const res = await checkGroupMember(eventId, members[current].idNumber, slots[current].isSelf);
+      // Số giấy tờ lấy từ hồ sơ thành viên thì bước tra email đã kiểm trùng.
+      const res = typedIdNumber(current, lookup)
+        ? await checkGroupMember(eventId, member.idNumber, slots[current].isSelf)
+        : { ok: true, message: null };
       if (!res.ok) {
         setErrors((prev) =>
           prev.map((x, j) =>
@@ -270,7 +384,9 @@ function RegisterGroupContent() {
     setSubmitting(true);
     try {
       const group = await createRegistrationGroup(eventId, {
-        members: slots.map((s, i) => toGroupMemberInput(s, members[i])),
+        members: slots.map((s, i) =>
+          toGroupMemberInput(s, members[i], s.isSelf ? {} : emailStateAt(i).locked)
+        ),
         liabilityAccepted: true,
       });
       try {
@@ -282,16 +398,28 @@ function RegisterGroupContent() {
     } catch (e) {
       setSubmitError(getApiErrorMessage(e, "Tạo đơn nhóm thất bại. Vui lòng thử lại."));
       setSubmitting(false);
+      if (isProfileIncompleteError(e)) {
+        void getMyProfile().then(setProfile).catch(() => undefined);
+        return;
+      }
+      // Hồ sơ của thành viên có thể vừa đổi: tra lại để mở đúng ô cần nhập khi quay lại sửa.
+      slots.forEach((s, i) => {
+        if (!s.isSelf) void lookupEmail(members[i].email, true);
+      });
     }
   };
 
   const onPlanConfirm = (p: GroupPlan) => {
-    // Người ở vị trí này đổi cự ly hoặc đổi chính chủ/đăng ký hộ: nội dung cam kết khác, phải tích lại.
+    // Người ở vị trí này đổi cự ly: nội dung cam kết khác, phải tích lại.
+    // Đổi chính chủ/đăng ký hộ: đó là người khác, bỏ thông tin đã nhập.
     const next = buildGroupSlots(p, distances);
     const changed = (i: number) =>
       next[i]?.distanceId !== slots[i]?.distanceId || next[i]?.isSelf !== slots[i]?.isSelf;
     setMembers((prev) =>
-      prev.map((m, i) => (changed(i) ? { ...m, liabilityAccepted: false } : m))
+      prev.map((m, i) => {
+        if (next[i] && slots[i] && next[i].isSelf !== slots[i].isSelf) return emptyRunnerForm();
+        return changed(i) ? { ...m, liabilityAccepted: false } : m;
+      })
     );
     setCompleted((prev) => prev.map((c, i) => c && !changed(i)));
     saveGroupPlan(eventId, p);
@@ -353,7 +481,50 @@ function RegisterGroupContent() {
     );
   }
 
+  if (!profileReady) {
+    return (
+      <div role="status" className="flex min-h-[60vh] flex-col items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+        <span className="sr-only">Đang tải hồ sơ…</span>
+      </div>
+    );
+  }
+
+  if (missingProfile.length > 0) {
+    return (
+      <div className={`${PAGE_SHELL_FORM} py-16 text-center space-y-4`}>
+        <IdCard className="mx-auto h-10 w-10 text-orange-500" aria-hidden />
+        <h1 className="text-2xl font-extrabold">Hoàn thiện hồ sơ để đăng ký nhóm</h1>
+        <p className="mx-auto max-w-md text-sm text-muted-foreground">
+          Trưởng nhóm cần có hồ sơ đầy đủ, kể cả khi không tham gia chạy. Hồ sơ của bạn còn thiếu:
+        </p>
+        <ul className="mx-auto w-fit list-disc space-y-1 pl-5 text-left text-sm font-semibold">
+          {missingProfile.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+        <Link
+          href={profileEditHref(`/events/${eventId}/register-group`)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-orange-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-orange-700 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-2"
+        >
+          Hoàn thiện hồ sơ
+        </Link>
+      </div>
+    );
+  }
+
   const totalAmount = slots.reduce((s, x) => s + priceOf(x.distanceId), 0);
+  /** Người được đăng ký hộ đã có tài khoản: hiện họ tên và số giấy tờ (đã che) lấy từ hồ sơ của họ. */
+  const reviewRows = onReview
+    ? slots.map((s, i) => {
+        const locked = s.isSelf ? {} : emailStateAt(i).locked;
+        return {
+          ...s,
+          name: locked.fullName ?? members[i].fullName.trim(),
+          idNumber: locked.idNumber ?? maskIdNumber(members[i].idNumber),
+        };
+      })
+    : [];
 
   return (
     <div className={`${PAGE_SHELL_FORM} py-6 sm:py-8`}>
@@ -411,6 +582,10 @@ function RegisterGroupContent() {
                 total={total}
                 isSelf={slots[current].isSelf}
                 lockedIdNumber={slots[current].isSelf ? profileIdNumber : null}
+                memberEmail={slots[current].isSelf ? undefined : emailStateAt(current)}
+                onCheckEmail={
+                  slots[current].isSelf ? undefined : () => checkEmailAt(current)
+                }
                 distanceLabel={distanceName(slots[current].distanceId)}
                 shirtSizes={shirtSizes}
                 value={members[current]}
@@ -451,7 +626,7 @@ function RegisterGroupContent() {
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-orange-500/25 transition hover:shadow-orange-500/40 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/50 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {checking ? "Đang kiểm tra CCCD…" : current === total - 1 ? "Xem lại" : "Tiếp theo"}
+                  {checking ? "Đang kiểm tra…" : current === total - 1 ? "Xem lại" : "Tiếp theo"}
                   <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
@@ -465,14 +640,14 @@ function RegisterGroupContent() {
                   Xác nhận thông tin nhóm
                 </h2>
                 <ul className="divide-y divide-border">
-                  {slots.map((s, i) => (
+                  {reviewRows.map((s, i) => (
                     <li
                       key={i}
                       className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-foreground">
-                          {i + 1}. {members[i]?.fullName || "—"}
+                          {i + 1}. {s.name || "—"}
                           {s.isSelf ? (
                             <span className="ml-2 rounded bg-orange-100 px-1.5 py-0.5 text-[11px] font-bold text-orange-700">
                               Bạn
@@ -484,10 +659,10 @@ function RegisterGroupContent() {
                           )}
                         </p>
                         <p className="break-all text-xs text-muted-foreground">
-                          CCCD {maskIdNumber(members[i]?.idNumber || "")} · {members[i]?.email}
+                          CCCD {s.idNumber} · {members[i]?.email}
                         </p>
                         <p className="break-words text-xs text-muted-foreground">
-                          Tên trên BIB: {members[i]?.bibName.trim() || members[i]?.fullName.trim() || "—"}
+                          Tên trên BIB: {members[i]?.bibName.trim() || s.name || "—"}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-3">

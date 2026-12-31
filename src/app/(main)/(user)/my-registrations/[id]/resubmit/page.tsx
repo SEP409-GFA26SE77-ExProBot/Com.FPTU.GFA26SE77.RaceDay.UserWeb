@@ -234,7 +234,9 @@ export default function ResubmitRegistrationPage() {
       e.dateOfBirth = MSG.dateOfBirth;
 
     if (!form.idNumber.trim()) e.idNumber = MSG.idNumberRequired;
-    else if (!isValidRequiredIdNumber(form.idNumber)) e.idNumber = MSG.idNumber;
+    // Số cũ của đơn đã qua kiểm tra khi đăng ký; hộ chiếu của một số nước chỉ có số.
+    else if (form.idNumber.trim() !== reg.idNumber?.trim() && !isValidRequiredIdNumber(form.idNumber))
+      e.idNumber = MSG.idNumber;
 
     if (form.bibName.trim().length > 40)
       e.bibName = "Tên trên BIB tối đa 40 ký tự.";

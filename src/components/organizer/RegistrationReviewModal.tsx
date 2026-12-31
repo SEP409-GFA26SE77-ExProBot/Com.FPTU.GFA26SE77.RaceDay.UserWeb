@@ -158,7 +158,7 @@ export default function RegistrationReviewModal({
                         : r.gender || "—"
                   }
                 />
-                <Fact label="CCCD/CMND" value={r.idNumber || "—"} />
+                <Fact label="CCCD / hộ chiếu" value={r.idNumber || "—"} />
                 <Fact label="Nhóm máu" value={r.bloodType || "—"} />
                 <Fact label="Tên trên BIB" value={r.bibName?.trim() || "—"} />
               </div>
