@@ -257,7 +257,7 @@ export async function setSimulationStartNow(
 
 /**
  * Mở check-in nhân sự ngay: ngày giải = hôm nay, giờ xuất phát cự ly = bây giờ + 1 giờ (Asia/Ho_Chi_Minh).
- * Check-in nhân sự mở từ 1 giờ trước giờ xuất phát.
+ * Check-in nhân sự mở từ 3 ngày trước giờ xuất phát.
  */
 export async function openSimulationCheckIn(
   eventId: string,

@@ -8,7 +8,7 @@ import { getApiErrorMessage } from "@/lib/error";
 import { memberDistanceId } from "@/lib/event-staff-stations";
 import { STAFF_ROLE_LABELS, isInternalStaffEmail } from "@/lib/organizer-staff";
 
-/** Tự làm mới khi đang mở tab (check-in diễn ra trong khoảng 1 giờ trước giờ xuất phát). */
+/** Tự làm mới khi đang mở tab (check-in mở từ 3 ngày trước giờ xuất phát). */
 const REFRESH_MS = 30_000;
 
 type StatusFilter = "all" | "in" | "out";
@@ -27,7 +27,7 @@ function formatTime(iso: string): string {
 
 /**
  * Danh sách nhân sự của giải (cả Race staff và Photographer) và trạng thái check-in QR.
- * Check-in mở từ 1 giờ trước giờ xuất phát; hết hạn sau 24 giờ hoặc khi nhân sự tắt Check-in trên app.
+ * Check-in mở từ 3 ngày trước giờ xuất phát sớm nhất của giải; hết hạn sau 24 giờ hoặc khi nhân sự tắt Check-in trên app.
  */
 export default function StaffCheckInPanel({
   eventId,
@@ -122,8 +122,8 @@ export default function StaffCheckInPanel({
         <div>
           <h2 className="text-sm font-bold">Trạng thái check-in nhân sự</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Nhân sự quét «QR check-in nhân sự» trên app RaceDay Staff trước khi làm việc. Dùng khung giờ
-            BTC đã mở cho VĐV và nhân sự; nếu chưa đặt thì mở từ 1 giờ trước xuất phát. Tự làm mới mỗi 30 giây.
+            Nhân sự quét «QR check-in nhân sự» trên app RaceDay Staff trước khi làm việc. Check-in mở
+            từ 3 ngày trước giờ xuất phát, mỗi lần có hiệu lực 24 giờ. Tự làm mới mỗi 30 giây.
           </p>
         </div>
         <button
